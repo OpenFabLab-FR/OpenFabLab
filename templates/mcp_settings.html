@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Connecteur MCP') }} · OpenFabLab{% endblock %}
+{% block body_class %}admin-page settings-page{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mcp-admin.css') }}">
+<section class="content-heading">
+  <p class="eyebrow">{{ _('Réglages') }}</p>
+  <h1>{{ _('Connecteur MCP') }}</h1>
+  <p>{{ _('Autorisez un assistant à préparer et gérer vos animations sur le réseau local.') }}</p>
+</section>
+{% include "_admin_nav.html" %}
+{% include "_settings_nav.html" %}
+
+{% if token %}
+<section class="form-section">
+  <div class="form-section-heading"><h2>{{ _('Copiez ce jeton maintenant') }}</h2>
+    <p>{{ _('Il ne sera plus affiché. Ne le partagez pas et ne le collez pas dans une conversation.') }}</p></div>
+  <label class="form-field"><span>{{ _('Jeton d’accès') }}</span><input id="mcp-new-token" readonly autocomplete="off" value="{{ token }}"></label>
+  <div class="form-actions"><button type="button" class="admin-button secondary compact" data-mcp-copy="mcp-new-token">{{ _('Copier le jeton') }}</button></div>
+</section>
+{% endif %}
+<form method="post" class="admin-form">
+  <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+  <input type="hidden" name="action" value="settings">
+  <section class="form-section">
+    <div class="form-section-heading">
+      <h2>{{ _('Connexion locale') }}</h2>
+      <p>{{ _('Aucun port Internet requis.') }}</p>
+    </div>
+    <dl class="mcp-connection-status" id="diagnostic-mcp">
+      <div><dt>{{ _('Connecteur MCP') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if enabled else 'inactive' }}">{{ _('Activé') if enabled else _('Désactivé') }}</span></dd></div>
+      <div><dt>{{ _('Connexion HTTPS') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if diagnostic.https else 'inactive' }}">{{ _('Reconnue') if diagnostic.https else _('Non reconnue') }}</span></dd></div>
+      <div><dt>{{ _('Réseau local') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if diagnostic.lan else 'inactive' }}">{{ _('Autorisé') if diagnostic.lan else (_('Non vérifié') if diagnostic.lan is none else _('Non autorisé')) }}</span></dd></div>
+      <div><dt>{{ _('Clients autorisés') }}</dt><dd><strong>{{ active_clients }}</strong></dd></div>
+    </dl>
+    {% if connection_error and (enabled or connection) %}<div class="mcp-connection-notice">
+      <p>{{ _(connection_error) }}</p>
+      {% if help_url %}<a class="admin-button secondary compact" href="{{ help_url }}">{{ _('Ouvrir les réglages en HTTPS') }}</a>{% endif %}
+    </div>{% endif %}
+    <details class="settings-disclosure mcp-diagnostic"><summary>{{ _('Vérifier la configuration') }}</summary>
+      <p>{{ _('Ce diagnostic décrit la connexion utilisée par ce navigateur. Il ne vérifie pas à lui seul l’accès depuis Codex.') }}</p>
+      {% if diagnostic.proxy %}<p>{{ _('Proxy inversé reconnu.') }}</p>{% endif %}
+      {% if diagnostic.source=='nas-file' %}<p>{{ _('Fichier de confiance du NAS pris en compte.') }}</p>{% endif %}
+      {% if diagnostic.peer %}<p>{{ _('Adresse vue par OpenFabLab') }} : <code>{{ diagnostic.peer }}</code></p>{% endif %}
+      {% if diagnostic.proxy and diagnostic.client %}<p>{{ _('Adresse du client reconnue') }} : <code>{{ diagnostic.client }}</code></p>{% endif %}
+      <a class="admin-button secondary compact" href="{{ url_for('mcp_admin.settings',_anchor='diagnostic-mcp') }}">{{ _('Actualiser') }}</a>
+    </details>
+    <label class="checkbox-field"><input type="checkbox" name="enabled" value="1" {{ 'checked' if enabled }}><span>{{ _('Activer le connecteur MCP') }}</span></label>
+    <div class="form-grid">
+      <label class="form-field"><span>{{ _('Adresse du connecteur') }}</span>
+        <input id="mcp-url" name="url" type="url" value="{{ connection }}" maxlength="500" placeholder="https://fablab.local/stat/mcp">
+        <small>{{ _('Utilisez une adresse HTTPS locale se terminant par /mcp.') }}</small>
+      </label>
+      <label class="form-field"><span>{{ _('Conservation de l’historique') }}</span>
+        <select name="retention">{% for option in options %}<option value="{{ option }}" {{ 'selected' if retention==option }}>{{ option }} {{ _('jours') }}</option>{% endfor %}</select>
+        <small>{{ _('Une opération expirée ne peut plus être annulée depuis l’historique.') }}</small>
+      </label>
+    </div>
+    <details class="settings-disclosure"><summary>{{ _('Connecter Codex') }}</summary>
+      <p>{{ _('Dans Codex, ouvrez les réglages des serveurs MCP. Choisissez Streamable HTTP et copiez l’adresse. Si Codex demande une variable pour le jeton, suivez la procédure macOS du guide.') }}</p>
+      {% if connection %}<p><code>codex mcp add openfablab --url "{{ connection }}" --bearer-token-env-var OPENFABLAB_MCP_TOKEN</code></p>{% endif %}
+    </details>
+    <div class="form-actions"><button class="admin-button primary compact">{{ _('Enregistrer') }}</button>
+      {% if connection %}<button type="button" class="admin-button secondary compact" data-mcp-copy="mcp-url">{{ _('Copier l’adresse') }}</button>{% endif %}
+    </div>
+  </section>
+</form>
+
+<section class="form-section" aria-labelledby="mcp-discord-title">
+  <div class="form-section-heading"><h2 id="mcp-discord-title">{{ _('Notifications Discord') }}</h2></div>
+  <dl class="mcp-connection-status">
+    <div><dt>{{ _('Webhook Discord') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if discord_status.configured else 'inactive' }}">{{ _('Configuré') if discord_status.configured else _('Non configuré') }}</span></dd></div>
+    <div><dt>{{ _('Notifications MCP') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if discord_status.count else 'inactive' }}">{% if not discord_status.ready %}{{ _('En attente de configuration') }}{% elif discord_status.count == discord_status.total %}{{ _('Toutes activées') }}{% elif discord_status.count %}{{ _('Activées en partie') }}{% else %}{{ _('Désactivées') }}{% endif %}</span>{% if discord_status.ready %} <small>{{ discord_status.count }} / {{ discord_status.total }}</small>{% endif %}</dd></div>
+  </dl>
+  <div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('admin_notifications',section='mcp',_anchor='notifications-mcp') }}">{{ _('Réglages des notifications MCP') }}</a></div>
+</section>
+
+{% if proxy_assistant %}
+<section class="form-section">
+  <div class="form-section-heading"><h2>{{ _('Configurer le proxy de confiance') }}</h2>
+    <p>{{ _('Préparez le fichier du NAS et la clé à ajouter dans DSM. L’assistant ne modifie ni Docker ni les réglages du serveur.') }}</p>
+  </div>
+  <details class="settings-disclosure" data-mcp-pair data-endpoint="{{ connection }}"
+    data-http="{{ _('Ouvrez cette page à l’adresse HTTPS du connecteur pour préparer la configuration.') }}"
+    data-invalid="{{ _('Vérifiez l’adresse du proxy et le réseau autorisé.') }}"
+    data-ready="{{ _('Copiez la clé dans DSM, puis enregistrez le fichier de confiance sur le NAS.') }}">
+    <summary>{{ _('Préparer le fichier de confiance') }}</summary>
+    <div class="mcp-pair-content">
+      <div class="form-grid">
+        <label class="form-field"><span>{{ _('Adresse du proxy vue par OpenFabLab') }}</span><input data-mcp-pair-peer value="{{ diagnostic.peer }}" maxlength="45" spellcheck="false" autocomplete="off"></label>
+        <label class="form-field"><span>{{ _('Réseau local autorisé') }}</span><input data-mcp-pair-lan placeholder="172.20.13.0/24" maxlength="48" spellcheck="false" autocomplete="off"></label>
+      </div>
+      <p class="form-help">{{ _('Utilisez l’adresse vue en ouvrant cette page par le proxy, et le réseau déjà autorisé dans DSM.') }}</p>
+      <div class="form-actions"><button type="button" class="admin-button secondary compact" data-mcp-pair-generate disabled>{{ _('Générer la configuration') }}</button></div>
+      <div data-mcp-pair-result hidden>
+        <label class="form-field"><span>{{ _('Clé réservée à DSM') }}</span><input id="mcp-pair-key" autocomplete="off" readonly type="password"></label>
+        <p class="form-help">{{ _('Cette clé est distincte du jeton Codex. Elle n’est conservée que sur cette page jusqu’à sa fermeture.') }}</p>
+        <div class="form-actions">
+          <button type="button" class="admin-button secondary compact" data-mcp-copy="mcp-pair-key">{{ _('Copier la clé DSM') }}</button>
+          <a class="admin-button secondary compact" data-mcp-pair-download download="openfablab-proxy-confiance.json">{{ _('Télécharger le fichier de confiance') }}</a>
+        </div>
+      </div>
+      <p data-mcp-pair-status role="status" class="form-help"></p>
+    </div>
+  </details>
+</section>
+{% endif %}
+
+<form method="post" class="admin-form">
+  <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+  <input type="hidden" name="action" value="add">
+  <section class="form-section mcp-add-client">
+    <div class="form-section-heading"><h2>{{ _('Autoriser un client') }}</h2><p>{{ _('Un nouveau client n’a aucune permission.') }}</p></div>
+    <label class="form-field"><span>{{ _('Nom du client') }}</span><input name="label" required maxlength="80" placeholder="Codex — MacBook Pro" autocomplete="off"></label>
+    <div class="form-actions"><button class="admin-button secondary compact">{{ _('Créer un jeton') }}</button></div>
+  </section>
+</form>
+
+<section class="form-section mcp-clients">
+  <div class="form-section-heading"><h2>{{ _('Clients et permissions') }}</h2>
+    <p>{{ _('Après un changement de permissions, reconnectez votre client si sa liste d’outils ne se met pas à jour. Les droits retirés cessent de fonctionner immédiatement.') }}</p></div>
+  {% for client in clients %}
+  <details class="settings-disclosure mcp-client">
+    <summary><span class="mcp-client-name">{{ client.label }}</span><span class="mcp-state" data-state="{{ 'inactive' if client.revoked else 'ok' }}">{{ _('Révoqué') if client.revoked else _('Autorisé') }}</span></summary>
+    {% if client.last_used %}<p>{{ _('Dernière utilisation') }} : {{ mcp_date(client.last_used) }}</p>{% endif %}
+    {% if not client.revoked %}
+    <form method="post" class="admin-form mcp-permissions">
+      <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="client_id" value="{{ client.id }}">
+      <div class="mcp-permission-grid">
+        {% for prefix,title in [('animations','Animations et calendrier'),('resources','Ressources'),('administration','Administration')] %}
+        <fieldset>
+          <legend>{{ _(title) }}</legend>
+          {% for scope,label in permissions.items() if scope.startswith(prefix+'.') or (prefix=='administration' and scope in ('summary.read','tasks.read')) %}
+          <label class="checkbox-field"><input name="permissions" type="checkbox" value="{{ scope }}" {{ 'checked' if scope in client.permissions }}><span>{{ _(label) }}</span></label>
+          {% endfor %}
+        </fieldset>
+        {% endfor %}
+      </div>
+      <fieldset class="mcp-approvals">
+        <legend>{{ _('Approbations administratives') }}</legend>
+        <p class="form-help">{{ _('Ces réglages ne donnent aucun droit supplémentaire. Les protections des inscriptions restent actives.') }}</p>
+        <input type="hidden" name="approvals_present" value="1">
+        {% for key,(title,help) in approval_labels.items() %}
+        <label class="checkbox-field mcp-approval-option">
+          <input name="{{ 'require_approval' if key=='drafts' else 'approve_'+key }}" type="checkbox" value="1" {{ 'checked' if client.approvals[key] }}>
+          <span><strong>{{ _(title) }}</strong><small class="mcp-help">{{ _(help) }}</small></span>
+          <span class="mcp-state" data-state="{{ 'pending' if client.approvals[key] else 'ok' }}" data-approval-on="{{ _('Approbation nécessaire') }}" data-approval-off="{{ _('Application directe autorisée') }}">{{ _('Approbation nécessaire') if client.approvals[key] else _('Application directe autorisée') }}</span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      <div class="form-actions"><button class="admin-button primary compact" name="action" value="permissions">{{ _('Enregistrer les permissions') }}</button>
+        <button class="admin-button secondary compact" name="action" value="revoke">{{ _('Révoquer cet accès') }}</button></div>
+    </form>
+    {% endif %}
+  </details>
+  {% else %}<p>{{ _('Aucun client autorisé.') }}</p>{% endfor %}
+</section>
+<p class="form-help" id="mcp-copy-feedback" role="status" data-copied="{{ _('Copié.') }}" data-select="{{ _('Texte sélectionné. Utilisez votre raccourci de copie.') }}"></p>
+<script src="{{ url_for('static', filename='mcp-settings.js') }}" defer></script>
+{% endblock %}

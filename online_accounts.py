@@ -363,18 +363,32 @@ def _dispatch(db,data,env,secret,request_key,now):
     if family.eligible(db,u):
         people.extend(p for p in family.members(db,owner) if p['active']
                       and family.age(p,family.local_day(db)) is not None and family.age(p,family.local_day(db))<18)
+    ids=[person['id'] for person in people]
+    allowed=','.join('?' for _ in ids)
+    if op=='calendar':
+        from base64 import b64encode
+        from reservation_calendar import event,ics
+        booking=data.get('booking')
+        if not isinstance(booking,str) or not 1<=len(booking)<=128 or family.setting(db,'reservation_calendar_enabled','1')!='1':
+            raise ValueError('Ce calendrier n’est pas disponible depuis votre espace.')
+        row=db.execute('SELECT service_id,slot_uuid,status FROM animation_bookings WHERE external_uuid=? AND environment=?'
+                       ' AND status=? AND user_id IN ('+allowed+')',(booking,env,'confirmed',*ids)).fetchone()
+        if not row:raise ValueError('Ce calendrier n’est pas disponible depuis votre espace.')
+        return {'ics':b64encode(ics(event(db,row))).decode('ascii')}
     if op=='overview':
-        ids=[p['id'] for p in people]
-        rows=db.execute('''SELECT b.user_id,b.first_name,b.last_name,b.status,b.group_uuid,s.title,s.service_date,
+        rows=db.execute('''SELECT b.external_uuid,b.user_id,p.first_name,p.last_name,b.status,b.group_uuid,s.title,s.service_date,s.information_url,
             s.start_time,s.end_time,g.owner_id,sl.starts_at,sl.ends_at
             FROM animation_bookings b JOIN fablab_services s ON s.id=b.service_id
+            JOIN users p ON p.id=b.user_id
             LEFT JOIN family_booking_groups g ON g.group_uuid=b.group_uuid
             LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid AND sl.service_id=s.id
-            WHERE b.environment=? AND b.user_id IN ('''+','.join('?' for _ in ids)+''')
+            WHERE b.environment=? AND b.user_id IN ('''+allowed+''')
             ORDER BY s.service_date DESC,b.created_at DESC LIMIT 100''',(env,*ids)).fetchall()
         local_date=family.local_day(db).isoformat()
         expires=db.execute('SELECT expires FROM online_sessions WHERE browser=?',(browser,)).fetchone()[0]
         zone=ZoneInfo(family.setting(db,'structure_timezone','Europe/Paris'))
+        can_export=family.setting(db,'reservation_calendar_enabled','1')=='1'
+        from animation_information import optional_url
         def summarize(row):
             day=row['service_date']
             hours='–'.join(filter(None,(row['start_time'],row['end_time'])))
@@ -383,7 +397,8 @@ def _dispatch(db,data,env,secret,request_key,now):
                 day=start.date().isoformat()
                 hours=f'{start:%H:%M}–{end:%H:%M}'
             return dict(title=row['title'],date=day,person=' '.join((row['first_name'],row['last_name'])).strip(),
-                        status=row['status'],hours=hours,
+                        status=row['status'],hours=hours,information_url=optional_url(row['information_url']),
+                        calendar=row['external_uuid'] if can_export and row['status']=='confirmed' and day>=local_date else None,
                         cancel=row['group_uuid'] if row['owner_id']==owner and day>=local_date and
                         row['status'] in ('confirmed','waitlisted','offer_pending') else None)
         return {'session_seconds':max(0,expires-now),'today':local_date,'autonomy':int(family.setting(db,'family_autonomy_age','15')),

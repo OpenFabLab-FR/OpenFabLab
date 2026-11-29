@@ -4,6 +4,8 @@ import re
 import unittest
 
 from tests import test_app as fixture
+from family_model import SCHEMA
+from openfablab import __version__
 
 
 class BookingsHotfix(unittest.TestCase):
@@ -35,7 +37,7 @@ class BookingsHotfix(unittest.TestCase):
     def url(service):
         return f"/admin/animations/{service}/inscriptions"
 
-    def assert_version(self, response, technical="V2.17"):
+    def assert_version(self, response, technical="V"+__version__):
         self.assertIn('<span class="footer-version">'+'.'.join(technical.split('.')[:2])+'</span>', response.text)
         self.assertIn(f'data-runtime-version="{technical}"', response.text)
 
@@ -61,7 +63,7 @@ class BookingsHotfix(unittest.TestCase):
         result = demo.book([demo.a, demo.c], staff=True)
         self.assertEqual(result["status"], "confirmed")
         with self.database() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 29)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA)
             before = [tuple(row) for row in db.execute("SELECT * FROM animation_bookings ORDER BY external_uuid")]
 
         for pin, role in (("1379", "admin"), ("8642", "moderator")):
@@ -136,8 +138,7 @@ class BookingsHotfix(unittest.TestCase):
             page = self.client.get(route, follow_redirects=True)
             self.assertEqual(page.status_code, 200)
             self.assert_version(page)
-        self.assertIn("2.17", self.client.get("/admin/reglages/systeme/mises-a-jour").text)
-        self.assertIn('<span data-update-installed>V2.17</span>',
+        self.assertIn('<span data-update-installed>V'+__version__+'</span>',
                       self.client.get("/admin/reglages/systeme/mises-a-jour").text)
         for version in ("V2.16.0", "V2.16.42"):
             with self.subTest(version=version):

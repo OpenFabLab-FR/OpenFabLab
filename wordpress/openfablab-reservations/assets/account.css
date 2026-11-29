@@ -84,12 +84,11 @@
   .ofl-account .ofl-account-tabs {gap:.25rem}
   .openfablab-public.ofl-account button.is-tab {padding-inline:.58rem}
 }
-@media (prefers-color-scheme:dark) {
-  .openfablab-public.ofl-account {
-    --ofl-bg:#1d3038; --ofl-muted-bg:#15262e; --ofl-border:#415c66; --ofl-text:#edf6f8;
-    --ofl-muted:#c3d4dc; --ofl-accent:#a0d9e7; --ofl-on-accent:#112430; --ofl-focus:#bce9fa;
-    --ofl-ok-bg:#1b392e; --ofl-ok:#a6eac4; --ofl-error-bg:#492c2d; --ofl-error:#ffcdc6;
-    color-scheme:dark;
-  }
-}
+.openfablab-public.ofl-account { color-scheme: light; }
 @media (prefers-reduced-motion:reduce) {.ofl-account .ofl-account-notice::before{animation:none}}
+.ofl-account a.ofl-account-booking-link{display:inline-flex;align-items:center;min-height:2.65rem;padding:.35rem .7rem;border:1px solid #a6c5ce;border-radius:.55rem;font-weight:650;text-decoration:none;color:#175467}
+.ofl-account a.ofl-account-booking-link:hover{background:#e9f4f6}
+.ofl-account a.ofl-account-booking-link:focus-visible{outline:2px solid #17728a;outline-offset:2px}
+.ofl-account .ofl-account-booking-history{border:1px solid #d8e1e2;border-radius:.55rem;padding:.6rem .75rem;margin:.6rem 0}
+.ofl-account .ofl-account-booking-history>summary{cursor:pointer;font-weight:650}
+.ofl-account .ofl-account-booking-history>summary:focus-visible{outline:2px solid #17728a;outline-offset:2px}

@@ -13,6 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "dist" / f"OpenFabLab-{__version__}.zip"
 FILES = (
+    'mcp_schema.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','update_preferences.py','resource_profile.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
     'account_schema.py','online_accounts.py','online_mail.py','online_admin.py','static/online-tasks.js','static/online-admin.css',
     'v2153_schema.py','resource_reports.py','admin_activity.py','admin_planning.py','maintenance_planning.py',
     'v215_schema.py','v215_routes.py','resource_loans.py','user_participation.py','admin_search.py','admin_summary.py',
@@ -123,12 +124,9 @@ def update_manifest(paths,root=ROOT):
                     relative=path.relative_to(root).as_posix()
                     if relative not in hashes:raise ValueError('Runtime absent de la distribution : '+relative)
                     runtime[relative]=hashes[relative]
-    # The 2.17 → 2.18 update keeps the existing schema and settings. New
-    # account mail and Discord defaults are resolved on read, not inserted
-    # during startup. Keep the agent's existing supported migration entry.
-    return dict(format=1,version=__version__,agent_protocol=1,schema=29,source_schemas=[29],migration='family_model.migrate',
-        new_tables=[],new_settings={},
-        notes='Améliorations de Mon compte, des familles et de l’administration. SQLite 29 inchangé.',
+    return dict(format=1,version=__version__,agent_protocol=1,schema=30,source_schemas=[29,30],migration='family_model.migrate',
+        new_tables=['mcp_clients','mcp_operations','mcp_events','resource_profiles','release_discovery'],new_settings={},
+        notes='Candidate 2.22 : décisions MCP groupées, approbations configurables et historique enrichi ; agent 1.2 inchangé.',
         base_image='python:3.12-slim-bookworm',files=hashes,runtime_files=runtime)
 
 

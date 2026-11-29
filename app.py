@@ -527,6 +527,10 @@ def create_app(test_config=None):
     register_online(application,globals())
     from resource_portal import register as register_resource_portal
     register_resource_portal(application, globals())
+    from mcp_routes import register as register_mcp
+    register_mcp(application, globals())
+    from animation_program import register as register_program
+    register_program(application, globals())
     register_error_handlers(application)
 
     from runtime_policy import storage_guard
@@ -4542,6 +4546,221 @@ def parse_service_form(form):
     }, errors
 
 
+class AnimationFormError(ValueError):
+    def __init__(self, errors, online_config):
+        super().__init__("; ".join(errors))
+        self.errors = errors
+        self.online_config = online_config
+
+
+def animation_form_state(database, service_id, previous_config):
+    online_defaults = {
+        "enabled": 0, "environment": "production", "audience": "all",
+        "capacity": None, "signup_open_at": "",
+        "close_minutes": int(read_setting(database, "reservation_close_minutes", "60")),
+        "accompaniment_under_age": int(read_setting(database, "reservation_accompaniment_under_age", "15")),
+        "waitlist_enabled": int(read_setting(database, "reservation_waitlist_enabled", "1")),
+        "waitlist_limit_mode": "general", "waitlist_limit_value": 0,
+        "reminder_one_hours": int(read_setting(database, "reservation_reminder_one_hours", "24")),
+        "reminder_two_hours": int(read_setting(database, "reservation_reminder_two_hours", "0")),
+        "walkin_count": 0,
+        "booking_mode": "whole", "slot_duration_minutes": 20,
+        "slot_gap_minutes": 0, "slot_capacity": 1,
+    }
+    online_config = dict(previous_config) if previous_config else online_defaults
+    from animation_publication import visibility_key
+    online_config['hide_before_opening']=read_setting(database,visibility_key(service_id),'0')=='1' if service_id else False
+    return online_defaults, online_config
+
+
+def save_animation_form(database, submitted_values, service_id=None):
+    """Persist using the same rules for UI and integrations; caller owns the transaction."""
+    from animation_publication import visibility_key
+    if not database.in_transaction:
+        raise RuntimeError("Animation save requires an explicit write transaction")
+    service = previous_config = None
+    if service_id is not None:
+        service = database.execute("SELECT * FROM fablab_services WHERE id=? AND service_type='animation'", (service_id,)).fetchone()
+        if service is None:
+            raise LookupError("Animation introuvable.")
+        previous_config = database.execute("SELECT * FROM animation_reservation_config WHERE service_id=?", (service_id,)).fetchone()
+    online_defaults, online_config = animation_form_state(database, service_id, previous_config)
+    submitted_values = dict(submitted_values)
+    submitted_values["service_type"] = "animation"
+    values, errors = parse_service_form(submitted_values)
+    from animation_information import validate_url
+    try:
+        information_url=validate_url(submitted_values.get('information_url',service['information_url'] if service else ''))
+    except ValueError as error:
+        information_url=''
+        errors.append(str(error))
+    online_enabled = (load_modules(database)["public_reservations"]
+                      and submitted_values.get("online_enabled") == "1")
+    # Counts are edited only in Inscriptions. Ignore obsolete incoming fields.
+    values['actual_participants']=service['actual_participants'] if service else 0
+    if load_modules(database)["public_reservations"]:
+        online_config = {
+            "enabled": int(online_enabled),
+            "environment": submitted_values.get("online_environment", previous_config["environment"]
+                                            if previous_config else "production"),
+            "audience": submitted_values.get("online_audience", "all"),
+            "signup_open_at": submitted_values.get("signup_open_at", "").strip(),
+            "signup_open_local": submitted_values.get("signup_open_at", "").strip(),
+            "hide_before_opening": submitted_values.get('hide_before_opening','1' if online_config['hide_before_opening'] else '0')=='1',
+            "waitlist_enabled": int(submitted_values.get("waitlist_enabled") == "1"),
+            "booking_mode": submitted_values.get("booking_mode", previous_config["booking_mode"] if previous_config else "whole"),
+            "waitlist_limit_mode": submitted_values.get('waitlist_limit_mode',previous_config['waitlist_limit_mode'] if previous_config else 'general'),
+            "waitlist_limit_value": submitted_values.get('waitlist_limit_value',previous_config['waitlist_limit_value'] if previous_config else 0),
+        }
+        if submitted_values.get('hide_before_opening','0') not in ('0','1'):
+            errors.append('Choisissez une visibilité valide avant l’ouverture des inscriptions.')
+        from waitlist_limits import SERVICE_MODES,integer as waitlist_integer
+        try:
+            if online_config['waitlist_limit_mode'] not in SERVICE_MODES:raise ValueError('Choisissez un mode de liste d’attente valide.')
+            online_config['waitlist_limit_value']=waitlist_integer(online_config['waitlist_limit_value'] or 0)
+        except ValueError as error:errors.append(str(error))
+        for key, minimum, maximum in (
+            ("capacity", 0, 100000), ("close_minutes", 0, 1440),
+            ("accompaniment_under_age", 0, 120),
+            ("reminder_one_hours", 0, 168), ("reminder_two_hours", 0, 168),
+            ("slot_duration_minutes", 1, 480), ("slot_gap_minutes", 0, 480),
+            ("slot_capacity", 1, 100000),
+        ):
+            try:
+                candidate = values.get('expected_participants') if key=='capacity' else submitted_values.get(key)
+                if candidate is None or candidate == "":
+                    candidate = (values.get("expected_participants") or 0) if key == "capacity" else online_defaults.get(key, 0)
+                online_config[key] = int(candidate)
+                if not minimum <= online_config[key] <= maximum:
+                    raise ValueError
+            except (TypeError, ValueError):
+                errors.append(f"Le paramètre de réservation {key} est invalide.")
+        if online_config["environment"] not in {"test", "production"}:
+            errors.append("Choisissez un environnement de réservation valide.")
+        if online_config["audience"] not in {"all", "registered"}:
+            errors.append("Choisissez le public admis pour la réservation.")
+        if online_config["booking_mode"] not in {"whole", "slots"}:
+            errors.append("Choisissez un mode de réservation valide.")
+        elif online_config["booking_mode"] == "slots" and not errors:
+            try:
+                generated = generate_slots(values, online_config, read_setting(database, "structure_timezone", "Europe/Paris"), service_id or 0)
+                # Preserve independent per-slot exceptions, including occupied slots.
+                old_slots={r['slot_uuid']:r['capacity'] for r in database.execute('SELECT slot_uuid,capacity FROM animation_slots WHERE service_id=?',(service_id or 0,))}
+                old_default=previous_config['slot_capacity'] if previous_config else None
+                for slot in generated:
+                    if slot['slot_uuid'] in old_slots and old_slots[slot['slot_uuid']]!=old_default:
+                        slot['capacity']=old_slots[slot['slot_uuid']]
+                online_config["capacity"] = sum(slot['capacity'] for slot in generated)
+                values["expected_participants"] = online_config["capacity"]
+            except ValueError as error:
+                errors.append(str(error))
+        has_bookings = service_id and database.execute(
+            "SELECT 1 FROM animation_bookings WHERE service_id=? LIMIT 1", (service_id,)).fetchone()
+        if has_bookings and previous_config:
+            changed = any(values.get(key) != service[key] for key in ("service_date", "start_time", "end_time"))
+            changed = changed or any(online_config.get(key) != previous_config[key] for key in ("environment", "booking_mode"))
+            if previous_config["booking_mode"] == "slots":
+                changed = changed or any(online_config.get(key) != previous_config[key] for key in ("slot_duration_minutes", "slot_gap_minutes"))
+                changed = changed or online_config.get("slot_capacity", 0) < previous_config["slot_capacity"]
+                if not errors and online_config["booking_mode"] == "slots":
+                    before = [(r["slot_uuid"], r["starts_at"], r["ends_at"]) for r in database.execute(
+                        "SELECT * FROM animation_slots WHERE service_id=? AND active=1 ORDER BY starts_at", (service_id,))]
+                    after = [(r["slot_uuid"], r["starts_at"], r["ends_at"]) for r in generated]
+                    changed = changed or before != after
+            else:
+                changed = changed or online_config.get("capacity", 0) < previous_config["capacity"]
+            if changed:
+                errors.append("Des inscriptions existent : changer le mode, l’environnement, les horaires ou réduire la capacité est refusé. Aucune inscription n’a été déplacée.")
+        if online_enabled and online_config.get("capacity", 0) < 1:
+            errors.append("Une animation publiée doit disposer d'au moins une place.")
+        if online_config.get("capacity", 0) > 100000:
+            errors.append("La capacité théorique totale ne doit pas dépasser 100 000 places.")
+        if online_config["signup_open_at"]:
+            try:
+                from animation_publication import opening_value
+                online_config["signup_open_at"] = opening_value(online_config['signup_open_at'],
+                    read_setting(database,'structure_timezone','Europe/Paris'),
+                    previous_config['signup_open_at'] if previous_config else None)
+            except ValueError:
+                errors.append("La date d'ouverture des inscriptions est invalide.")
+        count=database.execute('SELECT quantity FROM animation_walkins WHERE service_id=?',(service_id or 0,)).fetchone()
+        online_config['walkin_count']=count[0] if count else 0
+    if service_id and not load_modules(database)["public_reservations"] and database.execute(
+        "SELECT 1 FROM animation_bookings WHERE service_id=? LIMIT 1", (service_id,)).fetchone():
+        if any(values.get(key) != service[key] for key in ("service_date", "start_time", "end_time")):
+            errors.append("Des inscriptions existent : les horaires sont protégés même lorsque le module est désactivé.")
+    if previous_config and not load_modules(database)['public_reservations'] and values['expected_participants']!=previous_config['capacity']:
+        errors.append('La capacité de réservation est conservée. Réactivez les réservations publiques pour modifier leur capacité.')
+    if errors:
+        raise AnimationFormError(errors, online_config)
+
+    # Distinguish even two saves in the same second for MCP rollback safety.
+    timestamp = datetime.now(timezone.utc).isoformat(timespec='microseconds')
+    if service is None:
+        cursor = database.execute(
+            """
+            INSERT INTO fablab_services (
+                service_type, title, service_date, start_time, end_time,
+                duration_minutes, minimum_age, description, expected_participants,
+                actual_participants, participants, invoice_reference,
+                client_name, amount_cents, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (*values.values(), timestamp, timestamp),
+        )
+        service_id = cursor.lastrowid
+    else:
+        database.execute(
+            """
+            UPDATE fablab_services SET
+                service_type = ?, title = ?, service_date = ?,
+                start_time = ?, end_time = ?, duration_minutes = ?,
+                minimum_age = ?, description = ?, expected_participants = ?, actual_participants = ?,
+                participants = ?, invoice_reference = ?, client_name = ?,
+                amount_cents = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (*values.values(), timestamp, service_id),
+        )
+    database.execute('UPDATE fablab_services SET information_url=? WHERE id=?',(information_url,service_id))
+    if load_modules(database)["public_reservations"]:
+        if previous_config and previous_config["environment"] != online_config["environment"]:
+            enqueue_animation(database, service_id, command="delete")
+        database.execute(
+            "INSERT INTO animation_reservation_config (service_id, enabled, environment, "
+            "audience, capacity, signup_open_at, close_minutes, accompaniment_under_age, "
+            "waitlist_enabled, reminder_one_hours, reminder_two_hours, walkin_count, updated_at, "
+            "booking_mode, slot_duration_minutes, slot_gap_minutes, slot_capacity) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(service_id) DO UPDATE SET enabled=excluded.enabled, "
+            "environment=excluded.environment, audience=excluded.audience, "
+            "capacity=excluded.capacity, signup_open_at=excluded.signup_open_at, "
+            "close_minutes=excluded.close_minutes, accompaniment_under_age=excluded.accompaniment_under_age, "
+            "waitlist_enabled=excluded.waitlist_enabled, reminder_one_hours=excluded.reminder_one_hours, "
+            "reminder_two_hours=excluded.reminder_two_hours, walkin_count=excluded.walkin_count, "
+            "booking_mode=excluded.booking_mode, slot_duration_minutes=excluded.slot_duration_minutes, "
+            "slot_gap_minutes=excluded.slot_gap_minutes, slot_capacity=excluded.slot_capacity, "
+            "updated_at=excluded.updated_at",
+            (service_id, online_config["enabled"], online_config["environment"],
+             online_config["audience"], online_config["capacity"],
+             online_config["signup_open_at"] or None, online_config["close_minutes"],
+             online_config["accompaniment_under_age"], online_config["waitlist_enabled"],
+             online_config["reminder_one_hours"] or None,
+             online_config["reminder_two_hours"] or None,
+             online_config["walkin_count"], timestamp, online_config["booking_mode"],
+             online_config["slot_duration_minutes"], online_config["slot_gap_minutes"], online_config["slot_capacity"]),
+        )
+        saved_service = database.execute("SELECT * FROM fablab_services WHERE id=?", (service_id,)).fetchone()
+        write_setting(database,visibility_key(service_id),'1' if online_config['hide_before_opening'] else '0')
+        database.execute('UPDATE animation_reservation_config SET waitlist_limit_mode=?,waitlist_limit_value=? WHERE service_id=?',
+            (online_config['waitlist_limit_mode'],online_config['waitlist_limit_value'],service_id))
+        save_slots(database, saved_service, online_config, read_setting(database, "structure_timezone", "Europe/Paris"),previous_config)
+        from waitlist_limits import observe_service
+        observe_service(database,service_id)
+        enqueue_animation(database, service_id)
+    return service_id
+
+
 def parse_iso_date(value, label):
     """Valide une date de formulaire et conserve son format ISO SQLite."""
     cleaned = (value or "").strip()
@@ -5464,16 +5683,26 @@ def start_automatic_closure_worker(application):
     application._automatic_closure_worker_started = True
 
     def worker():
+        next_mcp_purge=0
         while True:
             try:
                 with storage_guard(application.config['DATABASE']), application.app_context():
                     if not external_allowed(application.config['DATABASE']):
                         return
                     database = get_database()
+                    if os.environ.get('OPENFABLAB_UPDATE_SOCKET') and os.environ.get('OPENFABLAB_UPDATE_TOKEN_FILE'):
+                        from update_preferences import discover as check_release
+                        from updater_client import request as update_request
+                        check_release(database,update_request,automatic=True,periodic=True)
                     run_automatic_closure(database)
                     from animation_attendance import process as process_animation_attendance
                     process_animation_attendance(database)
                     run_data_retention(database)
+                    if time.monotonic()>=next_mcp_purge:
+                        from openfablab_mcp import purge as purge_mcp
+                        purge_mcp(database)
+                        database.commit()
+                        next_mcp_purge=time.monotonic()+86400
                     run_invoice_payment_reminders(database)
                     run_monthly_animation_reminder(database)
                     from automatic_reminders import process as process_automatic_reminders
@@ -6592,6 +6821,8 @@ def register_routes(application):
         modules=load_modules(database)
         role=session.get('access_role') or ('admin' if session.get('admin_authenticated') else None)
         summary=build_summary(database,modules,role,schedule=load_openlab_schedule(database) if modules['frequency'] else None)
+        from openfablab_mcp import history_shortcut
+        mcp_history=history_shortcut(database) if role=='admin' else None
         present_count, visitor_count, sessions_today = get_dashboard_counts(database)
         recent_identifications = []
         if modules['frequency']:
@@ -6621,6 +6852,7 @@ def register_routes(application):
         return render_template(
             "admin.html",
             summary=summary,
+            mcp_history=mcp_history,
             present_count=present_count,
             visitor_count=visitor_count,
             sessions_today=sessions_today,
@@ -7696,6 +7928,27 @@ def register_routes(application):
         if settings_view not in {*SETTINGS_ENDPOINTS, "legacy"}:
             abort(404)
         database = get_database()
+        if settings_view=="affichage" and request.form.get("display_card") in ("theme","attendance"):
+            from evolution_routes import require_team, require_csrf
+            require_team(admin=True)
+            require_csrf()
+            card=request.form["display_card"]
+            try:
+                if card=="theme":
+                    theme=request.form.get("home_theme","")
+                    if theme not in HOME_THEMES:raise ValueError("Choisissez un thème de la borne.")
+                    options={"home_theme":theme}
+                else:
+                    from badge_palette import validate_color
+                    from usability import validate_reference
+                    options={"anonymous_visitor_color":validate_color(request.form.get("anonymous_visitor_color")),
+                             "attendance_reference":validate_reference(request.form.get("attendance_reference")),
+                             "openlab_attendance_show_decimals":"1" if request.form.get("openlab_attendance_show_decimals")=="1" else "0"}
+                for key,value in options.items():write_setting(database,key,value)
+                database.commit()
+            except ValueError as error:flash(str(error),"error")
+            else:flash("Le thème sélectionné est maintenant utilisé." if card=="theme" else "L’affichage de la fréquentation a été enregistré.","success")
+            return redirect(url_for("admin_settings_display",_anchor="affichage" if card=="theme" else "attendance-display"))
         if settings_view=="affichage" and request.form.get("admin_task_preferences_present")=="1":
             from evolution_routes import require_csrf, require_team
             require_team(admin=True)
@@ -7810,7 +8063,8 @@ def register_routes(application):
                 write_setting(database,'attendance_reference',attendance_value)
             write_setting(database, 'calendar_display_start', calendar_start)
             write_setting(database, 'calendar_display_end', calendar_end)
-            write_setting(database, "openlab_attendance_show_decimals", "1" if request.form.get("openlab_attendance_show_decimals") == "1" else "0")
+            if request.form.get('attendance_display')=='1' or 'openlab_attendance_show_decimals' in request.form:
+                write_setting(database, "openlab_attendance_show_decimals", "1" if request.form.get("openlab_attendance_show_decimals") == "1" else "0")
         if settings_view in {"borne", "legacy"}:
             for setting_key, value in security_values.items():
                 write_setting(database, setting_key, value)
@@ -8134,6 +8388,8 @@ def register_routes(application):
                     database.execute('DELETE FROM '+table)
                 database.execute("DELETE FROM attendance_corrections")
                 database.execute("DELETE FROM weather_snapshots")
+                for table in ('mcp_events','mcp_operations','mcp_clients'):
+                    database.execute('DELETE FROM '+table)
                 database.execute("DELETE FROM sessions")
                 database.execute("DELETE FROM visitors")
                 database.execute("DELETE FROM billing_records")
@@ -8255,22 +8511,7 @@ def register_routes(application):
                 "SELECT * FROM animation_reservation_config WHERE service_id = ?",
                 (service_id,),
             ).fetchone()
-        online_defaults = {
-            "enabled": 0, "environment": "production", "audience": "all",
-            "capacity": None, "signup_open_at": "",
-            "close_minutes": int(read_setting(database, "reservation_close_minutes", "60")),
-            "accompaniment_under_age": int(read_setting(database, "reservation_accompaniment_under_age", "15")),
-            "waitlist_enabled": int(read_setting(database, "reservation_waitlist_enabled", "1")),
-            "waitlist_limit_mode": "general", "waitlist_limit_value": 0,
-            "reminder_one_hours": int(read_setting(database, "reservation_reminder_one_hours", "24")),
-            "reminder_two_hours": int(read_setting(database, "reservation_reminder_two_hours", "0")),
-            "walkin_count": 0,
-            "booking_mode": "whole", "slot_duration_minutes": 20,
-            "slot_gap_minutes": 0, "slot_capacity": 1,
-        }
-        online_config = dict(previous_config) if previous_config else online_defaults
-        from animation_publication import visibility_key
-        online_config['hide_before_opening']=read_setting(database,visibility_key(service_id),'0')=='1' if service_id else False
+        _, online_config = animation_form_state(database, service_id, previous_config)
         if request.method == "GET":
             values = dict(service) if service else {
                 "service_type": "animation",
@@ -8300,191 +8541,22 @@ def register_routes(application):
             return render_template(
                 "service_form.html", values=submitted_values, service=service
             ), 400
-        submitted_values["service_type"] = "animation"
-        values, errors = parse_service_form(submitted_values)
-        from animation_information import validate_url
-        try:
-            information_url=validate_url(submitted_values.get('information_url',service['information_url'] if service else ''))
-        except ValueError as error:
-            information_url=''
-            errors.append(str(error))
-        online_enabled = (load_modules(database)["public_reservations"]
-                          and request.form.get("online_enabled") == "1")
         database.execute("BEGIN IMMEDIATE")
-        if service_id:
-            previous_config = database.execute("SELECT * FROM animation_reservation_config WHERE service_id=?", (service_id,)).fetchone()
-            service = database.execute("SELECT * FROM fablab_services WHERE id=?", (service_id,)).fetchone()
-        # Counts are edited only in Inscriptions. Ignore obsolete incoming fields.
-        values['actual_participants']=service['actual_participants'] if service else 0
-        if load_modules(database)["public_reservations"]:
-            online_config = {
-                "enabled": int(online_enabled),
-                "environment": request.form.get("online_environment", previous_config["environment"]
-                                                if previous_config else "production"),
-                "audience": request.form.get("online_audience", "all"),
-                "signup_open_at": request.form.get("signup_open_at", "").strip(),
-                "signup_open_local": request.form.get("signup_open_at", "").strip(),
-                "hide_before_opening": request.form.get('hide_before_opening','1' if online_config['hide_before_opening'] else '0')=='1',
-                "waitlist_enabled": int(request.form.get("waitlist_enabled") == "1"),
-                "booking_mode": request.form.get("booking_mode", previous_config["booking_mode"] if previous_config else "whole"),
-                "waitlist_limit_mode": request.form.get('waitlist_limit_mode',previous_config['waitlist_limit_mode'] if previous_config else 'general'),
-                "waitlist_limit_value": request.form.get('waitlist_limit_value',previous_config['waitlist_limit_value'] if previous_config else 0),
-            }
-            if request.form.get('hide_before_opening','0') not in ('0','1'):
-                errors.append('Choisissez une visibilité valide avant l’ouverture des inscriptions.')
-            from waitlist_limits import SERVICE_MODES,integer as waitlist_integer
-            try:
-                if online_config['waitlist_limit_mode'] not in SERVICE_MODES:raise ValueError('Choisissez un mode de liste d’attente valide.')
-                online_config['waitlist_limit_value']=waitlist_integer(online_config['waitlist_limit_value'] or 0)
-            except ValueError as error:errors.append(str(error))
-            for key, minimum, maximum in (
-                ("capacity", 0, 100000), ("close_minutes", 0, 1440),
-                ("accompaniment_under_age", 0, 120),
-                ("reminder_one_hours", 0, 168), ("reminder_two_hours", 0, 168),
-                ("slot_duration_minutes", 1, 480), ("slot_gap_minutes", 0, 480),
-                ("slot_capacity", 1, 100000),
-            ):
-                try:
-                    candidate = values.get('expected_participants') if key=='capacity' else request.form.get(key)
-                    if candidate is None or candidate == "":
-                        candidate = (values.get("expected_participants") or 0) if key == "capacity" else online_defaults.get(key, 0)
-                    online_config[key] = int(candidate)
-                    if not minimum <= online_config[key] <= maximum:
-                        raise ValueError
-                except (TypeError, ValueError):
-                    errors.append(f"Le paramètre de réservation {key} est invalide.")
-            if online_config["environment"] not in {"test", "production"}:
-                errors.append("Choisissez un environnement de réservation valide.")
-            if online_config["audience"] not in {"all", "registered"}:
-                errors.append("Choisissez le public admis pour la réservation.")
-            if online_config["booking_mode"] not in {"whole", "slots"}:
-                errors.append("Choisissez un mode de réservation valide.")
-            elif online_config["booking_mode"] == "slots" and not errors:
-                try:
-                    generated = generate_slots(values, online_config, read_setting(database, "structure_timezone", "Europe/Paris"), service_id or 0)
-                    # Preserve independent per-slot exceptions, including occupied slots.
-                    old_slots={r['slot_uuid']:r['capacity'] for r in database.execute('SELECT slot_uuid,capacity FROM animation_slots WHERE service_id=?',(service_id or 0,))}
-                    old_default=previous_config['slot_capacity'] if previous_config else None
-                    for slot in generated:
-                        if slot['slot_uuid'] in old_slots and old_slots[slot['slot_uuid']]!=old_default:
-                            slot['capacity']=old_slots[slot['slot_uuid']]
-                    online_config["capacity"] = sum(slot['capacity'] for slot in generated)
-                    values["expected_participants"] = online_config["capacity"]
-                except ValueError as error:
-                    errors.append(str(error))
-            has_bookings = service_id and database.execute(
-                "SELECT 1 FROM animation_bookings WHERE service_id=? LIMIT 1", (service_id,)).fetchone()
-            if has_bookings and previous_config:
-                changed = any(values.get(key) != service[key] for key in ("service_date", "start_time", "end_time"))
-                changed = changed or any(online_config.get(key) != previous_config[key] for key in ("environment", "booking_mode"))
-                if previous_config["booking_mode"] == "slots":
-                    changed = changed or any(online_config.get(key) != previous_config[key] for key in ("slot_duration_minutes", "slot_gap_minutes"))
-                    changed = changed or online_config.get("slot_capacity", 0) < previous_config["slot_capacity"]
-                    if not errors and online_config["booking_mode"] == "slots":
-                        before = [(r["slot_uuid"], r["starts_at"], r["ends_at"]) for r in database.execute(
-                            "SELECT * FROM animation_slots WHERE service_id=? AND active=1 ORDER BY starts_at", (service_id,))]
-                        after = [(r["slot_uuid"], r["starts_at"], r["ends_at"]) for r in generated]
-                        changed = changed or before != after
-                else:
-                    changed = changed or online_config.get("capacity", 0) < previous_config["capacity"]
-                if changed:
-                    errors.append("Des inscriptions existent : changer le mode, l’environnement, les horaires ou réduire la capacité est refusé. Aucune inscription n’a été déplacée.")
-            if online_enabled and online_config.get("capacity", 0) < 1:
-                errors.append("Une animation publiée doit disposer d'au moins une place.")
-            if online_config.get("capacity", 0) > 100000:
-                errors.append("La capacité théorique totale ne doit pas dépasser 100 000 places.")
-            if online_config["signup_open_at"]:
-                try:
-                    from animation_publication import opening_value
-                    online_config["signup_open_at"] = opening_value(online_config['signup_open_at'],
-                        read_setting(database,'structure_timezone','Europe/Paris'),
-                        previous_config['signup_open_at'] if previous_config else None)
-                except ValueError:
-                    errors.append("La date d'ouverture des inscriptions est invalide.")
-            count=database.execute('SELECT quantity FROM animation_walkins WHERE service_id=?',(service_id or 0,)).fetchone()
-            online_config['walkin_count']=count[0] if count else 0
-        if service_id and not load_modules(database)["public_reservations"] and database.execute(
-            "SELECT 1 FROM animation_bookings WHERE service_id=? LIMIT 1", (service_id,)).fetchone():
-            if any(values.get(key) != service[key] for key in ("service_date", "start_time", "end_time")):
-                errors.append("Des inscriptions existent : les horaires sont protégés même lorsque le module est désactivé.")
-        if previous_config and not load_modules(database)['public_reservations'] and values['expected_participants']!=previous_config['capacity']:
-            errors.append('La capacité de réservation est conservée. Réactivez les réservations publiques pour modifier leur capacité.')
-        if errors:
+        try:
+            save_animation_form(database, submitted_values, service_id)
+        except AnimationFormError as error:
             database.rollback()
-            for error in errors:
-                flash(error, "error")
-            display_values = dict(submitted_values)
+            for message in error.errors:
+                flash(message, "error")
             return render_template(
-                "service_form.html", values=display_values, service=service,
-                online_config=online_config,
+                "service_form.html", values=submitted_values, service=service,
+                online_config=error.online_config,
                 slot_capacities=slots_summary(database,service_id,read_setting(database,'structure_timezone','Europe/Paris')) if service_id else []
             ), 400
-
-        timestamp = utc_now_iso()
-        if service is None:
-            cursor = database.execute(
-                """
-                INSERT INTO fablab_services (
-                    service_type, title, service_date, start_time, end_time,
-                    duration_minutes, minimum_age, description, expected_participants,
-                    actual_participants, participants, invoice_reference,
-                    client_name, amount_cents, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (*values.values(), timestamp, timestamp),
-            )
-            service_id = cursor.lastrowid
-            message = "L'enregistrement a été ajouté."
-        else:
-            database.execute(
-                """
-                UPDATE fablab_services SET
-                    service_type = ?, title = ?, service_date = ?,
-                    start_time = ?, end_time = ?, duration_minutes = ?,
-                    minimum_age = ?, description = ?, expected_participants = ?, actual_participants = ?,
-                    participants = ?, invoice_reference = ?, client_name = ?,
-                    amount_cents = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (*values.values(), timestamp, service_id),
-            )
-            message = "L'enregistrement a été mis à jour."
-        database.execute('UPDATE fablab_services SET information_url=? WHERE id=?',(information_url,service_id))
-        if load_modules(database)["public_reservations"]:
-            if previous_config and previous_config["environment"] != online_config["environment"]:
-                enqueue_animation(database, service_id, command="delete")
-            database.execute(
-                "INSERT INTO animation_reservation_config (service_id, enabled, environment, "
-                "audience, capacity, signup_open_at, close_minutes, accompaniment_under_age, "
-                "waitlist_enabled, reminder_one_hours, reminder_two_hours, walkin_count, updated_at, "
-                "booking_mode, slot_duration_minutes, slot_gap_minutes, slot_capacity) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(service_id) DO UPDATE SET enabled=excluded.enabled, "
-                "environment=excluded.environment, audience=excluded.audience, "
-                "capacity=excluded.capacity, signup_open_at=excluded.signup_open_at, "
-                "close_minutes=excluded.close_minutes, accompaniment_under_age=excluded.accompaniment_under_age, "
-                "waitlist_enabled=excluded.waitlist_enabled, reminder_one_hours=excluded.reminder_one_hours, "
-                "reminder_two_hours=excluded.reminder_two_hours, walkin_count=excluded.walkin_count, "
-                "booking_mode=excluded.booking_mode, slot_duration_minutes=excluded.slot_duration_minutes, "
-                "slot_gap_minutes=excluded.slot_gap_minutes, slot_capacity=excluded.slot_capacity, "
-                "updated_at=excluded.updated_at",
-                (service_id, online_config["enabled"], online_config["environment"],
-                 online_config["audience"], online_config["capacity"],
-                 online_config["signup_open_at"] or None, online_config["close_minutes"],
-                 online_config["accompaniment_under_age"], online_config["waitlist_enabled"],
-                 online_config["reminder_one_hours"] or None,
-                 online_config["reminder_two_hours"] or None,
-                 online_config["walkin_count"], timestamp, online_config["booking_mode"],
-                 online_config["slot_duration_minutes"], online_config["slot_gap_minutes"], online_config["slot_capacity"]),
-            )
-            saved_service = database.execute("SELECT * FROM fablab_services WHERE id=?", (service_id,)).fetchone()
-            write_setting(database,visibility_key(service_id),'1' if online_config['hide_before_opening'] else '0')
-            database.execute('UPDATE animation_reservation_config SET waitlist_limit_mode=?,waitlist_limit_value=? WHERE service_id=?',
-                (online_config['waitlist_limit_mode'],online_config['waitlist_limit_value'],service_id))
-            save_slots(database, saved_service, online_config, read_setting(database, "structure_timezone", "Europe/Paris"),previous_config)
-            from waitlist_limits import observe_service
-            observe_service(database,service_id)
-            enqueue_animation(database, service_id)
+        except LookupError:
+            database.rollback()
+            abort(404)
+        message = "L'enregistrement a été ajouté." if service is None else "L'enregistrement a été mis à jour."
         database.commit()
         flash(message, "success")
         return redirect(url_for("admin_services"))
@@ -8557,10 +8629,11 @@ def register_routes(application):
     def admin_animation_bookings(service_id):
         database = get_database()
         from family_waitlist import process_due, contact
+        from booking_presentation import ACCOUNT_COLUMNS, demographics, sections
         if load_modules(database)['public_reservations']:process_due(database)
         service, config = booking_service(database, service_id)
         bookings = database.execute(
-            "SELECT b.*, u.category, sl.starts_at, sl.ends_at, "
+            f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS}, "
             "EXISTS(SELECT 1 FROM sessions s WHERE s.user_id = b.user_id "
             "AND s.check_out IS NULL) AS on_site "
             "FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
@@ -8574,7 +8647,7 @@ def register_routes(application):
         from animation_attendance import summary
         attendance_summary=summary(database,service_id,bookings)
         zone = read_setting(database, "structure_timezone", "Europe/Paris")
-        bookings = [dict(row, slot_label=slot_label(row, zone)) for row in bookings]
+        bookings = [dict(demographics(row,service['service_date'],zone), slot_label=slot_label(row, zone)) for row in bookings]
         active = booking_capacity_used(database, service_id)
         pending = pending_confirmation_ids(database, service_id)
         groups = {}
@@ -8583,16 +8656,15 @@ def register_routes(application):
             booking['attendance_origin']=origin[0] if origin else ('manual' if booking_presence(booking) is not None else '')
             if booking["group_uuid"]:
                 groups.setdefault(booking["group_uuid"], []).append(booking)
-        from family_model import responsibles, age
+        from family_model import responsibles
         for booking in bookings:
             booking['family_new']=booking['source'].startswith('family_')
             booking['without_account']=booking['user_id'] is None and booking['source']=='family_guest_wordpress'
             person=database.execute('SELECT * FROM users WHERE id=?',(booking['user_id'],)).fetchone() if booking['user_id'] else None
-            booking['exact_age']=age(person,datetime.fromisoformat(service['service_date']).date()) if person else None
-            if booking['without_account'] and booking['guest_birth_date']:
-                booking['exact_age']=age({'birth_date':booking['guest_birth_date']},datetime.fromisoformat(service['service_date']).date())
             booking['responsibles']=responsibles(database,booking['user_id']) if person else []
-            booking['account_history']=database.execute("SELECT actor_role,created_at FROM reservation_actions WHERE booking_uuid=? AND action LIKE 'link_account:%' ORDER BY id",(booking['external_uuid'],)).fetchall()
+            booking['account_history']=database.execute("""SELECT action,actor_role,created_at FROM reservation_actions
+                WHERE booking_uuid=? AND (action GLOB 'link_account:*' OR action GLOB 'link_account_override:*') ORDER BY id""",
+                (booking['external_uuid'],)).fetchall()
             booking['group_count']=sum(b['status'] not in ('cancelled','expired','declined') for b in groups.get(booking['group_uuid'],[booking]))
             booking['owner']=database.execute('SELECT u.id,u.first_name,u.last_name FROM family_booking_requests r LEFT JOIN users u ON u.id=r.owner_id WHERE r.group_uuid=?',(booking['group_uuid'],)).fetchone()
             booking['family_contact']=contact(database,booking['user_id']) if person and booking['family_new'] else None
@@ -8618,7 +8690,6 @@ def register_routes(application):
             if payload.get("action") == "confirm":
                 for booking_id in payload.get("members") or [row["entity_key"]]:
                     confirmation_errors[booking_id] = row["last_error"]
-        from booking_presentation import sections
         booking_sections,active_offers=sections(bookings,booking_reservation_status)
         return render_template(
             "animation_bookings.html", service=service, booking_config=config,
@@ -8627,7 +8698,6 @@ def register_routes(application):
             bookings=bookings, counts=counts, users=users,
             attendance_summary=attendance_summary,
             remaining=max(0, (config["capacity"] if config else 0) - active),
-            current_year=int(service["service_date"][:4]),
             booking_reservation_status=booking_reservation_status,
             booking_presence=booking_presence,
             pending_confirmations=pending, confirmable_ids=confirmable,
@@ -8638,30 +8708,31 @@ def register_routes(application):
 
     @application.get("/admin/animations/<int:service_id>/inscriptions.csv")
     def admin_animation_bookings_csv(service_id):
-        from family_model import age
+        from booking_presentation import ACCOUNT_COLUMNS, demographics
+        from family_waitlist import export_contact
         database = get_database()
         service, _config = booking_service(database, service_id)
+        zone = read_setting(database, "structure_timezone", "Europe/Paris")
         stream = io.StringIO()
         writer = csv.writer(stream, delimiter=";")
         writer.writerow(["Animation", "Date", "Statut", "Prénom", "Nom", "Année de naissance",
-                         "Âge (à la date de l’animation sans compte, dans l’année sinon)", "Type", "Catégorie", "Rattachement", "Présence", "E-mail", "Téléphone"]
+                         "Âge à l’animation (estimé si seule l’année est connue)", "Type", "Catégorie", "Rattachement", "Présence", "E-mail", "Téléphone"]
                         + (["Créneau"] if _config and _config["booking_mode"] == "slots" else []))
         rows = database.execute(
-            "SELECT b.*, u.category, sl.starts_at, sl.ends_at FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
+            f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS} FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
             "LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid WHERE b.service_id = ? ORDER BY COALESCE(sl.starts_at,''), b.created_at", (service_id,)
         )
         for row in rows:
-            from family_waitlist import export_contact
-            row=export_contact(database,row)
+            row=demographics(export_contact(database,row),service['service_date'],zone)
             presence = booking_presence(row)
             writer.writerow([service["title"], service["service_date"], booking_reservation_status(row),
                              row["first_name"], row["last_name"], row["birth_year"] or "",
-                             age({'birth_date':row['guest_birth_date']},datetime.fromisoformat(service['service_date']).date()) if row['source']=='family_guest_wordpress' and row['guest_birth_date'] else int(service["service_date"][:4]) - row["birth_year"] if row["birth_year"] else "",
+                             row["age_at_event"],
                              "Sans compte" if row['source']=='family_guest_wordpress' and not row['user_id'] else "Usager" if row["user_id"] else "Visiteur",
                              dynamic_category_label(database,row['category']) if row['category'] else '',
                              row["link_status"], "Oui" if presence is True else "Non" if presence is False else "Non renseignée",
                              row["email"], row["phone"]]
-                            + ([slot_label(row, read_setting(database, "structure_timezone", "Europe/Paris"))] if _config and _config["booking_mode"] == "slots" else []))
+                            + ([slot_label(row, zone)] if _config and _config["booking_mode"] == "slots" else []))
         filename = f"openfablab-inscriptions-{service_id}.csv"
         return Response("\ufeff" + stream.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{filename}"',
@@ -8669,14 +8740,16 @@ def register_routes(application):
 
     @application.get("/admin/animations/<int:service_id>/inscriptions.pdf")
     def admin_animation_bookings_pdf(service_id):
+        from booking_presentation import ACCOUNT_COLUMNS, demographics
+        from family_waitlist import export_contact
         database = get_database()
         service, config = booking_service(database, service_id)
+        zone = read_setting(database, "structure_timezone", "Europe/Paris")
         bookings = database.execute(
-            "SELECT b.*, u.category, sl.starts_at, sl.ends_at FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
+            f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS} FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
             "LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid WHERE b.service_id = ? ORDER BY COALESCE(sl.starts_at,''), b.created_at, b.external_uuid", (service_id,)
         ).fetchall()
-        from family_waitlist import export_contact
-        bookings = [dict(export_contact(database,row), slot_label=slot_label(row, read_setting(database, "structure_timezone", "Europe/Paris"))) for row in bookings]
+        bookings = [dict(demographics(export_contact(database,row),service['service_date'],zone), slot_label=slot_label(row, zone)) for row in bookings]
         structure, institution, main, _signature = document_brand_assets(database)
         content = generate_animation_bookings_pdf(service, config, bookings, structure,
                                                   {r['category_key']:r['name'] for r in categories(database,True)}, main, institution)
@@ -8717,6 +8790,8 @@ def register_routes(application):
             except ValueError as error:flash(str(error),'error')
             return redirect(url_for('admin_animation_bookings',service_id=service_id))
         if not load_modules(database)['public_reservations']:abort(404)
+        if request.form.get('action') == 'link':
+            return redirect(url_for('booking_account_links.link',service_id=service_id,booking_uuid=booking_uuid))
         current=database.execute('SELECT source FROM animation_bookings WHERE service_id=? AND external_uuid=?',(service_id,booking_uuid)).fetchone()
         if current and current['source'].startswith('family_'):
             from family_reservations import team_action
@@ -8735,7 +8810,7 @@ def register_routes(application):
         if booking is None:
             abort(404)
         action = request.form.get("action", "")
-        allowed = {"present", "absent", "cancel", "confirm", "verify", "link", "unlink"}
+        allowed = {"present", "absent", "cancel", "confirm", "verify", "unlink"}
         if action not in allowed:
             abort(400)
         if booking_reservation_status(booking) != "confirmed" and action in {"present", "absent"}:
@@ -8794,20 +8869,6 @@ def register_routes(application):
                 "verified_by_role = ?, updated_at = ? WHERE external_uuid = ?",
                 (now, role, now, booking_uuid),
             )
-        elif action == "link":
-            public_id = request.form.get("public_id", "").strip()
-            user = database.execute(
-                "SELECT id FROM users WHERE public_id = ? AND active = 1", (public_id,)
-            ).fetchone()
-            if user is None:
-                flash("Choisissez un usager actif.", "error")
-                return redirect(url_for("admin_animation_bookings", service_id=service_id))
-            database.execute(
-                "UPDATE animation_bookings SET user_id = ?, public_id = ?, link_status = 'manual', "
-                "verified_at = ?, verified_by_role = ?, updated_at = ? WHERE external_uuid = ?",
-                (user["id"], public_id, now, role, now, booking_uuid),
-            )
-            details["public_id"] = public_id
         else:
             database.execute(
                 "UPDATE animation_bookings SET user_id = NULL, public_id = NULL, "
@@ -9968,12 +10029,13 @@ def register_routes(application):
     def admin_notifications():
         """Configure les notifications Discord sans afficher le secret."""
         database = get_database()
-        from reservation_notifications import ONLINE_LABELS, ONLINE_DISCORD_EVENTS, ONLINE_DISCORD_DEFAULTS, validate_label
+        from reservation_notifications import ONLINE_LABELS, ONLINE_DISCORD_EVENTS, ONLINE_DISCORD_DEFAULTS, MCP_EVENTS, mcp_discord_choices, validate_label
         if request.method == "POST":
             current_settings = load_discord_settings(database)
             webhook_url = request.form.get("webhook_url", "").strip()
             online_present = request.form.get('online_discord_present') == '1'
-            if request.form.get('sync_preferences_present') == '1' or online_present:
+            mcp_present = request.form.get('mcp_discord_present') == '1'
+            if request.form.get('sync_preferences_present') == '1' or online_present or mcp_present:
                 from evolution_routes import require_csrf
                 require_csrf()
             if request.form.get('webhook_only') == '1':
@@ -10057,6 +10119,11 @@ def register_routes(application):
                             request.form.get('reservation_message_'+kind,existing[kind]),kind)
                         for kind in ONLINE_LABELS
                     })
+                if mcp_present:
+                    existing = current_settings['reservation_presentation']['messages']
+                    for kind in MCP_EVENTS:
+                        message_settings['discord_reservation_message_'+kind]=validate_label(
+                            request.form.get('reservation_message_'+kind,existing[kind]),kind)
                 # Older forms do not include this group: retain their saved timing.
                 sync_settings = {}
                 if request.form.get('sync_preferences_present') == '1':
@@ -10102,6 +10169,10 @@ def register_routes(application):
                               "1" if request.form.get(f"reservation_{name}") == "1" else "0")
             for key, value in sync_settings.items():
                 write_setting(database, key, value)
+            if mcp_present:
+                for kind in MCP_EVENTS:
+                    key='discord_reservation_'+kind
+                    write_setting(database,key,'1' if request.form.get(key)=='1' else '0')
             if online_present:
                 for key in ONLINE_DISCORD_EVENTS:
                     option='online_discord_'+key
@@ -10119,6 +10190,8 @@ def register_routes(application):
         return render_template(
             "notifications.html", discord=load_discord_settings(database),smtp=__import__('welcome_mail').load_public_config(current_database_path()),
             online_discord_events=ONLINE_DISCORD_EVENTS,
+            mcp_discord_events=MCP_EVENTS,
+            mcp_discord=mcp_discord_choices(database),open_mcp=request.args.get('section')=='mcp',
             online_discord={key:read_setting(database,'online_discord_'+key,ONLINE_DISCORD_DEFAULTS[key])=='1' for key in ONLINE_DISCORD_EVENTS},
             creation_discord={key:read_setting(database,'discord_new_user_'+key,'0')=='1'
                              for key in ('enabled','first_name','last_name','last_initial','age','category','source','time')}

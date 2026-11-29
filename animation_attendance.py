@@ -167,16 +167,27 @@ def process(db, now=None, user_id=None):
             start,end=current
             if start>now or end<=since:continue
             if row['external_uuid'] in ambiguous:continue
+            evidence_start=max(start,since)
+            linked_at=None
+            if row['link_status']=='manual':
+                linked=db.execute("""SELECT created_at FROM reservation_actions WHERE booking_uuid=?
+                    AND action GLOB 'link_account:*' ORDER BY id DESC LIMIT 1""",(row['external_uuid'],)).fetchone()
+                if linked:
+                    # A retrospective identity correction is not attendance evidence.
+                    linked_at=datetime.fromisoformat(linked['created_at'])
+                    if linked_at.tzinfo is None or linked_at>=end:continue
+                    evidence_start=max(evidence_start,linked_at)
             evidence=db.execute('''SELECT id,check_in,check_out FROM sessions WHERE user_id=?
                 AND entry_method IN('id','qr','manual','list') AND julianday(check_in)<julianday(?)
                 AND (check_out IS NULL OR julianday(check_out)>julianday(?)) ORDER BY check_in DESC''',
-                (row['user_id'],end.isoformat(),max(start,since).isoformat())).fetchall()
+                (row['user_id'],end.isoformat(),evidence_start.isoformat())).fetchall()
             for passage in evidence:
                 try:
                     arrival=datetime.fromisoformat(passage['check_in'])
                     departure=datetime.fromisoformat(passage['check_out']) if passage['check_out'] else now
                     if arrival.tzinfo is None or departure.tzinfo is None:continue
-                    begin=max(start,since,arrival);finish=min(end,now,departure)
+                    if linked_at and arrival<linked_at:continue
+                    begin=max(evidence_start,arrival);finish=min(end,now,departure)
                     if not (begin<finish or (passage['check_out'] is None and begin==finish==arrival and start<=arrival<end)):continue
                 except (ValueError,TypeError):continue
                 db.execute('UPDATE animation_bookings SET is_present=1,updated_at=? WHERE external_uuid=? AND is_present IS NULL',

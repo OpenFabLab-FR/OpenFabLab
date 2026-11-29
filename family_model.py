@@ -13,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-SCHEMA = 29
+SCHEMA = 30
 POLICIES = {'none':__ui_native__('Aucun'), 'email':__ui_native__('E-mail'), 'phone':__ui_native__('Téléphone'),
             'either':__ui_native__('E-mail ou téléphone'), 'both':__ui_native__('E-mail et téléphone')}
 DEFAULTS = {'family_autonomy_age':'15', 'family_responsible_age':'18',
@@ -43,6 +43,8 @@ def backup_before(db, path):
     if version==SCHEMA:
         from account_schema import validate
         validate(db)
+        from mcp_schema import validate as validate_mcp
+        validate_mcp(db)
         return
     if version > SCHEMA:
         raise RuntimeError('Base plus récente que ce runtime ; démarrage refusé.')
@@ -51,7 +53,7 @@ def backup_before(db, path):
         return None
     root = Path(path).parent / 'migration-backups'
     root.mkdir(mode=0o700, exist_ok=True)
-    target = root / (('before-2.17-schema-' if version==28 else 'before-2.15.4-schema-' if version==27 else 'before-2.15.3-schema-' if version==26 else 'before-2.15-schema-' if version==25 else 'before-2.14.4-schema-' if version==24 else 'before-2.14.1-schema-' if version==23 else 'before-2.14-schema-' if version==22 else 'before-2.11-schema-' if version==21 else 'before-2.10-schema-' if version==20 else 'before-2.8-schema-') + str(version) + '-' + uuid4().hex + '.db')
+    target = root / (('before-2.19-schema-' if version==29 else 'before-2.17-schema-' if version==28 else 'before-2.15.4-schema-' if version==27 else 'before-2.15.3-schema-' if version==26 else 'before-2.15-schema-' if version==25 else 'before-2.14.4-schema-' if version==24 else 'before-2.14.1-schema-' if version==23 else 'before-2.14-schema-' if version==22 else 'before-2.11-schema-' if version==21 else 'before-2.10-schema-' if version==20 else 'before-2.8-schema-') + str(version) + '-' + uuid4().hex + '.db')
     with sqlite3.connect(target) as copy:
         db.backup(copy)
         if copy.execute('PRAGMA integrity_check').fetchone()[0] != 'ok' or copy.execute('PRAGMA foreign_key_check').fetchall():
@@ -61,11 +63,13 @@ def backup_before(db, path):
 
 
 def migrate(db, fail_after=None):
-    """Existing migration engine through schema 29; business IDs stay intact."""
+    """Add the MCP tables without rewriting business rows on schema 29."""
     version = db.execute('PRAGMA user_version').fetchone()[0]
     if version==SCHEMA:
         from account_schema import validate
         validate(db)
+        from mcp_schema import validate as validate_mcp
+        validate_mcp(db)
         return
     if version not in range(14, SCHEMA):
         # Earlier schemas must first complete the existing evolution migration.
@@ -79,7 +83,10 @@ def migrate(db, fail_after=None):
         from maintenance_planning import ensure as ensure_2154
         from v2153_schema import ensure as ensure_2153
         from account_schema import ensure as ensure_online
-        if version in (24,25,26,27,28):
+        from mcp_schema import ensure as ensure_mcp
+        from resource_profile import ensure as ensure_resource_profiles
+        from update_preferences import ensure as ensure_release_discovery
+        if version in (24,25,26,27,28,29):
             # A current source needs only this additive migration. Do not replay
             # older historical seeding (ages/attendance/defaults) on new rows.
             if version < 26:
@@ -89,7 +96,10 @@ def migrate(db, fail_after=None):
                 ensure_215(db)
             if version<27:ensure_2153(db)
             if version<28:ensure_2154(db)
-            ensure_online(db)
+            if version<29:ensure_online(db)
+            ensure_mcp(db)
+            ensure_resource_profiles(db)
+            ensure_release_discovery(db)
             if fail_after:fail_after(db)
             if db.execute('PRAGMA foreign_key_check').fetchall() or db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':
                 raise RuntimeError('Migration des ressources refusée : intégrité invalide.')
@@ -169,6 +179,9 @@ def migrate(db, fail_after=None):
         ensure_2153(db)
         ensure_2154(db)
         ensure_online(db)
+        ensure_mcp(db)
+        ensure_resource_profiles(db)
+        ensure_release_discovery(db)
         if fail_after:
             fail_after(db)
         if db.execute('PRAGMA foreign_key_check').fetchall() or db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':

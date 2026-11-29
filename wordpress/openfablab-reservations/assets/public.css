@@ -53,3 +53,17 @@
 .openfablab-public .ofl-public-event:focus-visible{outline:3px solid #246c9b;outline-offset:2px;box-shadow:0 2px 5px #152e401c}
 @media(hover:hover){.openfablab-public .ofl-public-event:hover{background:#e1f0e7;border-color:#54806a;box-shadow:0 2px 5px #152e401c;color:#224b3b}.openfablab-public .ofl-public-event.animation:hover{background:#e0edf8;border-color:#5a87ad;color:#244b6b}}
 @media(prefers-reduced-motion:reduce){.openfablab-public .ofl-public-event{transition:none}}
+.openfablab-public .ofl-machine-profile{display:flex;flex-wrap:wrap;gap:1rem;margin-top:.8rem;border-top:1px solid #d8e1e2;padding-top:.85rem}
+.openfablab-public .ofl-machine-profile>div{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere}
+.openfablab-public .ofl-machine-profile img{width:min(100%,14rem);aspect-ratio:4/3;object-fit:contain;border:1px solid #d8e1e2;border-radius:.75rem}
+.openfablab-public .ofl-machine-model{font-weight:700}
+.openfablab-public .ofl-machine-description{white-space:pre-line}
+.openfablab-public .ofl-machine-specs{margin:.5rem 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.5rem}
+.openfablab-public .ofl-machine-specs div{border:1px solid #d8e1e2;border-radius:.55rem;padding:.6rem}
+.openfablab-public .ofl-machine-specs dt{font-size:.9em}
+.openfablab-public .ofl-machine-specs dd{margin:0;font-weight:700}
+.openfablab-public .ofl-machine-links{list-style:none;display:flex;flex-wrap:wrap;gap:.6rem;padding:0;margin:.7rem 0}
+.openfablab-public .ofl-machine-links li{display:grid;align-content:start;gap:.2rem}
+.openfablab-public .ofl-machine-links a{text-decoration:none;border:1px solid #a6c5ce;border-radius:.5rem;padding:.35rem .65rem;color:#175467;font-weight:650}
+.openfablab-public .ofl-machine-links a:hover{background:#e9f4f6}
+.openfablab-public .ofl-machine-links a:focus-visible{outline:2px solid #17728a;outline-offset:2px}

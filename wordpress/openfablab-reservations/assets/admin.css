@@ -17,3 +17,6 @@
 .ofl-admin :is(button,input,summary):focus-visible{outline:2px solid var(--ofl-accent);outline-offset:3px;box-shadow:none}
 @media(max-width:782px){.ofl-admin-header{gap:14px}.ofl-admin-header img{width:120px}.ofl-admin h1{font-size:21px}.ofl-card{padding:18px}.ofl-card.ofl-details{padding:18px}.ofl-timings{grid-template-columns:1fr;gap:8px}.ofl-timings>div{display:flex;justify-content:space-between;gap:10px}.ofl-timings dd{margin:0;text-align:right}.ofl-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.ofl-copy{flex-wrap:wrap}.ofl-copy input{flex:1 1 100%}.ofl-admin .button{min-height:40px}.ofl-admin input[type=checkbox]{width:18px;height:18px}}
 @media(max-width:380px){.ofl-admin-header{align-items:flex-start}.ofl-admin-header img{max-width:23%}.ofl-admin h1{font-size:19px}.ofl-card,.ofl-card.ofl-details{padding:14px}.ofl-badge{font-size:11px}}
+.ofl-admin .ofl-copy textarea[readonly]{box-sizing:border-box;flex:1 1 auto;width:100%;min-width:0;align-self:stretch;border:1px solid #9dacb3;border-radius:6px;background:#fff;color:var(--ofl-ink);font-size:14px;line-height:1.5;padding:.5rem .65rem;resize:vertical;overflow-wrap:anywhere}
+.ofl-admin .ofl-copy textarea:focus-visible{outline:2px solid var(--ofl-accent);outline-offset:2px;box-shadow:none}
+@media(max-width:782px){.ofl-admin .ofl-copy textarea[readonly]{flex-basis:100%;min-height:5rem}}

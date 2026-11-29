@@ -60,12 +60,14 @@ final class OpenFabLab_Admin {
         $examples=[
             'reservations'=>['Réservations d’animations','Affiche les animations publiées et permet de s’inscrire lorsque les inscriptions sont ouvertes.',''],
             'calendar'=>['Calendrier public','Affiche les créneaux OpenLab et les animations publiées, si le calendrier est activé.',' view="week"'],
-            'machines'=>['Machines et ressources','Affiche les ressources rendues publiques et leur disponibilité, si la liste est activée.',''],
+            'machines'=>['Machines et ressources — mode simple','Affiche la liste publique et les disponibilités. C’est le mode par défaut.',''],
+            'machines-detailed'=>['Machines et ressources — mode détaillé','Ajoute la présentation, la photo, les caractéristiques et les liens rendus publics dans OpenFabLab.',' mode="detailed"'],
             'account'=>['Mon compte','Permet de créer un compte, de retrouver son identifiant et de gérer sa famille et ses réservations, si l’espace usager est activé dans OpenFabLab.',''],
         ];
         $copy=OpenFabLab_I18n::text('Copier');
         echo '<div class="ofl-shortcodes">';
         foreach ($examples as $kind=>[$title,$description,$extra]) {
+            $tag=$kind==='machines-detailed'?'machines':$kind;
             $id='ofl-shortcode-'.$env.'-'.$kind;
             $title=OpenFabLab_I18n::text($title);
             echo '<div class="ofl-shortcode"><label for="'.$id.'"><strong>'.esc_html($title)
@@ -73,9 +75,14 @@ final class OpenFabLab_Admin {
             if ($env==='production') {
                 echo '<p class="ofl-help">'.esc_html(OpenFabLab_I18n::text($description)).'</p>';
             }
-            echo '<div class="ofl-copy"><input type="text" readonly class="code" id="'.$id.'" value="'
-                .esc_attr('[openfablab_'.$kind.' environment="'.$env.'"'.$extra.']')
-                .'"><button type="button" class="button" data-openfablab-copy="'.$id
+            $value='[openfablab_'.$tag.' environment="'.$env.'"'.$extra.']';
+            echo '<div class="ofl-copy">';
+            if (in_array($kind,['machines','machines-detailed'],true)) {
+                echo '<textarea readonly rows="2" class="code" id="'.$id.'">'.esc_html($value).'</textarea>';
+            } else {
+                echo '<input type="text" readonly class="code" id="'.$id.'" value="'.esc_attr($value).'">';
+            }
+            echo '<button type="button" class="button" data-openfablab-copy="'.$id
                 .'" aria-label="'.esc_attr($copy.' : '.$title).'">'.esc_html($copy).'</button></div></div>';
         }
         echo '</div>';

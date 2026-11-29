@@ -8,8 +8,8 @@
 <button type="button" class="admin-button secondary compact" data-order-move="1" aria-label="Descendre {{ name }}">↓</button>
 </div>
 {%- endmacro %}
-{% macro field(name, label, value='', type='text', required=false) -%}
-<label class="form-field"><span>{{ label }}</span><input name="{{ name }}" type="{{ type }}" value="{{ value }}" {% if required %}required{% endif %} {% if type=='text' %}maxlength="240"{% endif %}></label>
+{% macro field(name, label, value='', type='text', required=false, maxlength=none) -%}
+<label class="form-field"><span>{{ label }}</span><input name="{{ name }}" type="{{ type }}" value="{{ value }}" {% if required %}required{% endif %} {% if maxlength or type=='text' %}maxlength="{{ maxlength or 240 }}"{% endif %}></label>
 {%- endmacro %}
 {% macro check(name,label,on=false) -%}
 <label class="checkbox-field compact-check"><input name="{{ name }}" type="checkbox" value="1" {% if on %}checked{% endif %}><span>{{ label }}</span></label>

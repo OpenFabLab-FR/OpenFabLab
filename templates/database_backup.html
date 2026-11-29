@@ -3,7 +3,7 @@
 {% block title %}Réglages · OpenFabLab{% endblock %}
 {% block body_class %}admin-page settings-page settings-view-{{ settings_view }}{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('index') }}">← Accueil tablette</a>{% endblock %}
-{% block page_scripts %}{% if settings_view in ('tarifs','structure') %}<script defer src="{{ url_for('static',filename='settings-panels.js') }}"></script>{% endif %}{% endblock %}
+{% block page_scripts %}{% if settings_view in ('tarifs','structure','affichage') %}<script defer src="{{ url_for('static',filename='settings-panels.js') }}"></script>{% endif %}{% endblock %}
 
 {% block content %}
 <section class="content-heading">
@@ -69,21 +69,26 @@
 {% include '_wordpress_settings_panel.html' %}
 {% elif settings_view == 'affichage' %}
 <form id="display-options" method="post" action="{{ url_for('admin_update_options', settings_view='affichage') }}" class="admin-form options-main-form settings-save-form">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <input type="hidden" name="display_card" value="theme">
     <section class="form-section options-section" id="affichage">
-        <div class="form-section-heading"><h2>Affichage</h2><p>Personnalisez l’apparence de la borne et la précision visuelle des graphiques.</p></div>
+        <div class="form-section-heading"><h2>Thème de la borne</h2><p>Thème actuel : <strong>{{ home_themes[home_theme].label }}</strong></p></div>
         {% include "_theme_picker.html" %}
+        <p role="status" class="form-help" data-theme-unsaved data-active-theme="{{ home_theme }}" hidden>Ce thème ne sera actif qu’après enregistrement.</p>
+        <div class="form-actions"><button class="admin-button primary compact" type="submit">Enregistrer le thème</button></div>
     </section>
 </form>
 {% include '_calendar_colors.html' %}
-<section class="form-section" id="attendance-display"><h2>Affichage de la fréquentation</h2>
-<input form="display-options" type="hidden" name="attendance_display" value="1">
+<form id="attendance-options" method="post" action="{{ url_for('admin_update_options',settings_view='affichage') }}" class="admin-form">
+<section class="form-section" id="attendance-display"><div class="form-section-heading"><h2>Affichage de la fréquentation</h2></div>
+<input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="display_card" value="attendance">
 <div class="form-grid two-columns">
-<label class="form-field" id="anonymous-visitor-color"><span>Couleur des visiteurs anonymes</span><input form="display-options" name="anonymous_visitor_color" type="color" value="{{ anonymous_visitor_color }}" aria-label="Couleur des visiteurs anonymes"></label>
-<label class="form-field" id="attendance-reference"><span>Seuil de fréquentation de référence (personnes)</span><input form="display-options" type="number" name="attendance_reference" min="1" max="10000" value="{{ attendance_reference }}" required><small>Un indicateur visuel, sans limitation des entrées.</small></label>
-</div><label class="checkbox-field compact-checkbox"><input form="display-options" name="openlab_attendance_show_decimals" type="checkbox" value="1" {% if show_attendance_decimals %}checked{% endif %}><span>Afficher les décimales dans les graphiques d’affluence</span></label>
+<label class="form-field" id="anonymous-visitor-color"><span>Couleur des visiteurs anonymes</span><input name="anonymous_visitor_color" type="color" value="{{ anonymous_visitor_color }}" aria-label="Couleur des visiteurs anonymes"></label>
+<label class="form-field" id="attendance-reference"><span>Seuil de fréquentation de référence (personnes)</span><input type="number" name="attendance_reference" min="1" max="10000" value="{{ attendance_reference }}" required><small>Un indicateur visuel, sans limitation des entrées.</small></label>
+</div><label class="checkbox-field compact-checkbox"><input name="openlab_attendance_show_decimals" type="checkbox" value="1" {% if show_attendance_decimals %}checked{% endif %}><span>Afficher les décimales dans les graphiques d’affluence</span></label>
+<div class="form-actions"><button class="admin-button primary compact" type="submit">Enregistrer l’affichage de la fréquentation</button></div>
 </section>
-<p><a class="admin-button secondary compact" href="{{ url_for('v215.calendar_settings') }}">Plage visible et horaires du calendrier</a></p>
-<div class="form-actions display-options-actions"><button form="display-options" class="admin-button primary" type="submit">Enregistrer l’affichage</button></div>
+</form>
 <form method="post" action="{{ url_for('admin_update_options', settings_view='affichage') }}" class="admin-form">
     <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
     <input type="hidden" name="admin_task_preferences_present" value="1">

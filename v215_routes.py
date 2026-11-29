@@ -104,7 +104,8 @@ def register(application, namespace):
         groups=local_search(db,request.form.get('q'),role,modules)
         for group in groups:
             for item in group['items']:
-                item['url']=request.script_root+item['url']
+                if not request.script_root or not item['url'].startswith(request.script_root+'/'):
+                    item['url']=request.script_root+item['url']
         response=jsonify(groups=groups)
         response.headers['Cache-Control']='private, no-store'
         return response
@@ -155,11 +156,21 @@ def register(application, namespace):
         import os
         from updater_client import request as agent_request, upload
         from update_wire import Refused, MAX_LOCAL_ZIP
+        from update_preferences import INTERVALS, discover as discover_cached, options
         configured=bool(os.environ.get('OPENFABLAB_UPDATE_SOCKET') and os.environ.get('OPENFABLAB_UPDATE_TOKEN_FILE'))
+        db=a.get_database()
         if request.method=='POST':
             request.max_content_length=MAX_LOCAL_ZIP+1024*1024
             require_csrf()
             operation=request.form.get('operation')
+            if operation=='preferences':
+                raw=request.form.get('hours','')
+                if raw not in tuple(map(str,INTERVALS)):abort(400)
+                a.write_setting(db,'update_check_hours',raw)
+                a.write_setting(db,'update_check_enabled','1' if request.form.get('enabled')=='1' else '0')
+                db.commit()
+                flash('Fréquence de vérification enregistrée.','success')
+                return redirect(url_for('v215.updates'))
             if operation not in ('discover','prepare','status','install','cancel','prepare_zip'):
                 abort(400)
             arguments={}
@@ -170,6 +181,8 @@ def register(application, namespace):
                     return jsonify(ok=False,message='Confirmez explicitement l’installation préparée.'),400
                 arguments['confirmation']=request.form.get('confirmation','')
             try:
+                if operation=='discover' and configured:
+                    return jsonify(ok=True,value=discover_cached(db,agent_request,automatic=request.form.get('automatic')=='1'))
                 if operation=='prepare_zip':
                     files=request.files.getlist('candidate')
                     if len(files)!=1:
@@ -194,7 +207,9 @@ def register(application, namespace):
                     'UPDATE_CONFIRMATION_REFUSED':'Cette confirmation est incorrecte ou a expiré. Préparez de nouveau la mise à jour.',
                 }
                 return jsonify(ok=False,message=messages.get(error.code,'L’agent a refusé cette opération. Consultez le code de contrôle avant de réessayer.'),code=error.code),409
-        return render_template('updates.html',configured=configured,evolution_csrf=csrf_token())
+        automatic,hours=options(db)
+        return render_template('updates.html',configured=configured,evolution_csrf=csrf_token(),
+            automatic=automatic,hours=hours,intervals=INTERVALS)
 
     @application.before_request
     def preserve_handed_over_contracts():

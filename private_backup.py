@@ -122,7 +122,7 @@ def neutralize(root, bindings=None):
     db_path = root / 'openfablab.db'
     with sqlite3.connect(db_path) as db:
         for key, value in list(db.execute('SELECT key,value FROM app_settings')):
-            if (key in {'module_public_reservations', 'module_discord', 'module_weather', 'welcome_enabled', 'smtp_enabled','online_accounts_enabled','online_signup_enabled'}
+            if (key in {'module_public_reservations', 'module_discord', 'module_weather', 'welcome_enabled', 'smtp_enabled','online_accounts_enabled','online_signup_enabled','mcp_enabled'}
                     or (key.startswith('discord_') and key.endswith('_enabled'))):
                 db.execute('UPDATE app_settings SET value=? WHERE key=?', ('0', key))
             elif key == 'discord_enabled':
@@ -144,7 +144,7 @@ def neutralize(root, bindings=None):
         # Unknown private files are retained in a FULL backup. A test clone must
         # fail closed rather than leak opaque credentials from a future version.
         if ('sync_secret' in name or 'webhook' in name or name.startswith('.discord_')
-                or name.startswith('.env') or name == '.openfablab_pin_recovery'):
+                or name.startswith('.env') or name in ('.openfablab_pin_recovery','.openfablab_mcp_proxy.json','.openfablab_mcp_proxy_previous.json')):
             path.unlink()
         elif name == '.openfablab_smtp.json':
             config = json.loads(path.read_text())

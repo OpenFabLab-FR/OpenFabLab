@@ -1,3 +1,3 @@
 """Local administration commands for OpenFabLab."""
 
-__version__ = "2.18"
+__version__ = "2.23"

@@ -18,6 +18,7 @@ admin_search.py
 admin_summary.py
 animation_attendance.py
 animation_information.py
+animation_program.py
 animation_publication.py
 animation_report.py
 animation_slots.py
@@ -75,6 +76,7 @@ docs/installation.md
 docs/integrations.md
 docs/legacy-migration.md
 docs/maintenance.md
+docs/mcp.md
 docs/outbound-2.8.1.md
 docs/platform-compatibility.md
 docs/prise-en-main-2.16.md
@@ -93,9 +95,11 @@ docs/upgrade-2.15.4.md
 docs/upgrade-2.15.5.md
 docs/upgrade-2.16.0.md
 docs/upgrade-2.18.md
+docs/upgrade-2.23.md
 docs/upgrade.md
 docs/usability-2.8.3.md
 docs/utilisation.md
+docs/version-2.23.md
 docs/wordpress-2.14.0.md
 docs/wordpress-2.14.4.md
 docs/wordpress-2.15.0.md
@@ -119,6 +123,9 @@ kiosk_feedback.py
 localized_formats.py
 machine_maintenance.py
 maintenance_planning.py
+mcp_proxy_operator.py
+mcp_routes.py
+mcp_schema.py
 membership_notices.py
 memberships.py
 online_accounts.py
@@ -126,6 +133,7 @@ online_admin.py
 online_mail.py
 openfablab/__init__.py
 openfablab/__main__.py
+openfablab_mcp.py
 openlab_openings.py
 outbound_actions.py
 outbound_sync.py
@@ -153,6 +161,7 @@ resource_editor.py
 resource_lifecycle.py
 resource_loans.py
 resource_portal.py
+resource_profile.py
 resource_reports.py
 resource_sort.py
 retention_notices.py
@@ -179,6 +188,8 @@ static/icons/OpenFabLab-icon-512.png
 static/icons/OpenFabLab-icon.svg
 static/kiosk-sound.js
 static/kiosk-voice.js
+static/mcp-admin.css
+static/mcp-settings.js
 static/memberships.css
 static/online-admin.css
 static/online-tasks.js
@@ -187,6 +198,7 @@ static/participant-picker.js
 static/public-enrollment.js
 static/qr-scanner.js
 static/resource-page.js
+static/resource-profile.js
 static/settings-panels.js
 static/style.css
 static/updates.js
@@ -226,6 +238,8 @@ templates/_resource_documents.html
 templates/_resource_fields.html
 templates/_resource_maintenance.html
 templates/_resource_maintenance_slots.html
+templates/_resource_profile_display.html
+templates/_resource_profile_editor.html
 templates/_resource_public_settings.html
 templates/_resource_reports.html
 templates/_settings_nav.html
@@ -244,6 +258,9 @@ templates/admin_pin_recovery.html
 templates/admin_pin_setup.html
 templates/admin_users.html
 templates/animation_bookings.html
+templates/animation_duplicate.html
+templates/animation_preview.html
+templates/animation_program.html
 templates/annual_report_form.html
 templates/attendance_analysis.html
 templates/authorizations.html
@@ -271,6 +288,8 @@ templates/identification.html
 templates/index.html
 templates/index_disabled.html
 templates/machine_maintenance.html
+templates/mcp_history.html
+templates/mcp_settings.html
 templates/memberships.html
 templates/moderator_themes.html
 templates/notifications.html
@@ -327,6 +346,7 @@ tests/source25_fixture.py
 tests/test_agent_short_version.py
 tests/test_analysis_290.py
 tests/test_animation_deletion.py
+tests/test_animation_program_219.py
 tests/test_animation_slots.py
 tests/test_app.py
 tests/test_badge_palette.py
@@ -347,9 +367,13 @@ tests/test_evolution_ui.js
 tests/test_families.py
 tests/test_family_evolution.py
 tests/test_family_waitlist.py
+tests/test_features_219.py
 tests/test_final_pass_ui.js
 tests/test_guest_reservations.py
 tests/test_logo_shadow_ui.js
+tests/test_mcp_222.py
+tests/test_mcp_proxy_219.py
+tests/test_mcp_proxy_220.py
 tests/test_memberships_210.py
 tests/test_micro_286.py
 tests/test_migration_restore.py
@@ -357,6 +381,7 @@ tests/test_naming.py
 tests/test_online_accounts.py
 tests/test_online_admin_218.py
 tests/test_online_settings_218.py
+tests/test_openfablab_mcp.py
 tests/test_outbound_actions.py
 tests/test_participants_ui.js
 tests/test_plugin_distribution.py
@@ -455,6 +480,7 @@ translations/de/v2154.json
 translations/de/v2155.json
 translations/de/v216.json
 translations/de/v217.json
+translations/de/v219.json
 translations/en/common.json
 translations/en/consolidation-2141.json
 translations/en/domain.json
@@ -472,6 +498,7 @@ translations/en/v2154.json
 translations/en/v2155.json
 translations/en/v216.json
 translations/en/v217.json
+translations/en/v219.json
 translations/en/zz-resources-2141.json
 translations/es/v215.json
 translations/es/v2151.json
@@ -481,6 +508,7 @@ translations/es/v2154.json
 translations/es/v2155.json
 translations/es/v216.json
 translations/es/v217.json
+translations/es/v219.json
 translations/fi/v215.json
 translations/fi/v2151.json
 translations/fi/v2152.json
@@ -489,6 +517,8 @@ translations/fi/v2154.json
 translations/fi/v2155.json
 translations/fi/v216.json
 translations/fi/v217.json
+translations/fi/v219.json
+update_preferences.py
 update_wire.py
 updater_agent/__init__.py
 updater_agent/__main__.py
@@ -558,6 +588,7 @@ wordpress/openfablab-reservations/languages/admin-shortcodes.json
 wordpress/openfablab-reservations/languages/de.json
 wordpress/openfablab-reservations/languages/en.json
 wordpress/openfablab-reservations/languages/es.json
+wordpress/openfablab-reservations/languages/experience-219.json
 wordpress/openfablab-reservations/languages/fi.json
 wordpress/openfablab-reservations/openfablab-reservations.php
 wordpress/openfablab-reservations/uninstall.php

@@ -6,6 +6,12 @@
 
 {% block content %}
 <section class="content-heading"><h1>{% if service %}Modifier l’animation{% else %}Ajouter une animation{% endif %}</h1><p>Programmez l’animation. Les présences se gèrent dans Inscriptions.</p></section>
+{% if service and admin_access_role=='admin' %}
+<div class="form-actions">
+  <a class="admin-button secondary compact" href="{{ url_for('animation_program.preview',key=service.id) }}">{{ _('Aperçu') }}</a>
+  <a class="admin-button secondary compact" href="{{ url_for('animation_program.clone',key=service.id) }}">{{ _('Dupliquer') }}</a>
+</div>
+{% endif %}
 <form method="post" class="admin-form">
     <input type="hidden" name="service_type" value="animation">
     <section class="form-section"><div class="form-grid animation-details-grid">

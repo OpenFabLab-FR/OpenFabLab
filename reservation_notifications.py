@@ -33,12 +33,15 @@ MESSAGE_KINDS=tuple(kind for kind in LABELS if kind not in ('email_error','sync_
 
 def presentation(db):
     return dict(details={key:setting(db,'discord_reservation_detail_'+key,default)=='1' for key,(_,default) in DETAILS.items()},
-                messages={key:setting(db,'discord_reservation_message_'+key,LABELS[key]) for key in (*MESSAGE_KINDS,*ONLINE_LABELS)})
+                messages={key:setting(db,'discord_reservation_message_'+key,LABELS[key]) for key in (*MESSAGE_KINDS,*ONLINE_LABELS,*MCP_LABELS)})
 
 
 def validate_label(value,kind):
     value=str(value or '').strip() or LABELS[kind]
-    if len(value)>150 or any(ord(c)<32 for c in value) or any(c in value for c in '{}@') or re.search(r'https?://|www\.',value,re.I):
+    literal=value
+    if kind in MCP_LABELS:
+        for token in ('{nombre}','{action}','{total}'):literal=literal.replace(token,'')
+    if len(value)>150 or any(ord(c)<32 for c in value) or any(c in literal for c in '{}@') or re.search(r'https?://|www\.',value,re.I):
         raise ValueError('Le texte principal est limité à 150 caractères, sans variable, lien ni mention Discord.')
     return value
 
@@ -83,7 +86,7 @@ def queue(db,key,kind,service_id=None,environment='production',now=None,presenta
         raise ValueError('Événement de réservation invalide.')
     enabled=(environment=='production' and setting(db,'module_discord','1')=='1'
              and setting(db,'discord_notifications_enabled','0')=='1'
-             and setting(db,'discord_reservation_'+kind,'1')=='1')
+             and discord_event_enabled(db,kind))
     db.execute('''INSERT OR IGNORE INTO reservation_discord_events
         (event_key,event_type,service_id,environment,created_at,state) VALUES(?,?,?,?,?,?)''',
         (hashlib.sha256(str(key).encode()).hexdigest(),kind,service_id,environment,
@@ -189,10 +192,115 @@ ONLINE_LABELS={'online_signup_review':'Une demande de compte nécessite une vér
 ONLINE_DISCORD_DEFAULTS={k:('1' if k in ('created','created_admin','child_created','family_done','creation_volume') else '0') for k in ONLINE_DISCORD_EVENTS}
 LABELS.update(ONLINE_LABELS)
 
+MCP_EVENTS = {
+    'mcp_client':'Nouveau client autorisé',
+    'mcp_change':'Modification via MCP',
+    'mcp_group':'Créations regroupées',
+    'mcp_undo':'Retour arrière',
+    'mcp_rate':'Appels inhabituels',
+    'mcp_approval':'Approbation nécessaire',
+    'mcp_failure':'Opération MCP non appliquée',
+}
+MCP_LABELS = {
+    'mcp_client':'🤖 Un client MCP a été ajouté.',
+    'mcp_change':'🤖 Une modification a été appliquée via MCP.',
+    'mcp_group':'🤖 Un groupe d’animations a été créé via MCP.',
+    'mcp_undo':'↩️ Une modification réalisée via MCP a été annulée.',
+    'mcp_rate':'⚠️ Le connecteur MCP a limité les appels répétés d’un client.',
+    'mcp_approval':'🤖 Une opération MCP attend votre approbation dans OpenFabLab.',
+    'mcp_failure':'⚠️ MCP : une opération n’a pas pu être appliquée.',
+}
+LABELS.update(MCP_LABELS)
+
+
+def mcp_discord_ready(db, configured=None):
+    if (setting(db,'mcp_enabled','0')!='1' or setting(db,'module_discord','1')!='1'
+        or setting(db,'discord_notifications_enabled','0')!='1'):
+        return False
+    if configured is None:
+        from app import read_discord_webhook
+        configured=bool(read_discord_webhook())
+    return configured
+
+
+def mcp_discord_choices(db):
+    # Explicit 0/1 always wins, including choices saved by 2.20. Unset
+    # events are preselected; they are effective only after setup is complete.
+    return {kind:setting(db,'discord_reservation_'+kind,'1')=='1' for kind in MCP_EVENTS}
+
+
+def discord_event_enabled(db, kind, configured=None):
+    selected=setting(db,'discord_reservation_'+kind,'1')=='1'
+    return selected and (kind not in MCP_EVENTS or mcp_discord_ready(db,configured))
+
+
+def mcp_discord_status(db):
+    from app import read_discord_webhook
+    configured=bool(read_discord_webhook())
+    ready=mcp_discord_ready(db,configured)
+    selected=sum(mcp_discord_choices(db).values()) if ready else 0
+    return dict(configured=configured,ready=ready,count=selected,total=len(MCP_EVENTS))
+
+
+MCP_PUBLIC_ACTIONS={
+    'animations.create':('création','animation créée','animations créées'),
+    'animations.duplicate':('duplication','animation dupliquée','animations dupliquées'),
+    'animations.edit':('modification','animation modifiée','animations modifiées'),
+    'animations.publish':('publication','animation publiée sur WordPress','animations publiées sur WordPress'),
+    'animations.unpublish':('retrait','animation retirée de la publication','animations retirées de la publication'),
+    'resources.edit':('disponibilité','ressource modifiée','ressources modifiées'),
+}
+
+
+def mcp_notice(db,kind,operation,environment,now,*,total=1):
+    """Aggregate technical receipts in the existing durable outbox, never in RAM."""
+    if environment!='production' or not discord_event_enabled(db,kind):return
+    group=operation['group_hash'] if operation['group_key'] and (kind!='mcp_failure' or total is None) else ''
+    moment=datetime.fromtimestamp(now,timezone.utc)
+    action=operation['action']
+    key=hashlib.sha256(f"{kind}/{operation['client_id']}/{group}/{action if kind!='mcp_approval' else 'pending'}".encode()).hexdigest()
+    pending=(db.execute("""SELECT event_key,presentation_json FROM reservation_discord_events
+        WHERE event_type=? AND environment=? AND state='pending' AND created_at>=?
+          AND json_extract(presentation_json,'$.mcp_key')=? ORDER BY created_at DESC LIMIT 1""",
+        (kind,environment,(moment-timedelta(minutes=2)).isoformat(),key)).fetchone() if group else None)
+    data=json.loads(pending['presentation_json']) if pending else dict(mcp_key=key,first=now,ids=[],action=action,total=total)
+    if operation['id'] in data['ids']:return
+    if pending and len(data['ids'])>=100:
+        pending=None
+        data=dict(mcp_key=key,first=now,ids=[],action=action,total=total)
+    data['ids'].append(operation['id'])
+    if kind=='mcp_approval' and data['action']!=action:data['action']='mixed'
+    data['not_before']=min(data['first']+120,now+25) if group else now
+    reference=f"mcp/{kind}/{operation['id']}"+(f"/{now//300}" if kind=='mcp_failure' else '')
+    if not pending:queue(db,reference,kind,environment=environment,now=moment)
+    row_key=pending['event_key'] if pending else hashlib.sha256(reference.encode()).hexdigest()
+    db.execute("UPDATE reservation_discord_events SET presentation_json=? WHERE event_key=? AND state='pending'",
+               (json.dumps(data,separators=(',',':')),row_key))
+
+
+def mcp_message(kind,label,data):
+    count=len(data.get('ids',[]))
+    if not count:return plain(label,150) or MCP_LABELS[kind]
+    action,one,many=MCP_PUBLIC_ACTIONS.get(data.get('action'),('opération','opération appliquée','opérations appliquées'))
+    total=(data.get('total') or count) if kind=='mcp_failure' else count
+    if label!=MCP_LABELS[kind] or any(token in label for token in ('{nombre}','{action}','{total}')):
+        has_count='{nombre}' in label or '{total}' in label
+        for token,value in (('{nombre}',count),('{action}',action),('{total}',total)):label=label.replace(token,str(value))
+        if count>1 and not has_count:label+=f' · {count} opérations'
+        return plain(label,180) or MCP_LABELS[kind]
+    if kind=='mcp_approval':return f'🟠 MCP : {count} '+('opération attend' if count==1 else 'opérations attendent')+' votre approbation.'
+    if kind=='mcp_undo':return f'↩️ MCP : {count} '+('opération annulée.' if count==1 else 'opérations annulées.')
+    if kind=='mcp_failure':
+        if data.get('total') is None:return f'⚠️ MCP : {count} '+('opération non appliquée.' if count==1 else 'opérations non appliquées.')
+        return f'⚠️ MCP : lot non appliqué (0 sur {total}). Vérifiez la demande dans l’historique.'
+    return ('📅' if action in ('publication','retrait') else '🤖')+f' MCP : {count} '+(one if count==1 else many)+'.'
+
 def message(db,row):
     kind=row['event_type'];options=presentation(db);details=options['details']
     # Custom static label only: do not read or append personal data.
     if kind in ONLINE_LABELS:return plain(options['messages'][kind],150) or ONLINE_LABELS[kind]
+    if kind in MCP_LABELS:
+        return mcp_message(kind,options['messages'][kind],json.loads(dict(row).get('presentation_json','{}')))
     # Technical/global notices never identify a person, regardless of settings.
     if kind in ('email_error','sync_error','sync_recovered'):
         return LABELS[kind]
@@ -265,6 +373,7 @@ def deliver(db,database_path,sender=None,now=None):
         return 0
     if setting(db,'module_discord','1')!='1' or setting(db,'discord_notifications_enabled','0')!='1':
         return 0
+    configured=None
     if sender is None:
         from runtime_policy import external_allowed
         if not external_allowed(database_path):
@@ -273,20 +382,31 @@ def deliver(db,database_path,sender=None,now=None):
         webhook=read_discord_webhook()
         if not webhook:
             return 0
+        configured=True
         sender=lambda text:post_discord_message(webhook,text,setting(db,'discord_bot_name','OpenFabLab'))
     now=now or datetime.now(timezone.utc)
     with db:
         db.execute("UPDATE reservation_discord_events SET state='uncertain',last_error='InterruptedDelivery' WHERE state='sending' AND claimed_at<?",((now-timedelta(minutes=10)).isoformat(),))
     sent=0
-    for event in db.execute("SELECT event_key FROM reservation_discord_events WHERE state='pending' AND environment='production' ORDER BY created_at,event_key LIMIT 30").fetchall():
+    for event in db.execute("""SELECT event_key FROM reservation_discord_events WHERE state='pending' AND environment='production'
+        AND COALESCE(json_extract(presentation_json,'$.not_before'),0)<=? ORDER BY created_at,event_key LIMIT 30""",(int(now.timestamp()),)).fetchall():
         db.execute('BEGIN IMMEDIATE')
         row=db.execute('SELECT * FROM reservation_discord_events WHERE event_key=?',(event[0],)).fetchone()
         if row['state']!='pending':
             db.commit();continue
+        data=json.loads(row['presentation_json']) if row['event_type'] in MCP_EVENTS else {}
+        if data.get('not_before',0)>int(now.timestamp()):
+            db.commit();continue
         enabled=(setting(db,'module_discord','1')=='1' and setting(db,'discord_notifications_enabled','0')=='1'
-                 and setting(db,'discord_reservation_'+row['event_type'],'1')=='1'
+                 and discord_event_enabled(db,row['event_type'],configured)
                  and (row['event_type'] not in ONLINE_LABELS or setting(db,'online_discord_'+row['event_type'][7:],ONLINE_DISCORD_DEFAULTS[row['event_type'][7:]])=='1')
                  and (row['event_type']!='sync_recovered' or setting(db,'discord_sync_recovery_enabled','0')=='1'))
+        if data.get('ids') and row['event_type']=='mcp_approval':
+            ids=data['ids']
+            pending=db.execute(f"SELECT id FROM mcp_operations WHERE status='pending' AND id IN ({','.join('?' for _ in ids)})",ids).fetchall()
+            data['ids']=[r[0] for r in pending]
+            enabled=enabled and bool(pending)
+            row=dict(row)|{'presentation_json':json.dumps(data)}
         db.execute('UPDATE reservation_discord_events SET state=?,claimed_at=? WHERE event_key=?',
                    ('sending' if enabled else 'skipped',now.isoformat(),event[0]))
         db.commit()

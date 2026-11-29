@@ -59,7 +59,7 @@ add_action('rest_api_init',function() {
             if (!in_array($env,['production','test'],true) || get_transient('ofl_portal_ready_'.$env)!=='1') {
                 return new WP_Error('ofl_portal_off','Espace usager indisponible. Les réservations habituelles restent accessibles.',['status'=>503]);
             }
-            if (!ofl_account_cookie() || !in_array($op,['options','bootstrap','overview','qr','login','signup','recover','confirm','logout','child','phone','email','reserve','cancel','accept_offer','decline_offer'],true)) {
+            if (!ofl_account_cookie() || !in_array($op,['options','bootstrap','overview','qr','calendar','login','signup','recover','confirm','logout','child','phone','email','reserve','cancel','accept_offer','decline_offer'],true)) {
                 return new WP_Error('ofl_invalid','Demande invalide ou session expirée.',['status'=>400]);
             }
             // Neither IP buckets nor authenticated browser identity are accepted from the browser.

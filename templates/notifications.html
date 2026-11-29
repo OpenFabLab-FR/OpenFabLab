@@ -159,6 +159,20 @@
                 {% endfor %}
             </div>
         </details>
+        <details class="settings-disclosure" id="notifications-mcp"{% if open_mcp %} open{% endif %}><summary>{{ _('Notifications MCP') }}</summary>
+            <input type="hidden" name="mcp_discord_present" value="1">
+            <p class="form-help">{{ _('Aucun nom, jeton ou détail d’animation n’est envoyé.') }}</p>
+            <p class="form-help">{{ _('Les options cochées prennent effet lorsque le connecteur et Discord sont actifs et qu’un webhook est enregistré.') }}</p>
+            <p class="form-help">{{ _('Les opérations rapprochées d’un même groupe sont réunies dans un message.') }} {{ _('Variables facultatives :') }} <code>{nombre}</code>, <code>{action}</code>, <code>{total}</code>.</p>
+            <div class="form-grid mcp-notification-grid">
+            {% for key,label in mcp_discord_events.items() %}
+              <div class="mcp-notification-choice">
+                <label class="checkbox-field"><input name="discord_reservation_{{ key }}" type="checkbox" value="1" {{ 'checked' if mcp_discord[key] }}><span>{{ _(label) }}</span></label>
+                <label class="form-field"><span>{{ _('Texte du message') }} · {{ _(label) }}</span><input name="reservation_message_{{ key }}" type="text" maxlength="150" value="{{ discord.reservation_presentation.messages[key] }}"></label>
+              </div>
+            {% endfor %}
+            </div>
+        </details>
     </section>
 
     <div class="form-actions"><button class="admin-button primary" type="submit">Enregistrer les options</button></div>

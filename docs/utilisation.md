@@ -1,5 +1,20 @@
 # Utiliser OpenFabLab
 
+## Avec la 2.23 : préparer le programme et rattacher une réservation
+
+Dans **Activités**, affichez un aperçu d’une animation, dupliquez-la pour
+réutiliser sa fiche ou exportez le programme d’une période. Le **Résumé**
+compte les animations des 14 prochains jours, date locale et heure à venir
+comprises ; le calendrier reste la référence pour les dates plus éloignées.
+
+Pour corriger une réservation déjà enregistrée : **Activités → Inscriptions →
+Détails et actions → Rattacher à un compte usager**. Confirmez l’identité.
+Un responsable familial déjà confirmé au même créneau peut être inscrit dans
+un groupe différent. Si personne n’est confirmé, seul un administrateur
+peut poursuivre après un avertissement et une confirmation supplémentaires.
+La réservation, les places et la présence ne changent pas. Les nouvelles
+inscriptions continuent d’appliquer les règles habituelles.
+
 ## Avec la 2.18 : espace usager et tâches administratives
 
 Si le FabLab a activé [Mon compte sur WordPress](wordpress.md#ouvrir-mon-compte),

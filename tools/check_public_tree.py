@@ -22,6 +22,7 @@ LOCAL_QR_EXAMPLES={
     'templates/resource_settings.html':(QR_EXAMPLE,),
     'tests/test_resource_documents.py':(QR_EXAMPLE,QR_INVALID_TEST),
     'resource_portal.py':(b'10'+b'.0.0.0/8',b'192'+b'.168.0.0/16'),
+    'mcp_routes.py':(b'10'+b'.0.0.0/8',b'192'+b'.168.0.0/16'),
 }
 
 

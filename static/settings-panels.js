@@ -39,3 +39,12 @@ document.addEventListener('DOMContentLoaded', () => {
   if (location.hash) reveal();
   window.addEventListener('hashchange', reveal);
 });
+document.querySelectorAll('[data-theme-unsaved]').forEach(hint=>{
+    const form=hint.closest('form');
+    function update(){
+        const selected=form?.querySelector('[name=home_theme]:checked')?.value;
+        hint.hidden=!selected||selected===hint.dataset.activeTheme;
+    }
+    form?.addEventListener('change',update);
+    update();
+});

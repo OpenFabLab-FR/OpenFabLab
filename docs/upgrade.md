@@ -1,8 +1,8 @@
 # Mettre à jour OpenFabLab
 
-La version stable est **2.18**. Consultez le [guide 2.18](upgrade-2.18.md)
-avant toute action : la dernière stable publique 2.16.1 / SQLite 28
-nécessite un passage manuel sur copie éprouvée, pas un saut OTA direct.
+La version stable est **2.23**. La [mise à jour depuis 2.18](upgrade-2.23.md)
+est directe avec l’agent 1.2 et migre SQLite 29 vers 30. Depuis 2.16.1 /
+SQLite 28, suivez d’abord le [guide historique 2.18](upgrade-2.18.md).
 
 ## Archives des procédures
 

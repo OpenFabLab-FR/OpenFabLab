@@ -72,6 +72,9 @@ def public_catalogue(db, environment, include_information=False,include_limits=F
     for item in local_catalogue(db, lambda _db,k,default='':family.setting(_db,k,default), current=current,environment=environment,include_closed=include_limits,include_hidden=include_publication):
         if item['ended'] and not include_publication:continue
         public={k:item[k] for k in keys}
+        # Optional descriptions are NULL in SQLite. The signed WordPress
+        # catalogue contract has always required a string for this field.
+        public['description']=public['description'] or ''
         public['waitlist_enabled']=bool(public['waitlist_enabled'])
         public['account_required']=family.setting(db,'reservation_account_required','0')=='1'
         public['phone_required']=family.setting(db,'reservation_phone_required','0')=='1'

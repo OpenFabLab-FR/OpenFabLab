@@ -4088,6 +4088,68 @@ body.dialog-open {
     gap: 12px;
 }
 
+.booking-link-people {
+    margin: 0 0 20px;
+}
+
+.booking-link-people > div {
+    padding: 12px 15px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-soft);
+}
+
+.booking-link-people dt,
+.booking-link-guardians small {
+    color: var(--muted);
+}
+
+.booking-link-people dd {
+    margin: 3px 0 0;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+}
+
+.booking-link-notice {
+    margin: 0 0 18px;
+    color: var(--text);
+}
+
+.booking-link-notice h3,
+.booking-link-notice p {
+    margin: 0 0 8px;
+}
+
+.booking-link-notice .checkbox-field {
+    margin: 12px 0 0;
+}
+
+.booking-link-guardians {
+    display: grid;
+    gap: 8px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.booking-link-guardians li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
+
+.booking-link-actions {
+    margin-top: 20px;
+}
+
+@media (max-width: 580px) {
+    .booking-link-people {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+}
+
 .structure-settings-form,
 .structure-reset-wordmark-form {
     margin-bottom: 24px;
@@ -4507,6 +4569,9 @@ tbody tr:last-child td {
 .user-creation-origin { white-space:nowrap; }
 .reservation-secondary { margin-top:12px; }
 .reservation-secondary form { margin:12px 0; }
+.mcp-notification-grid { margin-top:1rem; }
+.mcp-notification-choice { display:grid; gap:.6rem; min-width:0; align-content:start; }
+.mcp-notification-choice .form-field input { min-width:0; }
 .reservation-primary-actions { display:flex;flex-wrap:wrap;gap:8px; }
 .reservation-confirmation { margin-top:16px;padding:16px;border:1px solid var(--border);border-radius:14px; }
 .participant-picker { min-width:0; }

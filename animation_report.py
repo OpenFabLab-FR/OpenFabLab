@@ -13,6 +13,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from reservations_sync import booking_counts, booking_presence, booking_reservation_status
+from booking_presentation import demographics
 
 
 STATUS_LABELS = {"confirmed": __ui_native__("Confirmé"), "waitlisted": __ui_native__("Liste d'attente"),
@@ -48,6 +49,7 @@ def generate_animation_bookings_pdf(service, config, bookings, structure, catego
              cell(service["title"], ParagraphStyle("BookingTitle", parent=body,
                                                   fontName="Helvetica-Bold", fontSize=12, leading=15)),
              cell(f"{timing} | Âge minimum : {service['minimum_age'] or 0} ans"), Spacer(1, 4*mm)]
+    bookings = [row if 'age_at_event' in dict(row) else demographics(row,service['service_date']) for row in bookings]
     counts = booking_counts(bookings)
     metrics = [("Capacité", config["capacity"] if config else "-"),
                ("Confirmés", counts["confirmed"]), ("Liste d'attente", counts["waitlisted"]),
@@ -70,11 +72,10 @@ def generate_animation_bookings_pdf(service, config, bookings, structure, catego
         headings.insert(1, "Créneau")
     data = [[cell(label, header_style) for label in headings]]
     for row in bookings:
-        age = f"{int(service['service_date'][:4]) - row['birth_year']} ans" if row["birth_year"] else "Âge non renseigné"
+        age = f"{row['age_at_event']} ans" if row["age_at_event"] is not None else "Âge non renseigné"
+        if row["age_at_event"] is not None and not row["age_precise"]:
+            age += f" en {row['age_year']}"
         category = 'Sans compte' if row['source']=='family_guest_wordpress' and not row['user_id'] else category_labels.get(row["category"], "Usager") if row["user_id"] else "Visiteur"
-        if dict(row).get('guest_birth_date'):
-            from family_model import age as exact_age
-            age=str(exact_age({'birth_date':row['guest_birth_date']},date.fromisoformat(service['service_date'])))+' ans'
         presence = booking_presence(row)
         label = "Présent" if presence is True else "Absent" if presence is False else "Non renseignée"
         companions = [f"{other['first_name']} {other['last_name']}"

@@ -79,7 +79,14 @@ class Portal(unittest.TestCase):
                          {'count':2,'status':'confirmed'})
         bookings=self.call('overview')['reservations']
         self.assertEqual(len(bookings),2)
+        from base64 import b64decode
+        ical=b64decode(self.call('calendar',booking=bookings[0]['calendar'])['ics'])
+        self.assertIn(b'BEGIN:VCALENDAR\r\n',ical)
+        self.assertIn(b'STATUS:CONFIRMED',ical)
+        self.assertNotIn(b'@example.invalid',ical)
+        with self.assertRaises(ValueError):self.call('calendar',booking=bookings[0]['calendar'],env='test')
         self.assertEqual(self.call('cancel',group=bookings[0]['cancel'],consent=True)['status'],'cancelled')
+        with self.assertRaises(ValueError):self.call('calendar',booking=bookings[0]['calendar'])
         self.call('child',first_name='Noé',last_name='Fictif',birth_date='2014-12-12',consent=True)
         self.assertIn('Noé',[p['first_name'] for p in self.call('overview')['people']])
     def test_recovery_shared_with_own_child_in_manual_does_not_activate(self):

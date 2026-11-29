@@ -23,6 +23,7 @@
  const catalogs=window.OpenFabLabCatalogs||{};
  if(language==='en')Object.assign(translations,window.OpenFabLabEnglish||{},catalogs.en||{});
  else {for(const key of Object.keys(translations))delete translations[key];Object.assign(translations,catalogs[language]||{});}
+ Object.assign(translations,cfg.experience?.[language]||{});
  const patterns=Object.entries(translations).filter(([key])=>/\{\d+\}/.test(key)).map(([key,value])=>{
   const fields=[...key.matchAll(/\{(\d+)\}/g)].map(match=>match[1]);
   const source=key.split(/\{\d+\}/).map(piece=>piece.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('([\\s\\S]*?)');
@@ -112,6 +113,26 @@
   }}catch(_){}}
   dialog.append(button('Fermer',()=>dialog.close()));document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
  }
+ function machineProfile(card,profile){
+  const safe=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch(_){return '';}};
+  const details=node('div',undefined,'ofl-machine-profile');
+  const photo=safe(profile.photo_url);
+  if(photo){const img=node('img');img.src=photo;img.alt=t('Photo de la ressource');img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';details.append(img);}
+  const text=node('div');details.append(text);
+  const model=[profile.manufacturer,profile.model].filter(Boolean).join(' · ');
+  if(model)text.append(node('p',model,'ofl-machine-model'));
+  if(profile.summary)text.append(node('p',profile.summary,'ofl-machine-description'));
+  if(profile.specs?.length){const dl=node('dl',undefined,'ofl-machine-specs');
+   for(const spec of profile.specs){const item=node('div');item.append(node('dt',spec.label),node('dd',spec.value));dl.append(item);}text.append(dl);}
+  if(profile.instructions){text.append(node('h4',t('Consignes d’utilisation')),node('p',profile.instructions,'ofl-machine-description'));}
+  const links=node('ul',undefined,'ofl-machine-links');
+  const link=(url,label,note)=>{const href=safe(url);if(!href)return;const li=node('li'),a=node('a',label+' ↗');a.href=href;a.rel='noreferrer';li.append(a);if(note)li.append(node('small',note));links.append(li);};
+  link(profile.manufacturer_url,t('Site du fabricant'));
+  const kinds={manual:'Manuel',tutorial:'Tutoriel',video:'Vidéo',manufacturer:'Fabricant',safety:'Sécurité',other:'Autre'};
+  for(const item of profile.links||[])link(item.url,item.label,[t(kinds[item.kind]||'Autre'),item.note].filter(Boolean).join(' · '));
+  if(links.childElementCount)text.append(links);
+  card.append(details);
+ }
  const mounted=new WeakSet();
  async function mount(root){
   if(mounted.has(root))return;mounted.add(root);
@@ -137,7 +158,9 @@
      if(cfg.showMachinesCategory!==false&&item.category)heading.append(node('span',item.category,'ofl-public-category'));
      heading.append(node('strong',item.name));
      const line=node('div',undefined,'ofl-public-machine-line');line.append(heading);card.append(line);if(!host)host=line;
-     if(item.reason)card.append(node('p',item.reason));if(item.return_estimate)card.append(node('p',t('Retour estimé')+' : '+dayLabel(item.return_estimate)));root.append(card);
+     if(item.reason)card.append(node('p',item.reason));if(item.return_estimate)card.append(node('p',t('Retour estimé')+' : '+dayLabel(item.return_estimate)));
+     if(root.dataset.resourceMode==='detailed'&&item.profile)machineProfile(card,item.profile);
+     root.append(card);
     }
     if(!host){const warning=root.querySelector('.ofl-public-warning');if(warning)host=warning;}
     ready(root,host,!!host);

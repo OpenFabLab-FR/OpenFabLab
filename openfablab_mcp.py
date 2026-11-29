@@ -1,0 +1,639 @@
+"""Local MCP use cases. SQL is fixed and no personal records are exported."""
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import time
+from datetime import date, datetime
+
+from animation_information import validate_url
+from animation_publication import visibility_key
+from family_model import setting
+
+PERMISSIONS = {
+    'animations.read': 'Consulter les animations et le calendrier',
+    'animations.capacity': 'Consulter les capacités et les disponibilités',
+    'animations.create': 'Créer des animations',
+    'animations.edit': 'Modifier des animations',
+    'animations.publish': 'Publier des animations sur WordPress',
+    'animations.unpublish': 'Retirer des animations de la publication',
+    'resources.read': 'Consulter les ressources',
+    'resources.edit': 'Modifier la disponibilité des ressources',
+    'summary.read': 'Consulter les indicateurs anonymisés',
+    'tasks.read': 'Consulter le nombre d’éléments à traiter',
+}
+RETENTION = (7, 15, 30, 60, 90)
+APPROVALS = {
+    'drafts':('Création et modification des brouillons','Concerne les nouvelles animations, les brouillons et leur duplication.'),
+    'published':('Modification des animations publiées','Concerne les horaires, la liste d’attente et les autres réglages d’une animation déjà visible.'),
+    'visibility':('Publication et retrait de publication','Concerne le passage d’un brouillon au site public et son retrait du catalogue.'),
+}
+VISIBILITY_ACTIONS = ('animations.publish','animations.unpublish')
+KEY = re.compile(r'[A-Za-z0-9_-]{1,72}\Z')
+TOKEN = re.compile(r'ofl_([a-f0-9]{24})_[\w-]{43}\Z', re.ASCII)
+BASE_FIELDS = {
+    'title': dict(type='string', minLength=1, maxLength=160),
+    'service_date': dict(type='string', format='date'),
+    'start_time': dict(type='string', pattern=r'^\d{2}:\d{2}$'),
+    'end_time': dict(type='string', pattern=r'^\d{2}:\d{2}$'),
+    'expected_participants': dict(type='integer', minimum=0, maximum=100000),
+    'minimum_age': dict(type='integer', minimum=0, maximum=120),
+    'description': dict(type='string', maxLength=3000),
+    'information_url': dict(type='string', maxLength=500),
+}
+REQUIRED = ('title','service_date','start_time','end_time','expected_participants','minimum_age')
+ONLINE_FIELDS = ('environment','audience','signup_open_at','close_minutes','accompaniment_under_age',
+                 'waitlist_enabled','waitlist_limit_mode','waitlist_limit_value','reminder_one_hours',
+                 'reminder_two_hours','booking_mode','slot_duration_minutes','slot_gap_minutes','slot_capacity')
+BOOKING_FIELDS = {
+    'online_environment':dict(type='string', pattern='^(production|test)$'),
+    'online_audience':dict(type='string', pattern='^(registered|all)$'),
+    'signup_open_at':dict(type='string', maxLength=45,
+        description='Date et heure ISO de l’ouverture des inscriptions ; fuseau du FabLab si aucun décalage. Chaîne vide pour retirer la date.'),
+    'close_minutes':dict(type='integer',minimum=0,maximum=1440),
+    'accompaniment_under_age':dict(type='integer',minimum=0,maximum=120),
+    'waitlist_enabled':dict(type='boolean'),
+    'waitlist_limit_mode':dict(type='string',pattern='^(general|custom|unlimited)$'),
+    'waitlist_limit_value':dict(type='integer',minimum=0,maximum=100000),
+    'reminder_one_hours':dict(type='integer',minimum=0,maximum=168),
+    'reminder_two_hours':dict(type='integer',minimum=0,maximum=168),
+    'booking_mode':dict(type='string',pattern='^(whole|slots)$'),
+    'slot_duration_minutes':dict(type='integer',minimum=1,maximum=480),
+    'slot_gap_minutes':dict(type='integer',minimum=0,maximum=480),
+    'slot_capacity':dict(type='integer',minimum=1,maximum=100000),
+    'hide_before_opening':dict(type='boolean'),
+}
+SERVICE = 'SELECT * FROM fablab_services WHERE service_type=\'animation\''
+
+
+class Refused(ValueError):
+    def __init__(self, code, message, **details):
+        super().__init__(message)
+        self.code, self.details = code, details
+
+
+def dump(data):
+    return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',',':'), allow_nan=False)
+
+
+def digest(raw):
+    return hashlib.sha256(raw.encode('utf-8')).hexdigest()
+
+
+def new_client(db, label, permissions=(), require_approval=True, now=None):
+    label = label.strip()
+    if not 1 <= len(label) <= 80 or any(ord(ch)<32 for ch in label):
+        raise Refused('CLIENT_NAME', 'Indiquez un nom de client de 1 à 80 caractères.')
+    if not set(permissions) <= PERMISSIONS.keys():
+        raise Refused('PERMISSIONS', 'Permissions inconnues.')
+    identifier = secrets.token_hex(12)
+    token = 'ofl_'+identifier+'_'+secrets.token_urlsafe(32)
+    now = int(time.time() if now is None else now)
+    db.execute('INSERT INTO mcp_clients VALUES (?,?,?,?,?,?,NULL,NULL)',
+               (identifier,label,digest(token),dump(sorted(set(permissions))),int(require_approval),now))
+    event(db,identifier,'client.add','ok',now=now)
+    notify(db,'mcp_client',identifier)
+    return token
+
+
+def authenticate(db, token):
+    match = TOKEN.fullmatch(token)
+    if not match:
+        return None
+    client = db.execute('SELECT * FROM mcp_clients WHERE id=? AND revoked_at IS NULL',(match[1],)).fetchone()
+    return client if client and hmac.compare_digest(client['token_digest'], digest(token)) else None
+
+
+def event(db, client, action, result, op=None, now=None):
+    db.execute('INSERT INTO mcp_events(client_id,action,result,operation_id,happened_at) VALUES (?,?,?,?,?)',
+               (client,action,result,op,int(time.time() if now is None else now)))
+
+
+def notify(db, kind, reference):
+    """Reuse the durable Discord outbox; pass only a technical dedupe key."""
+    from reservation_notifications import discord_event_enabled, queue
+    if not discord_event_enabled(db,kind):return
+    environment='test' if setting(db,'online_relay_environment','production')=='test' else 'production'
+    queue(db,'mcp/'+kind+'/'+reference,kind,environment=environment)
+
+
+def notify_operation(db,kind,operation,now,*,total=1):
+    from reservation_notifications import mcp_notice
+    environment='test' if setting(db,'online_relay_environment','production')=='test' else 'production'
+    mcp_notice(db,kind,operation,environment,now,total=total)
+
+
+def failure_notice(db,operation,total,now):
+    notify_operation(db,'mcp_failure',operation,now,total=total)
+
+
+def direct_failure_notice(db,client,action,args,now):
+    if type(args) is not dict:return
+    group,request=args.get('group_key',''),args.get('request_key','')
+    if not isinstance(group,str) or not isinstance(request,str) or not KEY.fullmatch(request) or (group and not KEY.fullmatch(group)):return
+    record=dict(id=digest(dump([client['id'],action,request])),client_id=client['id'],
+                group_key=group,group_hash=digest(group),action=action)
+    failure_notice(db,record,None,now)
+
+
+def permits(client, scope):
+    return client and scope in json.loads(client['permissions'])
+
+
+def approval_settings(db, client):
+    # The original column remains the setting for drafts. The other preferences
+    # use the existing per-object settings store and need no backfill.
+    return {'drafts':bool(client['require_approval']),
+            **{key:setting(db,f'mcp_approval_{client["id"]}_{key}','1')!='0' for key in ('published','visibility')}}
+
+
+def approval_required(db, client, action, state):
+    options=approval_settings(db,client)
+    if action in VISIBILITY_ACTIONS:return options['visibility']
+    if action=='resources.edit':
+        return (setting(db,f'mcp_approval_{client["id"]}_resources',str(int(options['drafts'])))!='0'
+                or (state['resource']['announce'] and state['resource']['public_listed']))
+    if action=='animations.edit' and state['online'] and state['online']['enabled']:return options['published']
+    return options['drafts']
+
+
+def touch(db, client, now):
+    if (client['last_used_at'] or 0) + 60 <= now:
+        db.execute('UPDATE mcp_clients SET last_used_at=? WHERE id=? AND revoked_at IS NULL',(now,client['id']))
+
+
+def date_key(value):
+    try:
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat()==value:
+            return parsed
+    except (TypeError, ValueError):
+        pass
+    raise Refused('DATE', 'Indiquez une date au format AAAA-MM-JJ.')
+
+
+def escape_like(s):
+    return s.replace('!', '!!').replace('%', '!%').replace('_', '!_')
+
+
+def service_row(db, target):
+    row = db.execute(SERVICE+' AND id=?',(target,)).fetchone()
+    if not row:
+        raise Refused('NOT_FOUND', 'Cette animation est introuvable.')
+    return row
+
+
+def snapshot(db, target):
+    row = service_row(db,target)
+    config = db.execute('SELECT * FROM animation_reservation_config WHERE service_id=?',(target,)).fetchone()
+    slots = db.execute('SELECT slot_uuid, starts_at, ends_at, capacity, active FROM animation_slots WHERE service_id=? ORDER BY slot_uuid',(target,))
+    values = {k:row[k] for k in BASE_FIELDS}
+    values.update(amount_cents=row['amount_cents'],updated_at=row['updated_at'],actual_participants=row['actual_participants'])
+    online = {k:config[k] for k in (*ONLINE_FIELDS,'enabled','capacity','updated_at')} if config else None
+    return dict(animation=values,online=online,slots=[list(s) for s in slots],
+                hidden=setting(db,visibility_key(target),'0'))
+
+
+def detail(db, target, client):
+    state = snapshot(db,target)
+    fields = {k:v for k,v in state['animation'].items() if k in ('title','service_date','start_time','end_time','minimum_age','description','information_url','amount_cents')}
+    fields.update(id=target, published=bool(state['online'] and state['online']['enabled']))
+    fields['pricing']='historical_amount' if fields['amount_cents'] is not None else 'not_managed'
+    if state['online']:
+        fields['reservation']={k:state['online'][k] for k in ONLINE_FIELDS if k!='slot_capacity' or permits(client,'animations.capacity')}
+        fields['reservation']['hide_before_opening']=state['hidden']=='1'
+    if permits(client,'animations.capacity'):
+        from reservations_sync import booking_capacity_used
+        capacity = state['online']['capacity'] if state['online'] else state['animation']['expected_participants']
+        counts = dict(db.execute("""SELECT status,count(*) FROM animation_bookings WHERE service_id=?
+            AND status IN ('confirmed','waitlisted','offer_pending') GROUP BY status""",(target,)))
+        slot_mode = state['online'] and state['online']['booking_mode']=='slots'
+        config_walkin = db.execute('SELECT quantity FROM animation_walkins WHERE service_id=?',(target,)).fetchone()
+        if slot_mode:
+            from animation_slots import slots_summary
+            from reservations_sync import pending_confirmation_ids
+            slots=slots_summary(db,target,setting(db,'structure_timezone','Europe/Paris'))
+            pending=pending_confirmation_ids(db,target)
+            held={}
+            if pending:
+                for slot,identifier in db.execute("SELECT slot_uuid,external_uuid FROM animation_bookings WHERE service_id=? AND status='waitlisted'",(target,)):
+                    if identifier in pending:held[slot]=held.get(slot,0)+1
+            def remaining(s):return max(0,s['available']-held.get(s['slot_uuid'],0))
+            available=sum(map(remaining,slots))
+            fields['slot_count']=len(slots)
+            fields['slots']=[dict(start=s['starts_at'],end=s['ends_at'],capacity=s['capacity'],
+                                 waiting=s['waiting'],available=remaining(s)) for s in slots[:40]]
+        else:
+            available = max(0,(capacity or 0)-booking_capacity_used(db,target)-(config_walkin[0] if config_walkin else 0))
+        fields.update(capacity=capacity, confirmed=counts.get('confirmed',0), waiting=counts.get('waitlisted',0), available=available)
+    return fields
+
+
+def listing(db, args):
+    first, last = date_key(args['from_date']), date_key(args['to_date'])
+    if not 0 <= (last-first).days <= 366:
+        raise Refused('DATE_RANGE', 'Choisissez une période de 366 jours maximum.')
+    query = '%'+escape_like(args.get('query','').strip())+'%'
+    return dict(animations=[dict(row) for row in db.execute("""SELECT id,title,service_date,start_time,end_time
+        FROM fablab_services WHERE service_type='animation' AND service_date BETWEEN ? AND ?
+        AND title LIKE ? ESCAPE '!' ORDER BY service_date,start_time,id LIMIT ?""",
+        (first.isoformat(),last.isoformat(),query,args.get('limit',25)))])
+
+
+def resources(db, query='', limit=25, target=None):
+    """Return operational fields only; no internal notes, reports or borrower."""
+    from resource_loans import availability
+    if target:
+        rows=db.execute("""SELECT r.resource_uuid,r.name,t.name AS category FROM resources r
+            JOIN resource_types t USING(type_key) WHERE r.archived_at IS NULL AND r.resource_uuid=?""",(target,)).fetchall()
+        if not rows:raise Refused('RESOURCE_NOT_FOUND','Cette ressource est introuvable.')
+    else:
+        rows=db.execute("""SELECT r.resource_uuid,r.name,t.name AS category FROM resources r
+            JOIN resource_types t USING(type_key) WHERE r.archived_at IS NULL AND r.name LIKE ? ESCAPE '!'
+            ORDER BY r.name,r.resource_uuid LIMIT ?""",('%'+escape_like(query)+'%',limit)).fetchall()
+    items=[]
+    for r in rows:
+        state=availability(db,r['resource_uuid'])
+        info=dict(id=r['resource_uuid'],title=r['name'],category=r['category'],status=state['status'],available=state['available'])
+        if target:
+            info['documentation']=[dict(d) for d in db.execute("""SELECT d.title,d.language
+                FROM resource_documents d JOIN resource_document_links x USING(document_uuid)
+                WHERE d.archived_at IS NULL AND d.public=1 AND x.resource_uuid=? ORDER BY d.title LIMIT 30""",(target,))]
+            from resource_profile import public_projection
+            overview=public_projection(db,r['resource_uuid'])
+            if overview:info['profile']=overview
+        items.append(info)
+    return items[0] if target else {'resources':items}
+
+
+def aggregate_summary(db, modules, tasks=False):
+    from admin_summary import build
+    result=build(db,modules,'admin',actions_only=tasks)
+    if tasks:
+        groups={}
+        for item in result['actions']:
+            groups[item['kind']]=groups.get(item['kind'],0)+item['count']
+        return {'total':result['action_count'],'categories':groups}
+    return {'indicators':[dict(label=row['title'],count=row['count']) for row in result['cards']]}
+
+
+def form_from_state(state):
+    svc, online = state['animation'], state['online']
+    form = {key:str(svc[key]) if svc[key] is not None else '' for key in BASE_FIELDS}
+    if online:
+        form.update({key:str(online[key]) if online[key] is not None else '0' if key.startswith('reminder_') else ''
+                     for key in ONLINE_FIELDS})
+        for key in ('enabled','audience','environment'):
+            form['online_'+key] = str(online[key])
+        if online['capacity'] is not None:
+            form['expected_participants'] = str(online['capacity'])
+    form['hide_before_opening'] = state['hidden']
+    return form
+
+
+def normalize(db, changes, parser, state=None):
+    unknown = set(changes)-(BASE_FIELDS.keys()|BOOKING_FIELDS.keys())
+    if unknown:
+        raise Refused('FIELDS', 'Certains champs ne sont pas modifiables via MCP.')
+    if state and state['animation']['amount_cents'] is not None:
+        raise Refused('LEGACY_PRICE','Cette animation possède un tarif historique. Utilisez sa fiche pour modifier ce dossier.')
+    if state and state['slots'] and set(changes)&{'service_date','start_time','end_time','expected_participants',
+            'booking_mode','slot_duration_minutes','slot_gap_minutes','slot_capacity'}:
+        raise Refused('SLOT_GEOMETRY','Modifiez les horaires et les capacités de créneaux depuis la fiche.')
+    form = form_from_state(state) if state else {}
+    if not state:
+        required = [key for key in REQUIRED if key not in changes]
+        if required:
+            raise Refused('MISSING_FIELDS','Complétez les informations indispensables.',missing=required)
+        form['waitlist_enabled']=setting(db,'reservation_waitlist_enabled','1')
+        form['online_audience']='registered'
+    form.update({key:str(int(value)) if type(value) is bool else str(value) for key,value in changes.items()})
+    form['service_type']='animation'
+    date_key(form['service_date'])
+    values, errors = parser(form)
+    if errors:
+        raise Refused('ANIMATION_INVALID','Certains champs sont invalides.',errors=errors)
+    try:
+        form['information_url']=validate_url(form.get('information_url',''))
+    except ValueError as error:
+        raise Refused('INFORMATION_URL',str(error)) from None
+    return values,form
+
+
+def conflicts(db, values, target=None):
+    hits = db.execute(SERVICE+""" AND service_date=? AND id<>?
+        AND start_time<? AND end_time>? ORDER BY start_time,id LIMIT 20""",
+        (values['service_date'],target or 0,values['end_time'],values['start_time']))
+    rows = [dict(id=r['id'],title=r['title'],start_time=r['start_time'],end_time=r['end_time']) for r in hits]
+    identical = db.execute(SERVICE+""" AND service_date=? AND id<>?
+        AND start_time=? AND end_time=? AND title=? COLLATE NOCASE LIMIT 1""",
+        (values['service_date'],target or 0,values['start_time'],values['end_time'],values['title'])).fetchone()
+    return rows, identical['id'] if identical else None
+
+
+def dependencies(db, target):
+    # Do not erase even cancelled participants or attendance history.
+    for table in ('animation_bookings','family_booking_groups','billing_records','resource_bookings',
+                  'animation_walkins','family_reservation_offers','reservation_discord_events'):
+        if db.execute('SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=?',(table,)).fetchone():
+            if db.execute(f'SELECT 1 FROM {table} WHERE service_id=? LIMIT 1',(target,)).fetchone():
+                return True
+    return bool(db.execute("SELECT 1 FROM calendar_visibility WHERE event_kind='animation' AND event_key=?",(str(target),)).fetchone())
+
+
+def harmless_waitlist_limit(action, state, changes):
+    return (action=='animations.edit' and bool(state and state['online'] and state['online']['waitlist_enabled'])
+            and bool({'waitlist_limit_mode','waitlist_limit_value'} & changes.keys())
+            and set(changes)<={'waitlist_enabled','waitlist_limit_mode','waitlist_limit_value'}
+            and changes.get('waitlist_enabled',True) is True)
+
+
+def check_animation_change(db, action, state, target, changes):
+    if action in VISIBILITY_ACTIONS:
+        published=bool(state and state['online'] and state['online']['enabled'])
+        if published==(action=='animations.publish'):
+            raise Refused('NO_CHANGE','La visibilité de cette animation est déjà dans l’état demandé.')
+    linked=bool(state and action!='animations.duplicate' and dependencies(db,target))
+    if linked and not harmless_waitlist_limit(action,state,changes):
+        raise Refused('DEPENDENCIES','Cette animation a des inscriptions ou un historique ; utilisez sa fiche.')
+    return linked
+
+
+def operation_result(row):
+    result=dict(operation_id=row['id'],status=row['status'])
+    result['resource_id' if row['target_resource'] else 'animation_id']=row['target_resource'] or row['target_id']
+    return result
+
+
+def duplicate_candidate(db,target,fields,parser):
+    from animation_program import duplicate_form
+    try:
+        _,form=duplicate_form(db,target,fields)
+        form['service_type']='animation'
+        values,errors=parser(form)
+    except (ValueError,OverflowError) as error:
+        raise Refused('DUPLICATION_INVALID',str(error)) from None
+    if errors:
+        raise Refused('ANIMATION_INVALID','Certains champs sont invalides.',errors=errors)
+    return values
+
+
+def resource_state(db, target):
+    row=db.execute("""SELECT r.archived_at,r.availability_mode,c.status,c.status_since,c.announce,c.public_listed,
+        c.public_reason,c.return_estimate,c.publish_return,c.updated_at FROM resources r
+        LEFT JOIN machine_condition c USING(resource_uuid) WHERE r.resource_uuid=?""",(target,)).fetchone()
+    if not row or row['archived_at']:
+        raise Refused('RESOURCE_NOT_FOUND','Cette ressource active est introuvable.')
+    last=db.execute('SELECT max(rowid) FROM machine_history WHERE resource_uuid=?',(target,)).fetchone()
+    return dict(resource=dict(row),last_history=last[0])
+
+
+def change_resource(db, target, values, actor):
+    from machine_maintenance import set_condition
+    if not setting(db,'module_maintenance','0')=='1':
+        raise Refused('MAINTENANCE_DISABLED','Le module de maintenance est désactivé.')
+    try:set_condition(db,target,values,'admin',actor)
+    except ValueError as error:raise Refused('RESOURCE_STATE',str(error)) from None
+
+
+def validate_condition(state,fields):
+    # Never bypass the maintenance sign-off or hide an out-of-service incident.
+    if state['resource']['status'] in ('maintenance','out_of_service'):
+        raise Refused('MAINTENANCE_WORKFLOW','Utilisez la fiche pour traiter la maintenance ou la remise en service.')
+    if fields['status'] not in ('operational','unavailable'):
+        raise Refused('RESOURCE_STATE','Choisissez Disponible ou Indisponible.')
+    if fields['status']==state['resource']['status']:
+        raise Refused('NO_CHANGE','Cette ressource a déjà cet état.')
+    return fields
+
+
+def apply_operation(db, operation, save, parser, now):
+    data=json.loads(operation['submitted'])
+    target=data.get('target')
+    if operation['action']=='resources.edit':
+        state=resource_state(db,target)
+        if dump(state)!=operation['before_state']:
+            raise Refused('SOURCE_CHANGED','La ressource a été modifiée depuis la proposition.')
+        change_resource(db,target,validate_condition(state,data['fields']),'mcp')
+        after=resource_state(db,target)
+        db.execute("UPDATE mcp_operations SET status='applied',after_state=?,decided_at=? WHERE id=?",
+                   (dump(after),now,operation['id']))
+        event(db,operation['client_id'],operation['action'],'applied',operation['id'],now)
+        notify_operation(db,'mcp_change',operation,now)
+        return dict(operation_id=operation['id'],status='applied',resource_id=target)
+    state=snapshot(db,target) if target else None
+    if state and dump(state)!=operation['before_state']:
+        raise Refused('SOURCE_CHANGED','Cette animation a été modifiée depuis la proposition.')
+    action=operation['action']
+    copying=action=='animations.duplicate'
+    linked=check_animation_change(db,action,state,target,data['fields'])
+    values,form=(duplicate_candidate(db,target,data['fields'],parser),None) if copying else normalize(db,data['fields'],parser,state)
+    overlaps, duplicate=conflicts(db,values,target)
+    if duplicate:
+        raise Refused('DUPLICATE','Une animation identique existe déjà.',animation_id=duplicate)
+    if action in VISIBILITY_ACTIONS:form['online_enabled']='1' if action=='animations.publish' else '0'
+    if copying:
+        from animation_program import duplicate as make_duplicate
+        result=make_duplicate(db,target,data['fields'],save)
+    else:
+        result=save(db,form,target)
+    after=snapshot(db,result)
+    if action in VISIBILITY_ACTIONS and bool(after['online'] and after['online']['enabled'])!=(action=='animations.publish'):
+        raise Refused('PUBLICATION_DISABLED','La visibilité demandée ne peut pas être enregistrée. Vérifiez la réservation publique.')
+    if linked:
+        other=business_state(after)
+        before=business_state(state)
+        for key in ('waitlist_limit_mode','waitlist_limit_value'):
+            other['online'][key]=before['online'][key]
+        if other!=before or any(str(after['online'][key])!=str(data['fields'][key]) for key in
+                               ('waitlist_limit_mode','waitlist_limit_value') if key in data['fields']):
+            raise Refused('WAITLIST_LIMIT_ONLY','Seule la limite de la liste d’attente peut être modifiée pour cette animation.')
+    db.execute("""UPDATE mcp_operations SET target_id=?,status='applied',after_state=?,decided_at=? WHERE id=?""",
+               (result,dump(after),now,operation['id']))
+    event(db,operation['client_id'],action,'applied',operation['id'],now)
+    if action in ('animations.create','animations.duplicate') and operation['group_key']:
+        notify_operation(db,'mcp_group',operation,now)
+    else:
+        notify_operation(db,'mcp_change',operation,now)
+    return dict(operation_id=operation['id'],status='applied',animation_id=result,overlaps=overlaps)
+
+
+def submit(db, client, action, args, save, parser, now):
+    is_resource=action=='resources.edit'
+    target=args.get('resource_id' if is_resource else 'animation_id')
+    data=dict(target=target,fields=args.get('fields',{}))
+    group=args.get('group_key','')
+    label=args.get('group_label','').strip()
+    if label:
+        if not group or len(label)>100 or any(ord(ch)<32 for ch in label):
+            raise Refused('GROUP_LABEL','Indiquez un intitulé de 100 caractères au plus avec un identifiant de groupe.')
+        data['group_label']=label
+    fingerprint=digest(dump([action,data,group]))
+    request_key=digest(args['request_key'])
+    existing=db.execute('SELECT * FROM mcp_operations WHERE client_id=? AND request_key=?',(client['id'],request_key)).fetchone()
+    if existing:
+        if existing['fingerprint']!=fingerprint:
+            raise Refused('REQUEST_KEY_REUSED','Cette clé correspond à une autre opération.')
+        return operation_result(existing)
+    if label:
+        for entry in db.execute('SELECT submitted FROM mcp_operations WHERE client_id=? AND group_hash=? AND submitted IS NOT NULL',
+                                (client['id'],digest(group))):
+            previous=json.loads(entry['submitted']).get('group_label')
+            if previous and previous!=label:
+                raise Refused('GROUP_LABEL','Cet identifiant est déjà associé à un autre intitulé de groupe.')
+    overlaps=[]
+    if is_resource:
+        state=resource_state(db,target)
+        validate_condition(state,data['fields'])
+        if not state['resource']['status']:
+            raise Refused('RESOURCE_STATE','Initialisez d’abord la disponibilité sur la fiche de la ressource.')
+    else:
+        state=snapshot(db,target) if target else None
+        copying=action=='animations.duplicate'
+        check_animation_change(db,action,state,target,data['fields'])
+        values=duplicate_candidate(db,target,data['fields'],parser) if copying else normalize(db,data['fields'],parser,state)[0]
+        overlaps,duplicate=conflicts(db,values,target)
+        if duplicate:
+            raise Refused('DUPLICATE','Une animation identique existe déjà.',animation_id=duplicate)
+    identifier=secrets.token_hex(16)
+    db.execute("""INSERT INTO mcp_operations(id,client_id,request_key,fingerprint,group_key,group_hash,action,
+        target_id,target_resource,status,submitted,before_state,created_at) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?,?)""",
+        (identifier,client['id'],request_key,fingerprint,group,digest(group),action,None if is_resource else target,
+         target if is_resource else None,dump(data),dump(state),now))
+    op=db.execute('SELECT * FROM mcp_operations WHERE id=?',(identifier,)).fetchone()
+    if approval_required(db,client,action,state):
+        event(db,client['id'],action,'pending',identifier,now)
+        notify_operation(db,'mcp_approval',op,now)
+        return operation_result(op)|dict(overlaps=overlaps)
+    return apply_operation(db,op,save,parser,now)
+
+
+def business_state(state):
+    """Strip only timestamps written by save_animation_form; keep all business fields."""
+    return state|{key:{k:v for k,v in state[key].items() if k!='updated_at'}
+                  for key in ('animation','online') if state[key] is not None}
+
+
+def legacy_restored(expected, actual, stamp):
+    """A 2.20 undo recorded a journal event, but no precise revision receipt."""
+    if business_state(actual)!=business_state(expected):return False
+    try:
+        clocks=[datetime.fromisoformat(actual[key]['updated_at']) for key in ('animation','online') if actual[key]]
+        return all(clock.tzinfo is not None and clock.microsecond==0 and clock.timestamp()==stamp
+                   for clock in clocks)
+    except (KeyError,TypeError,ValueError,OverflowError):return False
+
+
+def verify_undo_revision(db, op, live):
+    """Follow the proven history, not a comparison that ignores all revisions."""
+    if db.execute("SELECT 1 FROM mcp_operations WHERE target_id=? AND status='pending' LIMIT 1",(op['target_id'],)).fetchone():
+        raise Refused('UNDO_PENDING','Une proposition MCP concernant cette animation attend une décision. Traitez-la d’abord.')
+    origin=db.execute("SELECT id FROM mcp_events WHERE operation_id=? AND action=? AND result='applied' ORDER BY id LIMIT 1",
+                      (op['id'],op['action'])).fetchone()
+    changed=Refused('UNDO_CONFLICT','La fiche a changé depuis cette opération ou la continuité du journal ne peut pas être vérifiée. Rien n’a été remplacé.')
+    if not origin:raise changed
+    expected=json.loads(op['after_state']); legacy=None
+    stack=[op['id']]
+    events=db.execute("""SELECT o.id,o.action,o.status,o.undone_at,o.submitted,o.before_state,o.after_state,
+        e.action AS event_action,e.happened_at FROM mcp_events e JOIN mcp_operations o ON o.id=e.operation_id
+        WHERE o.target_id=? AND e.id>? AND ((e.result='applied' AND e.action=o.action) OR (e.result='ok' AND e.action='undo'))
+        ORDER BY e.id""",(op['target_id'],origin['id']))
+    def matches(observed):
+        return legacy_restored(expected,observed,legacy) if legacy is not None else observed==expected
+    for row in events:
+        if row['event_action']=='undo':
+            if len(stack)==1 or stack[-1]!=row['id'] or row['status']!='undone' or row['undone_at']!=row['happened_at']:
+                raise changed
+            if row['action'] not in ('animations.edit',*VISIBILITY_ACTIONS) or not row['before_state'] or not row['submitted']:
+                raise changed
+            old=json.loads(row['before_state']); receipt=json.loads(row['submitted']).get('undo_restored')
+            if receipt is not None and business_state(receipt)!=business_state(old):raise changed
+            expected=receipt or old
+            legacy=None if receipt is not None else row['happened_at']
+            stack.pop()
+        else:
+            if row['status']=='applied':
+                raise Refused('UNDO_LATER_OPERATION','Une opération MCP plus récente est toujours active. Annulez-la d’abord.')
+            old=json.loads(row['before_state'] or 'null')
+            if not old or not row['after_state'] or not matches(old):raise changed
+            stack.append(row['id'])
+            expected=json.loads(row['after_state']); legacy=None
+    if len(stack)!=1 or not matches(live):raise changed
+
+
+def undo(db, op, save, now):
+    if op['status']!='applied' or op['undone_at'] or not op['after_state']:
+        raise Refused('UNDO_UNAVAILABLE','Cette opération ne peut plus être annulée.')
+    target=op['target_id'] or op['target_resource']
+    if op['action']=='resources.edit':
+        if dump(resource_state(db,target))!=op['after_state']:
+            raise Refused('UNDO_CONFLICT','L’état de la ressource a changé. Rien n’a été remplacé.')
+        old=json.loads(op['before_state'])['resource']
+        change_resource(db,target,{k:old[k] for k in ('status','public_reason','return_estimate')},'mcp-undo')
+        db.execute("UPDATE mcp_operations SET status='undone',undone_at=? WHERE id=?",(now,op['id']))
+        event(db,op['client_id'],'undo','ok',op['id'],now)
+        notify_operation(db,'mcp_undo',op,now)
+        return
+    if dependencies(db,target):
+        raise Refused('UNDO_DEPENDENCIES','Des inscriptions ou d’autres données sont liées à cette animation. Rien n’a été remplacé.')
+    verify_undo_revision(db,op,snapshot(db,target))
+    if op['action'] in ('animations.create','animations.duplicate'):
+        from family_reservations import delete_animation
+        delete_animation(db,target)
+    else:
+        old=json.loads(op['before_state'])
+        after=json.loads(op['after_state'])
+        if not old or bool(old['online'])!=bool(after['online']) or old['animation']['amount_cents'] is not None:
+            raise Refused('UNDO_UNAVAILABLE','Les valeurs historiques nécessitent une intervention sur la fiche.')
+        save(db,form_from_state(old),target)
+        restored=snapshot(db,target)
+        if business_state(restored)!=business_state(old):
+            raise Refused('UNDO_NOT_RESTORED','La fiche ne peut pas retrouver toutes ses anciennes valeurs. Rien n’a été remplacé.')
+        payload=json.loads(op['submitted'])|{'undo_restored':restored}
+        db.execute('UPDATE mcp_operations SET submitted=? WHERE id=?',(dump(payload),op['id']))
+    db.execute("UPDATE mcp_operations SET status='undone',undone_at=? WHERE id=?",(now,op['id']))
+    event(db,op['client_id'],'undo','ok',op['id'],now)
+    notify_operation(db,'mcp_undo',op,now)
+
+
+def undo_group(db, operation, save, now):
+    if not operation['group_key']:
+        raise Refused('GROUP_UNAVAILABLE','Cette opération ne fait pas partie d’un groupe.')
+    rows=db.execute("""SELECT * FROM mcp_operations WHERE client_id=? AND group_hash=?
+        ORDER BY created_at DESC,rowid DESC LIMIT 101""",(operation['client_id'],operation['group_hash'])).fetchall()
+    if not 2<=len(rows)<=100 or any(row['status']!='applied' or row['created_at']<history_cutoff(db,now) for row in rows):
+        raise Refused('GROUP_UNAVAILABLE','Toutes les opérations du groupe doivent être encore annulables.')
+    if len({row['target_id'] or row['target_resource'] for row in rows})!=len(rows):
+        raise Refused('GROUP_CONFLICT','Une animation a été modifiée plusieurs fois. Annulez les modifications séparément.')
+    # One transaction owned by the caller: a refusal cancels everything.
+    for row in rows:undo(db,row,save,now)
+
+
+def history_cutoff(db, now=None):
+    now=int(time.time() if now is None else now)
+    value=setting(db,'mcp_retention','30')
+    days=int(value) if value in tuple(map(str,RETENTION)) else 30
+    return now-days*86400
+
+
+def history_shortcut(db):
+    cutoff=history_cutoff(db)
+    pending=db.execute("SELECT count(*) FROM mcp_operations WHERE status='pending' AND submitted IS NOT NULL AND created_at>=?",(cutoff,)).fetchone()[0]
+    if (pending or db.execute('SELECT 1 FROM mcp_clients WHERE revoked_at IS NULL LIMIT 1').fetchone()
+        or db.execute('SELECT 1 FROM mcp_events WHERE happened_at>=? LIMIT 1',(cutoff,)).fetchone()
+        or db.execute('SELECT 1 FROM mcp_operations WHERE submitted IS NOT NULL AND created_at>=? LIMIT 1',(cutoff,)).fetchone()):
+        return {'pending':pending}
+    return None
+
+
+def purge(db, now=None):
+    now=int(time.time() if now is None else now)
+    cutoff=history_cutoff(db,now)
+    db.execute('DELETE FROM mcp_events WHERE happened_at<?',(cutoff,))
+    # Keep only a compact, opaque idempotency receipt for one year; no
+    # submitted text, history or actor label is copied into that receipt.
+    db.execute("""UPDATE mcp_operations SET submitted=NULL,before_state=NULL,after_state=NULL,group_key='',
+        status=CASE WHEN status='pending' THEN 'expired' ELSE status END
+        WHERE created_at<? AND submitted IS NOT NULL""",(cutoff,))
+    db.execute('DELETE FROM mcp_operations WHERE created_at<?',(now-366*86400,))

@@ -1,0 +1,25 @@
+{% if profile and (profile.manufacturer or profile.model or profile.summary or profile.specs or profile.links or profile.manufacturer_url or profile.instructions) %}
+<section class="resource-profile maintenance-entry" aria-label="{{ _('Présentation de la ressource') }}">
+  <div class="resource-profile-intro">
+    <div>
+      <h3>{{ _('Présentation de la ressource') }}</h3>
+      {% if profile.manufacturer or profile.model %}<p><strong>{{ [profile.manufacturer,profile.model]|select|join(' · ') }}</strong></p>{% endif %}
+      {% if profile.summary %}<p class="resource-profile-text">{{ profile.summary }}</p>{% endif %}
+    </div>
+  </div>
+  {% if profile.specs %}
+  <h3>{{ _('Caractéristiques') }}</h3>
+  <dl class="resource-profile-specs">{% for item in profile.specs %}<div><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div>{% endfor %}</dl>
+  {% endif %}
+  {% if profile.instructions %}<h3>{{ _('Consignes d’utilisation') }}</h3><p class="resource-profile-text">{{ profile.instructions }}</p>{% endif %}
+  {% if profile.manufacturer_url or profile.links %}
+  {% set icon_paths={'manual':'M4 5h6l2 2 2-2h6v14h-6l-2 2-2-2H4z M12 7v14','video':'M3 6h18v12H3z M10 9l5 3-5 3z','tutorial':'M4 6h16v12H4z M8 10h8 M8 14h5','safety':'M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z M12 8v5 M12 16v.1','manufacturer':'M3 20h18V9l-6 3V8l-6 4V5H4z','other':'M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2 M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2'} %}
+  {% macro icon(kind) %}<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="{{ icon_paths[kind] or icon_paths.other }}"></path></svg>{% endmacro %}
+  <h3>{{ _('Liens utiles') }}</h3>
+  <ul class="resource-profile-links">
+    {% if profile.manufacturer_url %}<li><a class="admin-button secondary compact" rel="noreferrer" href="{{ profile.manufacturer_url }}">{{ icon('manufacturer') }} {{ _('Site du fabricant') }} <span aria-hidden="true">↗</span></a></li>{% endif %}
+    {% for item in profile.links %}<li><a class="admin-button secondary compact" rel="noreferrer" href="{{ item.url }}">{{ icon(item.kind) }} {{ item.label }} <span aria-hidden="true">↗</span></a><span class="field-help">{{ _(profile_link_kinds[item.kind]) }}{% if item.note %} · {{ item.note }}{% endif %}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}

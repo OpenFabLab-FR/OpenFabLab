@@ -110,6 +110,7 @@ def register(application,namespace):
 
     @bp.route('/admin/ressources/<key>/fiche',methods=['GET','POST'])
     def page(key):
+        import resource_profile
         db,item,role=team_resource(key)
         modules=a.load_modules(db);error_action=None;retained={}
         if request.method=='POST':
@@ -128,6 +129,12 @@ def register(application,namespace):
                     with __import__('memberships').atomic(db):documents.attach(db,key,request.form.get('document'),role)
                 elif action in ('update','detach'):
                     documents.modify(db,current_app.config['DATABASE'],key,request.form.get('document'),request.form,role,request.files.get('pdf'))
+                elif action=='profile':
+                    require_team(admin=True)
+                    with __import__('memberships').atomic(db):
+                        resource_profile.save(db,key,request.form,request.files.get('photo'))
+                    flash('Présentation de la ressource enregistrée.','success')
+                    return redirect(url_for('resource_portal.page',key=key,_anchor='presentation'))
                 elif action in ('general','booking_settings','legacy_prices'):
                     require_team(admin=True)
                     import resource_editor
@@ -206,10 +213,12 @@ def register(application,namespace):
             public_url=url,public_pages_enabled=setting(db,'resource_public_pages_enabled','0')=='1',
             public_visible=context['resource']['public_visible'],evolution_csrf=csrf_token(),
             reports=report_rows,report_page=report_page,report_more=report_more,report_states=reports.STATES,technical_counts=technical_counts,
-            report_actions=reports.ACTIONS,report_retained=retained),400 if error_action else 200
+            report_actions=reports.ACTIONS,report_retained=retained,
+            profile=resource_profile.read(db,key),profile_link_kinds=resource_profile.LINK_KINDS),400 if error_action else 200
 
     @bp.route('/r/<key>',methods=['GET','POST'])
     def public_page(key):
+        import resource_profile
         db=a.get_database();item=public_resource(db,key)
         report_enabled=reports.enabled(db)
         error='';description='';status=200
@@ -236,9 +245,27 @@ def register(application,namespace):
                 return redirect(url_for('resource_portal.public_page',key=key)+'#signalement',code=303)
         response=Response(render_template('resource_public.html',resource=item,documents=documents.items(db,key,True),
             status_label=loans.LABELS.get(item['status'],'Indisponible'),report_enabled=report_enabled,
-            report_error=error,report_description=description[:500],evolution_csrf=csrf_token() if report_enabled else None),status=status)
+            report_error=error,report_description=description[:500],evolution_csrf=csrf_token() if report_enabled else None,
+            profile=resource_profile.read(db,key,public=True),profile_link_kinds=resource_profile.LINK_KINDS),status=status)
         response.headers['Cache-Control']='private, no-store'
         return response
+
+    def photo_response(db,key,public):
+        row=db.execute('SELECT photo FROM resource_profiles WHERE resource_uuid=? AND (?=0 OR published=1)',(key,int(public))).fetchone()
+        if not row or not row[0]:abort(404)
+        return Response(row[0],mimetype='image/webp',headers={
+            'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'})
+
+    @bp.get('/admin/ressources/<key>/photo.webp')
+    def private_photo(key):
+        db,_,_=team_resource(key)
+        return photo_response(db,key,False)
+
+    @bp.get('/r/<key>/photo.webp')
+    def public_photo(key):
+        db=a.get_database()
+        public_resource(db,key)
+        return photo_response(db,key,True)
 
     def notify_report(db,key,name,report_id,description,received):
         if setting(db,'resource_reports_discord','0')!='1' or not a.load_modules(db)['discord']:

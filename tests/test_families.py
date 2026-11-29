@@ -225,15 +225,20 @@ class FamilyTests(unittest.TestCase):
         self.assertEqual(client.post.call_count,2)
 
     def test_schema15_restart_and_fault_rollback_preserve_old_rows(self):
-        # Simulate a coherent 14 fixture by removing only the added schema.
+        # Exercise the family-era patch on a synthetic downgrade. Restore the
+        # pre-27 conditions too: migration 27 intentionally refuses a hybrid.
+        from tests.schema_fixtures import remove_27, remove_29_and_30
         self.db.execute('PRAGMA foreign_keys=OFF')
+        remove_29_and_30(self.db)
+        remove_27(self.db)
         for name in ('family_booking_requests','family_booking_grants','family_api_nonces','family_age_observations','user_family_links','calendar_visibility'):
             self.db.execute('DROP TABLE '+name)
         self.db.execute('ALTER TABLE users DROP COLUMN birth_date');self.db.execute('ALTER TABLE users DROP COLUMN birth_precision')
         self.db.execute('PRAGMA user_version=14');self.db.commit()
         before=[tuple(r) for r in self.db.execute('SELECT * FROM users ORDER BY id')]
         pre=family.backup_before(self.db,self.f.database_path);self.assertTrue(Path(pre).is_file())
-        with self.assertRaises(RuntimeError):family.migrate(self.db,lambda db: (_ for _ in ()).throw(RuntimeError('injected')))
+        with self.assertRaisesRegex(RuntimeError,'^injected$'):
+            family.migrate(self.db,lambda db: (_ for _ in ()).throw(RuntimeError('injected')))
         self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],14)
         self.assertEqual([tuple(r) for r in self.db.execute('SELECT * FROM users ORDER BY id')],before)
         family.migrate(self.db);family.migrate(self.db)

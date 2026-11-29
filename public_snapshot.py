@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from family_model import setting
 from machine_maintenance import public_machines
 
-def build(db,environment,calendar=False,machines=False,now=None,details=False,display_options=False,history=False,availability=False,unavailable=False):
+def build(db,environment,calendar=False,machines=False,now=None,details=False,display_options=False,history=False,availability=False,unavailable=False,profiles=False):
     if environment not in ('production','test'):raise ValueError('Environnement invalide.')
     zone=ZoneInfo(setting(db,'structure_timezone','Europe/Paris'));now=now or datetime.now(zone)
     if now.tzinfo is None:raise ValueError('Date explicite requise.')
@@ -53,6 +53,16 @@ def build(db,environment,calendar=False,machines=False,now=None,details=False,di
         result['calendar']=events
     if machines:
         result['machines']=public_machines(db,details=details,effective=availability,unavailable_supported=unavailable)
+        if profiles:
+            from resource_profile import public_projection
+            from resource_portal import public_base
+            base=''
+            if setting(db,'resource_public_pages_enabled','0')=='1' and setting(db,'resource_qr_access','public')=='public':
+                try:base=public_base(setting(db,'resource_public_base_url'))
+                except ValueError:pass
+            for item in result['machines']:
+                profile=public_projection(db,item['id'],base)
+                if profile:item['profile']=profile
         if display_options:
             from public_resource_labels import choice
             result['resource_label']=choice(db)

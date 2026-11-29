@@ -88,7 +88,14 @@
     {% endwith %}
 
     {% block decorative_scene %}{% endblock %}
-    {% if admin_access_role in ('admin','moderator') and request.path.startswith('/admin') %}<dialog class="v215-search-dialog" data-admin-search data-url="{{ url_for('v215.search') }}" data-csrf="{{ evolution_csrf }}" aria-labelledby="v215-search-title"><div class="dialog-heading"><h2 id="v215-search-title">Rechercher</h2><button type="button" class="admin-button secondary compact" data-admin-search-close>Fermer</button></div><label class="form-field"><span>Usager, ressource, animation ou dossier</span><input type="search" autocomplete="off" maxlength="80" data-admin-search-input></label><div data-admin-search-results role="region" aria-label="Résultats de recherche"></div><p data-admin-search-message role="status">Saisissez au moins deux caractères.</p></dialog><script src="{{ url_for('static',filename='admin-search.js') }}" defer></script>{% endif %}
+    {% if admin_access_role in ('admin','moderator') and request.path.startswith('/admin') %}
+    <dialog class="v215-search-dialog" data-admin-search data-url="{{ url_for('v215.search') }}" data-csrf="{{ evolution_csrf }}" aria-labelledby="v215-search-title">
+      <div class="dialog-heading"><h2 id="v215-search-title">Rechercher</h2><button type="button" class="admin-button secondary compact" data-admin-search-close>Fermer</button></div>
+      <label for="v219-admin-query" class="v219-search-label">Usager, ressource, animation ou dossier</label>
+      <div class="v219-search-input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="v219-admin-query" type="search" autocomplete="off" maxlength="80" data-admin-search-input></div>
+      <div data-admin-search-results role="region" aria-label="Résultats de recherche"></div><p data-admin-search-message role="status">Saisissez au moins deux caractères.</p>
+    </dialog><script src="{{ url_for('static',filename='admin-search.js') }}" defer></script>
+    {% endif %}
     {% if ui_idle_enabled %}<form hidden id="ui-idle-form" method="post" action="{{ url_for('language.idle') }}"><input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"></form>{% endif %}
 
     {# The isolated updater probes the HTML for the exact runtime version. #}

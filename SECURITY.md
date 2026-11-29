@@ -1,5 +1,13 @@
 # Sécurité
 
+Le [connecteur MCP](docs/mcp.md) est facultatif et désactivé par défaut.
+Gardez-le sur le réseau local, utilisez HTTPS vérifié, donnez à chaque
+client seulement les droits nécessaires et révoquez son jeton en cas de
+doute. L’hébergement local du logiciel ne rend pas nécessairement le
+traitement de l’assistant local : vérifiez ses conditions de traitement
+avant de lui communiquer des données. N’envoyez jamais de jeton, clé,
+fichier de configuration ou donnée nominative dans un chat ou un ticket.
+
 ## Signalement privé
 
 Lorsqu'elle est activée sur le dépôt `OpenFabLab-FR/OpenFabLab`, utiliser la fonction GitHub **Security → Report a vulnerability** (Private Vulnerability Reporting). Son activation doit être vérifiée avant publication ; ce document ne prétend pas qu'elle est déjà active. Si elle n'est pas disponible, demander un canal privé au responsable du dépôt sans publier de détails exploitables dans une issue.

@@ -11,7 +11,8 @@
   const sessions = new Map();
   const icons={info:'M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M12 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
     family:'M2 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M8 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM22 20v-2a4 4 0 0 0-4-4h-1m-1-10a3 3 0 0 1 0 6',
-    bookings:'M7 3v4m10-4v4M4 10h16M4 5h16v15H4Z'};
+    bookings:'M7 3v4m10-4v4M4 10h16M4 5h16v15H4Z',
+    qr:'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM21 12v3M12 21h3'};
   function icon(key){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     const path=document.createElementNS(svg.namespaceURI,'path');
@@ -185,21 +186,43 @@
         tab.prepend(icon(id));
         if(active===id)tab.setAttribute('aria-current','page');
       }
+      if(me.people[0]?.public_id){
+        const shortcut=button(nav,'Mon QR Code',()=>{signal();codeView();body.querySelector('.ofl-account-qr button')?.focus();},'quiet');
+        shortcut.prepend(icon('qr'));if(active==='qr')shortcut.setAttribute('aria-current','page');
+      }
       button(nav,'Déconnexion',()=>run(async()=>{await call('logout');sessions.delete(env);landing();signal('Vous êtes déconnecté.');}),'quiet');
       section=grid(body,'ofl-account-section');
     }
-    function qr(parent,person){
+    function codeView(){
+      privateNav('qr');
+      qr(card(section,'Mon identifiant et mon QR Code'),me.people[0],true);
+    }
+    function qr(parent,person,immediate=false){
       if(!person?.public_id)return;
       parent.append(literal('p',tr('Identifiant à la borne')+' · '+person.public_id));
       const region=grid(parent,'ofl-account-qr');
-      button(region,'Afficher le QR Code',()=>run(async()=>{
+      const display=button(region,'Afficher le QR Code',()=>run(async()=>{
         const result=await call('qr',{person:person.id});
         if(!/^[A-Za-z0-9+/]{20,4096}={0,2}$/.test(result.png||''))throw Error('QR Code indisponible.');
         region.replaceChildren();
-        const img=node('img');img.src='data:image/png;base64,'+result.png;img.alt=tr('QR Code pour la borne');img.width=144;img.height=144;
+        const img=node('img');img.src='data:image/png;base64,'+result.png;img.alt=tr('QR Code pour la borne');img.width=immediate?208:144;img.height=immediate?208:144;
         const download=node('a','Télécharger le QR Code');download.href=img.src;download.download='OpenFabLab-QR.png';
-        region.append(img,download);
+        region.append(img,download);download.focus({preventScroll:true});
       }));
+      if(immediate)display.click();
+    }
+    function calendarDownload(booking,container){
+      run(async()=>{
+        const result=await call('calendar',{booking});
+        if(!/^[A-Za-z0-9+/]{80,65536}={0,2}$/.test(result.ics||''))throw Error('Calendrier indisponible.');
+        const previous=container.querySelector('.ofl-account-ics');
+        if(previous)previous.remove();
+        const anchor=node('a','Télécharger le fichier calendrier');
+        anchor.download='animation-openfablab.ics';anchor.href='data:text/calendar;charset=utf-8;base64,'+result.ics;
+        anchor.className='ofl-account-booking-link ofl-account-ics';container.append(anchor);
+        anchor.focus({preventScroll:true});anchor.click();
+        setTimeout(()=>anchor.remove(),120000);
+      });
     }
     function info(){
       privateNav('info');
@@ -224,7 +247,6 @@
           finish();button(f,'Annuler',()=>editor.replaceChildren(),'quiet');
         });
       }
-      qr(card(section,'Mon identifiant et mon QR Code'),me.people[0]);
     }
     function family(){
       privateNav('family');const panel=card(section,'Ma famille'),kids=me.people.slice(1);
@@ -263,12 +285,26 @@
       const panel=card(section,'Mes réservations');
       const labels={confirmed:'Confirmée',waitlisted:'Liste d’attente',offer_pending:'Place proposée : consultez votre e-mail.',
         cancelled:'Annulée',declined:'Refusée',expired:'Expirée',present:'Présent',absent:'Absent'};
-      const byTime=[me.reservations.filter(b=>b.date>=me.today).sort((a,b)=>a.date.localeCompare(b.date)),me.reservations.filter(b=>b.date<me.today)];
-      const controls=new Set();
-      for(const [n,bookings] of byTime.entries()){if(!bookings.length)continue;
-      panel.append(node('h4',n?'Historique':'À venir'));const list=node('ul');list.className='ofl-account-bookings';panel.append(list);
+      const waiting=b=>['waitlisted','offer_pending'].includes(b.status);
+      const future=me.reservations.filter(b=>b.date>=me.today).sort((a,b)=>(a.date+a.hours).localeCompare(b.date+b.hours));
+      const byTime=[['À venir',future.filter(b=>!waiting(b))],['Sur liste d’attente',future.filter(waiting)],['Historique',me.reservations.filter(b=>b.date<me.today)]];
+      const controls=new Set(),calendars=new Set();
+      for(const [heading,bookings] of byTime){if(!bookings.length)continue;
+      let area=panel;
+      if(heading==='Historique'){area=node('details');area.className='ofl-account-booking-history';area.append(node('summary',heading));panel.append(area);}
+      else panel.append(node('h4',heading));
+      const list=node('ul');list.className='ofl-account-bookings';area.append(list);
       for(const b of bookings){const li=node('li'),badge=node('span',labels[b.status]||b.status);
         badge.className='ofl-account-badge';li.append(literal('strong',b.title),literal('p',[dateText(b.date),b.hours,b.person].filter(Boolean).join(' · ')),badge);list.append(li);
+        if(b.information_url){try{
+          const url=new URL(b.information_url);
+          if(['https:','http:'].includes(url.protocol)&&!url.username&&!url.password){
+            const link=node('a','En savoir plus sur l’animation');link.href=url.href;link.rel='noreferrer';link.className='ofl-account-booking-link';
+            li.append(link);
+          }
+        }catch(_){/* Old reservations may not have a usable information link. */}}
+        const event=b.cancel||b.calendar;
+        if(typeof b.calendar==='string'&&b.calendar&&!calendars.has(event)){calendars.add(event);button(li,'Ajouter à mon calendrier (.ics)',()=>calendarDownload(b.calendar,li),'quiet');}
         if(!b.cancel||controls.has(b.cancel))continue;controls.add(b.cancel);
         if(b.cancel && b.status==='offer_pending')for(const [op,label] of [['accept_offer','Accepter les places'],['decline_offer','Décliner les places']])
           button(li,label,()=>{if(window.confirm(tr('Confirmer cette décision pour tout le groupe ?')))run(async()=>{
@@ -276,6 +312,19 @@
         if(b.cancel)button(li,'Annuler la réservation du groupe',()=>{if(window.confirm(tr('Confirmer l’annulation du groupe ?')))run(async()=>{
           await call('cancel',{group:b.cancel,consent:true});await refresh();reservations();signal('Votre réservation a été annulée.','success');});});}}
       if(!me.reservations.length)panel.append(node('p','Aucune réservation pour le moment.'));
+      if(future.some(b=>b.calendar))panel.append(node('small','Le calendrier importé ne se met pas à jour automatiquement si l’animation change.'));
+      if(env==='production'){
+        const configured=window.OpenFabLabPublic?.bookingPage;
+        if(configured){
+          try{
+            const url=new URL(configured);
+            if(url.origin===location.origin&&!url.username&&!url.password){
+              const link=node('a','Voir la page Réservation');link.href=url.href;link.className='ofl-account-booking-link';
+              panel.append(link);
+            }
+          }catch(_){/* Keep the account usable if there is no configured reservations page. */}
+        }
+      }
       if(!animations.length)return;
       const reserve=card(section,'Réserver une animation');
       const picker=node('select'),label=node('label','Choisir une animation');label.className='ofl-account-field';reserve.append(label);label.append(picker);

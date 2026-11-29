@@ -4,16 +4,61 @@
 {% block content %}
 <section class="content-heading"><h1>Rattacher à un compte usager</h1></section>
 {% include '_admin_nav.html' %}
-<section class="admin-section"><h2>Participant inscrit</h2><p>{{ booking.first_name }} {{ booking.last_name }}</p>
-<p class="form-help">Ce rapprochement conserve la réservation, son état, ses places et son historique. Il ne crée ni compte ni passage au FabLab.</p>
-{% for error in errors %}<p class="form-error" role="alert">{{ error }}</p>{% endfor %}
-<form method="post" class="admin-form"><input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
-{% if selected %}<h2>Compte choisi</h2><p>{{ selected.first_name }} {{ selected.last_name }} · #{{ selected.public_id }}</p>
-<input type="hidden" name="person_id" value="{{ selected.id }}">
-<label class="checkbox-field"><input type="checkbox" name="consent" value="1" required><span>Je confirme qu’il s’agit de la même personne et que ce rattachement est correct.</span></label>
-<div class="form-actions"><button class="admin-button primary" name="action" value="attach">Confirmer le rattachement</button><a class="admin-button secondary" href="{{ request.path }}">Choisir un autre compte</a></div>
-{% else %}{% set picker_name='person_id' %}{% set picker_multiple=false %}{% include '_participant_picker.html' %}
-<button class="admin-button primary" name="action" value="preview">Vérifier le rattachement</button>{% endif %}
-</form><p><a href="{{ url_for('admin_animation_bookings',service_id=booking.service_id) }}">Retour aux participants</a></p></section>
+{% set link_url=url_for('booking_account_links.link',service_id=booking.service_id,booking_uuid=booking.external_uuid) %}
+{% set list_url=url_for('admin_animation_bookings',service_id=booking.service_id) %}
+<form method="post" action="{{ link_url }}" class="admin-form booking-link">
+  <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+  <section class="form-section">
+    <header class="form-section-heading">
+      <h2>Vérifier l’identité</h2>
+      <p class="form-help">La réservation, la présence et le nombre de places restent inchangés.</p>
+    </header>
+    {% if errors %}
+    <div class="form-errors" role="alert">{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div>
+    {% endif %}
+    <dl class="form-grid booking-link-people">
+      <div><dt>Participant inscrit</dt><dd>{{ booking.first_name }} {{ booking.last_name }}</dd></div>
+      {% if selected %}<div><dt>Compte choisi</dt><dd>{{ selected.first_name }} {{ selected.last_name }} <small>#{{ selected.public_id }}</small></dd></div>{% endif %}
+    </dl>
+    {% if selected and review %}
+      <input type="hidden" name="person_id" value="{{ selected.id }}">
+      {% if review.guardians %}
+      <div class="data-guidance booking-link-notice">
+        <h3>{{ 'Responsable familial déjà inscrit à cette animation' if review.guardians|length == 1 else 'Responsables familiaux déjà inscrits à cette animation' }}</h3>
+        {% if review.slot %}<p class="form-help">Même créneau que le participant.</p>{% endif %}
+        <ul class="booking-link-guardians">
+          {% for guardian in review.guardians %}
+          <li><span>{{ guardian.first_name }} {{ guardian.last_name }} <small>#{{ guardian.public_id }}</small></span>
+            {% if guardian.status == 'confirmed' %}<span class="status-badge active">Réservation confirmée</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% elif review.exception %}
+      <div class="export-warning booking-link-notice">
+        <h3>{{ 'Âge du participant non renseigné' if review.exception == 'unknown_age' else ('Aucun responsable familial inscrit à ce créneau' if review.slot else 'Aucun responsable familial inscrit à cette animation') }}</h3>
+        <p>{{ 'Vous pouvez rattacher cette réservation existante sans créer d’inscription.' if role == 'admin' else 'Seul un administrateur peut confirmer ce rattachement exceptionnel.' }}</p>
+        {% if role == 'admin' %}
+        <label class="checkbox-field"><input type="checkbox" name="override_guardian" value="1" required><span>Je confirme le rattachement malgré cet avertissement.</span></label>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% if not review.exception or role == 'admin' %}
+      <label class="checkbox-field"><input type="checkbox" name="consent" value="1" required><span>Je confirme que le participant inscrit correspond au compte choisi.</span></label>
+      {% endif %}
+    {% else %}
+      {% set picker_name='person_id' %}{% set picker_multiple=false %}{% include '_participant_picker.html' %}
+    {% endif %}
+    <div class="form-actions booking-link-actions">
+      {% if selected and review %}
+        {% if not review.exception or role == 'admin' %}<button class="admin-button primary" name="action" value="attach">Confirmer le rattachement</button>{% endif %}
+        <a class="admin-button secondary" href="{{ link_url }}">Choisir un autre compte</a>
+      {% else %}
+        <button class="admin-button primary" name="action" value="preview">Vérifier le rattachement</button>
+      {% endif %}
+      <a class="admin-button secondary" href="{{ list_url }}">Retour aux participants</a>
+    </div>
+  </section>
+</form>
 <script src="{{ url_for('static',filename='participant-picker.js') }}" defer></script>
 {% endblock %}

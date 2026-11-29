@@ -1,4 +1,12 @@
-# Configuration de la candidate 2.15.0
+# Configurer OpenFabLab
+
+Pour la stable **2.23**, retrouvez les horaires et la plage visible sous
+**Réglages → Calendrier et activités**, et les couleurs sous **Affichage**.
+**Intégrations → Connecteur MCP** gère l’accès local et les clients ;
+**Communication** centralise les notifications Discord.
+Consultez [les réglages et droits MCP](mcp.md) et [le guide d’usage](utilisation.md).
+
+## Référence historique : candidate 2.15.0
 
 Les huit groupes de réglages, l’assistant et les cinq langues sont décrits dans le [guide actuel](evolution-2.15.0.md). Les préférences existantes ne sont pas réinitialisées.
 

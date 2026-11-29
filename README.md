@@ -1,8 +1,8 @@
 # OpenFabLab
 
-**Version stable 2.18** · SQLite **29** · plugin WordPress facultatif **2.18** · agent facultatif **1.2**.
-Depuis 2.16.1 / SQLite 28, suivez la [mise à jour manuelle](docs/upgrade-2.18.md) :
-le ZIP 2.18 ne permet pas un saut OTA direct depuis le schéma 28.
+**Version stable 2.23** · SQLite **30** · plugin WordPress facultatif **2.20** · agent facultatif **1.2**.
+Depuis la 2.18, la [mise à jour directe](docs/upgrade-2.23.md) passe de SQLite 29 à 30.
+Une installation au schéma 28 doit d’abord suivre le [parcours historique vers la 2.18](docs/upgrade-2.18.md).
 
 **Le logiciel qui facilite l’accueil, l’organisation et le suivi de votre FabLab.**
 
@@ -12,7 +12,7 @@ logiciel est libre (MIT), modulaire et auto-hébergeable : vous choisissez les
 fonctions utiles à votre atelier et l’équipement qui héberge vos données.
 
 [Site officiel](https://openfablab.fr) ·
-[Télécharger OpenFabLab 2.18](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.18) ·
+[Télécharger OpenFabLab 2.23](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.23) ·
 [Documentation](docs/index.md) · [Licence MIT](LICENSE)
 
 ## Pour quels lieux ?
@@ -28,14 +28,16 @@ assuré par des bénévoles, des FabManagers ou les deux.
 - **Suivre les passages** : arrivées et départs sur la borne tactile, par QR Code
   ou identifiant ; fréquentation et occupation.
 - **Organiser les activités** : OpenLab, horaires exceptionnels, calendrier,
-  animations, inscriptions et listes d’attente.
+  animations, aperçu, duplication, export de programmes, inscriptions et listes d’attente.
+- **Gérer le programme avec un assistant compatible** : le [connecteur MCP](docs/mcp.md)
+  facultatif permet de consulter les ressources et de gérer les animations selon les permissions accordées.
 - **Proposer un espace usager (facultatif)** : depuis WordPress, les
   personnes peuvent accéder à leurs coordonnées, leur famille, leur QR Code
   de borne et leurs réservations, sans compte WordPress.
 - **Réserver et prêter** : créneaux, locations gratuites ou payantes ; une
   réservation ne vaut pas remise du matériel.
 - **Gérer les ressources** : machines, salles, équipements, tutoriels PDF et
-  fiches accessibles par QR Code.
+  fiches accessibles par QR Code avec fabricant, modèle et caractéristiques.
 - **Assurer la maintenance** : états, interventions, signalements facultatifs,
   rappels et suivi des remises en service.
 - **Suivre l’activité** : devis, tarifs, factures, bilans et statistiques.
@@ -55,7 +57,7 @@ La borne est conçue pour le tactile et l’administration s’adapte aux petits
    [Synology](docs/installation-synology.md), [Linux](docs/installation-linux.md),
    [Raspberry Pi 64 bits](docs/installation-raspberry-pi.md) ou
    [Windows avec environnement Linux](docs/installation-windows.md).
-2. Téléchargez `OpenFabLab-2.18.zip`, vérifiez son SHA-256 et suivez le
+2. Téléchargez `OpenFabLab-2.23.zip`, vérifiez son SHA-256 et suivez le
    [démarrage sur un stockage neuf](docs/installation.md).
 3. Créez le premier PIN sur le réseau autorisé, suivez l’assistant, puis
    [configurez la borne et ouvrez les modules utiles](docs/prise-en-main-2.16.md).
@@ -65,11 +67,10 @@ et choisissez [la procédure de mise à jour](docs/upgrade.md). Le kit
 d’activation est séparé ; [l’agent](docs/update-agent.md) est facultatif et le
 service web n’accède pas au socket Docker.
 
-La **2.18** utilise SQLite **29** ; le trajet OTA depuis la 2.17 a été
-validé sur le Synology du FougèresLab, avec les sauvegardes PRE et POST.
-Pour l’ancienne stable publique, commencez par le
-[guide de mise à jour 2.18](docs/upgrade-2.18.md).
-Le [guide WordPress](docs/wordpress.md) décrit les quatre shortcodes.
+La **2.23** utilise SQLite **30**. Le trajet OTA 2.21 → 2.23 a été validé en
+production ; le trajet public **2.18 → 2.23** a été vérifié sur un banc
+isolé avec le ZIP exact et l’agent 1.2. Le [guide WordPress](docs/wordpress.md)
+décrit les quatre shortcodes de Reservations 2.20.
 
 ## Participer
 

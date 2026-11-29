@@ -2,16 +2,18 @@
 {% block body_class %}resource-public-page{% endblock %}
 {% block content %}
 <section class="admin-section v215-public-resource">
-    <p class="eyebrow">{{ resource.category }}</p><h1>{{ resource.name }}</h1>
-    <p><strong class="status-badge" data-resource-status="{{ resource.status }}">{{ _(status_label) }}</strong></p>
+    <div class="resource-profile-intro"><div><p class="eyebrow">{{ resource.category }}</p><h1>{{ resource.name }}</h1>
+    <p><strong class="status-badge" data-resource-status="{{ resource.status }}">{{ _(status_label) }}</strong></p></div>
+    {% if profile.has_photo %}<img src="{{ url_for('resource_portal.public_photo',key=resource.id) }}" alt="{{ _('Photo de la ressource') }}" decoding="async">{% endif %}</div>
     {% if resource.reason %}<p>{{ resource.reason }}</p>{% endif %}
     {% if resource.return_estimate %}<p>Retour estimé : {{ resource.return_estimate|date_fr }}</p>{% endif %}
-    <h2>Documents et tutoriels</h2>
+    {% include '_resource_profile_display.html' %}
+    {% if documents or not (profile and profile.links) %}<h2>Documents et tutoriels</h2>{% endif %}
     {% for document in documents %}
     <article class="maintenance-entry"><h3>{{ document.title }}</h3><p>{{ {'fr':'Français','en':'English','de':'Deutsch','es':'Español','fi':'Suomi','other':'Autre'}.get(document.language,document.language) }}</p>
       <div class="document-actions"><a class="admin-button primary" href="{{ url_for('resource_portal.public_pdf',key=resource.id,document=document.document_uuid) }}" target="_blank" rel="noopener">Consulter le PDF</a><a class="admin-button secondary" href="{{ url_for('resource_portal.public_pdf',key=resource.id,document=document.document_uuid,download=1) }}">Télécharger</a></div>
     </article>
-    {% else %}<p>Aucun tutoriel public disponible.</p>{% endfor %}
+    {% else %}{% if not (profile and profile.links) %}<p>Aucun tutoriel public disponible.</p>{% endif %}{% endfor %}
     {% if report_enabled %}
     <details class="v215-fold qr-report" id="signalement" {% if report_error %}open{% endif %}>
         <summary>Signaler un problème</summary>

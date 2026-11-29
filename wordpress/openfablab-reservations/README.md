@@ -1,4 +1,4 @@
-# OpenFabLab Reservations 2.18 — développement privé
+# OpenFabLab Reservations 2.20 — candidate privée
 
 [Documentation de la version publique précédente](https://github.com/OpenFabLab-FR/OpenFabLab/blob/v2.15.1/docs/wordpress-2.15.0.md).
 Le plugin est facultatif, libre sous licence MIT et se met à jour séparément.
@@ -273,4 +273,14 @@ explicite de l’espace dans OpenFabLab 2.17. Ne pas publier la page avant les
 essais, ne pas partager la base entre test et production et exclure la page et
 les réponses privées du cache. Les comptes ne sont pas des comptes WordPress.
 Le plugin ne migre pas SQLite et n’installe ni OpenFabLab ni son agent.
+
+# Présentation détaillée des ressources (2.19)
+
+La liste habituelle reste inchangée par défaut. Pour présenter aussi les
+photos, modèles, caractéristiques et liens publiés par l’équipe, ajoutez
+`mode="detailed"` au shortcode existant, par exemple
+`[openfablab_machines environment="production" mode="detailed"]`.
+L’alias `openfablab_resources` accepte la même option. Rien ne s’affiche
+si la ressource ou sa présentation n’a pas été rendue publique. Les
+photos nécessitent une fiche QR accessible par une adresse publique HTTPS.
 

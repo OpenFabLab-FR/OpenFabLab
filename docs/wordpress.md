@@ -1,4 +1,4 @@
-# WordPress avec OpenFabLab 2.18
+# WordPress avec OpenFabLab 2.23
 
 WordPress et **Mon compte** sont facultatifs. OpenFabLab demeure le seul
 gestionnaire des fiches, familles, places et listes d’attente. Le relais
@@ -7,8 +7,9 @@ sur le serveur OpenFabLab n’est requis.
 
 ## Installer ou remplacer le plugin
 
-Téléchargez [Reservations 2.18](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.18/openfablab-reservations-2.18.zip)
-et vérifiez son [SHA-256](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.18/SHA256SUMS).
+Téléchargez [Reservations 2.20](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.23/openfablab-reservations-2.20.zip)
+et vérifiez son [SHA-256](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.23/SHA256SUMS).
+Si le plugin 2.20 est déjà installé, conservez-le sans le réinstaller.
 Mettez **l’application à jour d’abord**. Sauvegardez votre WordPress, puis
 remplacez le ZIP dans **Extensions → Téléverser** sans désinstaller
 l’extension ni régénérer le secret. Les réglages, les pages et le menu
@@ -25,6 +26,10 @@ environnement doit utiliser l’attribut correspondant :
 | `[openfablab_calendar environment="production"]` | Affiche le calendrier public : ouvertures et animations publiées. |
 | `[openfablab_machines environment="production"]` | Affiche les ressources que vous choisissez de publier. |
 | `[openfablab_account environment="production"]` | Relie une page Mon compte aux coordonnées, à la famille, aux QR Codes et aux réservations. |
+
+Le mode détaillé des ressources utilise
+`[openfablab_machines environment="production" mode="detailed"]`.
+Seules les informations que l’équipe a choisi de publier sont reprises.
 
 Les variantes **Test** utilisent `environment="test"`. Utilisez une
 installation distincte pour les essais avec des données fictives :

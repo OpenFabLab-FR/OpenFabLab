@@ -4,7 +4,7 @@
 {% block content %}
 <section class="content-heading"><h1>Système et mises à jour</h1><p>Préparer, vérifier, puis choisir quand installer.</p></section>
 {% include '_admin_nav.html' %}{% include '_settings_nav.html' %}
-<section class="admin-section v215-updates" data-updates data-url="{{ url_for('v215.updates') }}" data-csrf="{{ evolution_csrf }}">
+<section class="admin-section v215-updates" data-updates data-url="{{ url_for('v215.updates') }}" data-csrf="{{ evolution_csrf }}" data-automatic="{{ '1' if configured and automatic else '0' }}">
 <div class="v215-update-heading"><div><p class="eyebrow">Version installée</p><h2>OpenFabLab <span data-update-installed>{{ config.APP_VERSION }}</span></h2></div><span class="status-badge" data-update-agent>{{ 'Connexion à l’agent…' if configured else 'Mise à jour manuelle' }}</span></div>
 <section class="update-success" data-update-success hidden role="status">
   <h3>✓ {{ _('Mise à jour réussie') }}</h3>
@@ -14,6 +14,17 @@
 </section>
 <p data-update-message role="status">{{ 'Vérifiez les nouvelles versions stables avant de préparer une installation.' if configured else 'L’agent doit être installé une fois par l’administrateur du serveur. L’application web ne reçoit pas les droits Docker.' }}</p>
 <p data-update-compatibility hidden class="form-help"></p>
+<p class="form-help"><span>{{ _('Dernière vérification réussie') }} :</span> <time data-update-checked>—</time></p>
+{% if configured %}
+<details class="settings-disclosure"><summary>{{ _('Vérification des nouvelles versions') }}</summary>
+ <form method="post" class="admin-form">
+  <input type="hidden" name="operation" value="preferences"><input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+  <label class="checkbox-field"><input name="enabled" type="checkbox" value="1" {{ 'checked' if automatic }}><span>{{ _('Rechercher automatiquement les nouvelles versions') }}</span></label>
+  <label class="form-field"><span>{{ _('Fréquence (heures)') }}</span><select name="hours">{% for i in intervals %}<option {{ 'selected' if i==hours }} value="{{ i }}">{{ i }}</option>{% endfor %}</select></label>
+  <div class="form-actions"><button class="admin-button secondary compact">{{ _('Enregistrer') }}</button></div>
+ </form>
+</details>
+{% endif %}
 <div class="document-actions"><button type="button" class="admin-button primary" data-update-mode="local" aria-pressed="true">Importer un ZIP</button><button type="button" class="admin-button secondary" data-update-mode="official" aria-pressed="false">Version officielle GitHub</button><button type="button" class="admin-button secondary" data-update-operation="status" {% if not configured %}disabled{% endif %}>Actualiser l’état de la mise à jour</button></div>
 <section data-update-panel="local">
 <form data-update-upload class="admin-form"><fieldset disabled><legend>Archive OpenFabLab</legend><label class="form-field">Archive ZIP (64 Mio maximum)<input name="candidate" type="file" accept=".zip,application/zip" required></label><p class="form-help">Utilisez uniquement une archive obtenue auprès d’une source de confiance. Importer ne démarre pas l’installation.</p><button class="admin-button primary">Vérifier le ZIP</button></fieldset></form>

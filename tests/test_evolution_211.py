@@ -296,24 +296,28 @@ class CapacityMigrationTests(AttendanceTests):
         self.assertEqual(self.db.execute('SELECT capacity FROM animation_reservation_config WHERE service_id=?',(self.service,)).fetchone()[0],7)
 
     def test_schema22_additive_atomic_no_historical_changes(self):
+        from tests.schema_fixtures import remove_27, remove_29_and_30
         key=self.book();self.passage();attendance.set_walkins(self.db,self.service,3,'admin')
         tables=('users','sessions','animation_bookings','fablab_services','animation_reservation_config','membership_ledger','calendar_notes')
         before={t:[tuple(r) for r in self.db.execute('SELECT * FROM '+t)] for t in tables}
         with self.db:
+            remove_29_and_30(self.db)
+            remove_27(self.db)
             for suffix in ('insert','update','delete'):self.db.execute('DROP TRIGGER attendance_total_'+suffix)
             self.db.execute('DROP TABLE animation_walkins');self.db.execute('DROP TABLE animation_attendance_origin')
             self.db.execute('DROP INDEX animation_attendance_users')
             self.db.execute("DELETE FROM app_settings WHERE key LIKE 'animation_auto_presence_%'")
             self.db.execute('PRAGMA user_version=21')
-        with self.assertRaises(RuntimeError):family.migrate(self.db,fail_after=lambda db:(_ for _ in ()).throw(RuntimeError('simulated')))
+        with self.assertRaisesRegex(RuntimeError,'^simulated$'):
+            family.migrate(self.db,fail_after=lambda db:(_ for _ in ()).throw(RuntimeError('simulated')))
         self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],21)
         self.assertFalse(self.db.execute("SELECT 1 FROM sqlite_master WHERE name='animation_walkins'").fetchone())
         family.migrate(self.db)
-        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],22)
+        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],family.SCHEMA)
         self.assertEqual(before,{t:[tuple(r) for r in self.db.execute('SELECT * FROM '+t)] for t in tables})
-        with self.db:self.db.execute('PRAGMA user_version=21')
-        with self.assertRaises(RuntimeError):family.migrate(self.db,fail_after=lambda db:(_ for _ in ()).throw(RuntimeError('simulated')))
-        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],21)
+        family.migrate(self.db)
+        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],family.SCHEMA)
+        self.assertEqual(before,{t:[tuple(r) for r in self.db.execute('SELECT * FROM '+t)] for t in tables})
 
     def test_disabled_public_module_preserves_capacity(self):
         with self.db:write_setting(self.db,'module_public_reservations','0')

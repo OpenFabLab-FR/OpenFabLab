@@ -1,5 +1,38 @@
 # Historique des versions
 
+## 2.23 — stable publique
+
+Cette version reprend les travaux des étapes privées 2.19 à 2.22 ci-dessous.
+Pour le résumé et les points de vigilance, voir [les notes de version](docs/version-2.23.md).
+
+- Rattachement administratif d’une réservation existante sans réinscrire le participant ni fusionner les groupes. Les responsables familiaux déjà confirmés au même créneau sont reconnus, même si leur réservation est séparée.
+- Dérogation avec confirmation et journalisation, réservée à l’administrateur lorsqu’aucun responsable ne peut être confirmé. Les règles des nouvelles inscriptions ne changent pas.
+- L’identité et l’âge à l’animation proviennent de la fiche après rattachement dans les écrans et exports, sans effacer les informations d’origine ni créer de présence. Correction des liens sur les installations avec un préfixe.
+- Reprend les fonctionnalités de la 2.22. Agent OTA 1.2, SQLite 30 et WordPress Reservations 2.20 inchangés. Import OTA direct depuis 2.21 ; depuis la stable 2.18, migration SQLite 29 → 30.
+
+## 2.22 — candidate privée
+
+- Approbation et refus groupés des opérations visibles et en attente, avec confirmation de la sélection et application locale atomique.
+- Trois réglages d’approbation indépendants pour les animations ; publication et retrait de publication selon les permissions et préférences du client.
+- Historique avec titres, intitulés de groupes, compteurs, filtre par statut et accès depuis le Résumé. Suppression des commandes d’annulation inutilisables sur une fiche disparue.
+- Notifications Discord techniques et récapitulatives ; préférences et personnalisations conservées. Les limites de liste d’attente peuvent être modifiées sans retirer les personnes déjà inscrites.
+- Schéma SQLite 30 ; agent OTA 1.2 et plugin WordPress Reservations 2.20 inchangés.
+
+## 2.21 — candidate privée
+
+- Annulations d’animations MCP en ordre inverse, avec vérification des révisions, des opérations dépendantes et des données liées.
+- Notifications Discord MCP conditionnelles et raccourci vers Communication ; nouvelle alerte d’approbation. Les choix enregistrés sont prioritaires.
+- Indication de reconnexion des clients MCP et précisions sur les options de réservation et l’absence de tarification par animation.
+- SQLite 30 et agent OTA 1.2 ; plugin Reservations 2.20 inchangé pour cette candidate.
+
+## 2.20 — candidate privée
+
+- Reprend les fonctionnalités et finitions de la candidate 2.19 corrigée.
+- Le ZIP local accepte le schéma 30 et ne déclenche pas de migration SQLite.
+- L’assistant MCP prépare le fichier de confiance du NAS sans changer
+  Docker ni transmettre la clé au serveur lors de sa génération.
+- Application et plugin 2.20 ; agent OTA 1.2 inchangé.
+
 ## 2.18 — stable, 24 novembre 2026
 
 Première version publique depuis 2.16.1 : elle reprend les nouveautés de

@@ -18,6 +18,18 @@ def search(db,query,role,modules):
         return []
     escaped='%'+folded(query).replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
     groups=[]
+    from flask import has_request_context
+    if role=='admin' and has_request_context():
+        from settings_groups import GROUPS
+        from flask import url_for
+        known=[(label,url_for(endpoint)) for _,label,endpoint,_ in GROUPS]
+        known.extend((('Connecteur MCP',url_for('mcp_admin.settings')),
+                      ('Historique MCP',url_for('mcp_admin.history')),
+                      ('Comptes en ligne',url_for('online_admin.settings')),
+                      ('Apparence et affichage',url_for('admin_settings_display'))))
+        q=folded(query)
+        settings_items=[dict(title=label,detail='Réglages',url=url) for label,url in known if q in folded(label)][:8]
+        if settings_items:groups.append(dict(label='Réglages',kind='settings',items=settings_items))
     deadline=monotonic()+.15
     db.set_progress_handler(lambda:int(monotonic()>deadline),10000)
     # SQLite's built-in NOCASE only handles ASCII; local names in all five
@@ -37,6 +49,12 @@ def search(db,query,role,modules):
         if modules.get('activities'):
             add('Animations',"SELECT id,title,service_date FROM fablab_services WHERE service_type='animation' AND ofl_search_fold(title) LIKE ? ESCAPE '\\' ORDER BY service_date DESC LIMIT 8",
                 lambda r:dict(title=r['title'],detail=r['service_date'],url='/admin/animations/'+str(r['id'])+'/inscriptions'))
+            if folded(query) in 'calendrier activites':
+                groups.append(dict(label='Calendrier',kind='calendar',items=[
+                    dict(title='Calendrier des activités',detail='Animations et créneaux',url='/admin/calendrier')]))
+        if role=='admin' and modules.get('users') and folded(query) in 'demandes de comptes en ligne':
+            groups.append(dict(label='Demandes de comptes',kind='requests',items=[
+                dict(title='Demandes de comptes',detail='Examiner les demandes en attente',url='/admin/usagers/demandes')]))
         if modules.get('resources'):
             add('Réservations',"SELECT b.booking_uuid,r.name,b.starts_at FROM resource_bookings b JOIN resources r USING(resource_uuid) WHERE ofl_search_fold(r.name) LIKE ? ESCAPE '\\' ORDER BY b.starts_at DESC LIMIT 8",
                 lambda r:dict(title=r['name'],detail=r['starts_at'],url='/admin/ressources/reservations#reservation-'+quote(r['booking_uuid'],safe='')))

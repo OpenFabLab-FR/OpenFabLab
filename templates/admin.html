@@ -6,7 +6,13 @@
 {% block header_action %}<a class="header-link" href="{{ url_for('index') }}">← Accueil tablette</a>{% endblock %}
 
 {% block content %}
-<section class="content-heading statistics-heading overview-intro"><h1>Résumé</h1>{% if modules.frequency %}<a class="admin-button secondary" href="{{ url_for('admin_frequency_day', date=today) }}">{{ icon('calendar') }} Voir la journée d’aujourd’hui</a>{% endif %}</section>
+<section class="content-heading statistics-heading overview-intro"><h1>Résumé</h1>
+    <div class="overview-intro-actions">
+    {% if mcp_history %}<div class="overview-mcp-access"><a class="admin-button secondary" href="{{ url_for('mcp_admin.history') }}">{{ icon('history') }} {{ _('Historique MCP') }}</a>
+    {% if mcp_history.pending %}<a class="overview-mcp-count" href="{{ url_for('mcp_admin.history', status='pending', days=90) }}" aria-label="{{ mcp_history.pending }} {{ _('opérations MCP à approuver') }}">{{ mcp_history.pending }}</a>{% endif %}</div>{% endif %}
+    {% if modules.frequency %}<a class="admin-button secondary" href="{{ url_for('admin_frequency_day', date=today) }}">{{ icon('calendar') }} Voir la journée d’aujourd’hui</a>{% endif %}
+    </div>
+</section>
 {% include "_admin_nav.html" %}
 {% macro indicator(url, symbol, count, title, detail='', attention=false) %}
 <a class="overview-indicator{% if attention %} overview-attention{% endif %}" data-indicator="{{ symbol }}" href="{{ url }}">

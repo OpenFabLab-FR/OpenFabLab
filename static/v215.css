@@ -17,6 +17,16 @@
 .v215-search-dialog a {display:grid;gap:.2rem;padding:.65rem .6rem;border-radius:8px;text-decoration:none;color:inherit;}
 .v215-search-dialog a:hover,.v215-search-dialog a:focus-visible {background:#4f97c52b;outline:2px solid #4b98bd;outline-offset:-2px;}
 .v215-search-dialog a span {font-size:.86em;opacity:.75;overflow-wrap:anywhere;}
+.v215-search-dialog { color-scheme:light; box-shadow:0 24px 70px #1b324047; }
+.v215-search-dialog .v219-search-label{display:block;margin:.55rem 0 .4rem;white-space:normal;overflow-wrap:break-word;line-height:1.4;font-size:.94rem;color:var(--muted,#4a565a);font-weight:650}
+.v215-search-dialog .v219-search-input-wrap{position:relative;min-width:0}
+.v219-search-input-wrap svg{position:absolute;inset-inline-start:.85rem;top:50%;transform:translateY(-50%);width:1.15rem;height:1.15rem;fill:none;stroke:var(--primary-dark,#175467);stroke-width:2;pointer-events:none}
+.v215-search-dialog input[type=search] {box-sizing:border-box;display:block;width:100%;min-width:0;min-height:3rem;font-size:1.05rem;border-radius:.75rem;padding:.63rem .85rem;padding-inline-start:2.6rem}
+.v215-search-dialog input[type=search]:focus-visible{outline:2px solid var(--primary,#21758d);outline-offset:2px;box-shadow:none}
+.v215-search-dialog [data-admin-search-results] h3 { margin:1rem .6rem .3rem; font-size:.78rem; color:var(--muted); letter-spacing:.035em; text-transform:uppercase; }
+.v215-search-dialog [data-admin-search-results] a {display:grid;grid-template-columns:2rem minmax(0,1fr) auto; align-items:center; gap:.8rem; color:var(--text); }
+.v215-search-dialog [data-admin-search-results] strong,.v215-search-dialog [data-admin-search-results] small { display:block; }
+.v215-search-dialog .v219-search-icon { display:grid;place-items:center;width:2rem;height:2rem;opacity:1;border-radius:.55rem;color:var(--primary-dark);background:var(--primary-soft);font-size:1.1rem; }
 .v215-resource-qr {display:flex;align-items:center;gap:1.4rem;flex-wrap:wrap;}
 .v215-resource-qr img {background:white;border:10px solid white;max-width:100%;height:auto;}
 .v215-resource-qr > div {min-width:0;flex:1 1 240px;}
@@ -178,6 +188,11 @@
   display: inline-flex; align-items: center; gap: .5rem; white-space: normal;
 }
 .overview-dashboard .overview-intro .admin-button svg { flex: none; }
+.overview-intro-actions,.overview-mcp-access {display:flex; flex-wrap:wrap; align-items:center; gap:.55rem}
+.overview-intro-actions {justify-content:flex-end}
+.overview-mcp-count {display:inline-flex; align-items:center; justify-content:center; min-width:2rem; min-height:2rem; padding:.15rem .45rem; border-radius:2rem; background:var(--primary-soft); color:var(--primary); font-weight:700; text-decoration:none}
+.overview-mcp-count:hover {text-decoration:none; background:var(--surface-soft)}
+@media(max-width:540px){.overview-dashboard .overview-intro {flex-wrap:wrap} .overview-intro-actions {justify-content:flex-start}}
 .overview-dashboard .v215-overview-cards {
   gap: clamp(.55rem, 1.5vw, .95rem);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
@@ -349,22 +364,31 @@
 
 /* Only the public QR view follows the device's color preference.
    Administration uses the common style, like all other admin pages. */
-@media (prefers-color-scheme: dark) {
-  body.resource-public-page{
-    color-scheme:dark;
-    --background:#101820;--surface:#192631;--surface-soft:#243645;
-    --text:#eff5f8;--muted:#b5c4d1;--primary:#78c7df;--primary-dark:#b6e6f6;
-    --primary-soft:#253d4b;--border:#3c5060;--shadow:0 12px 30px #080e1577;
-    background:var(--background);color:var(--text);
-  }
-  .resource-public-page :is(.site-header,.site-footer){
-    background:var(--surface);color:var(--text);border-color:var(--border);
-  }
-  .resource-public-page :is(.admin-button.secondary,.header-link,.header-button){
-    background:var(--surface);color:var(--primary-dark);border-color:var(--border);
-  }
-  .resource-public-page .admin-button.primary{background:var(--primary);color:#10202a;}
-  .resource-public-page :is(.ui-language-menu summary,textarea){
-    background:var(--surface-soft);color:var(--text);border-color:var(--border);
-  }
-}
+body.resource-public-page { color-scheme: light; }
+.resource-profile{margin-block:0 1rem}
+.resource-profile h3,.resource-profile-editor h3{margin:0 0 .55rem}
+.resource-profile p{margin:.35rem 0 .8rem}
+.resource-profile-intro{display:flex;flex-wrap:wrap;align-items:start;gap:1rem}
+.resource-profile-intro>div{flex:1 1 16rem;min-width:0}
+.resource-profile-intro img{width:min(100%,15rem);aspect-ratio:4/3;object-fit:contain;border:1px solid var(--line,#d4ddde);border-radius:.8rem}
+.resource-profile-text{white-space:pre-line;overflow-wrap:anywhere}
+.resource-profile-specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.5rem;margin:.25rem 0 1rem}
+.resource-profile-specs>div,.resource-profile-row{border:1px solid var(--line,#d4ddde);border-radius:.65rem;padding:.75rem;min-width:0;overflow-wrap:anywhere}
+.resource-profile-specs dt{font-size:.88em;font-weight:600}
+.resource-profile-specs dd{margin:.2rem 0 0;font-weight:700}
+.resource-profile-links{display:flex;flex-wrap:wrap;list-style:none;gap:.65rem;margin:0;padding:0}
+.resource-profile-links li{display:grid;justify-items:start;gap:.2rem;max-width:100%;overflow-wrap:anywhere}
+.resource-profile-links a{white-space:normal;text-align:left}
+.resource-profile-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.65rem;align-items:end;margin:0 0 .55rem}
+.resource-profile-row .form-grid{min-width:0;gap:.55rem}
+.resource-profile-row-actions{display:flex;flex-wrap:wrap;gap:.25rem;padding-bottom:.1rem}
+.resource-profile-row-actions .admin-button{justify-content:center;min-width:2.25rem;min-height:2.25rem;padding:.3rem .45rem}
+.resource-profile-row-actions svg{width:1.05rem;height:1.05rem;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+.resource-profile-row-actions button:disabled{opacity:.38}
+.resource-profile-row-actions .resource-row-remove{color:#873f35}
+.resource-profile h3{font-size:1.13rem;font-weight:750}
+.resource-profile-links .admin-button{min-height:2.35rem;padding-block:.35rem}
+@media(max-width:560px){.resource-profile-row{grid-template-columns:minmax(0,1fr);gap:.35rem}.resource-profile-row-actions{justify-content:flex-end}}
+.resource-profile-editor input[type=file]{width:100%;min-width:0}
+#attendance-options{margin-block-start:1.25rem}
+.resource-profile-links a svg{width:1.1rem;height:1.1rem;flex:none;margin-inline-end:.2rem;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}

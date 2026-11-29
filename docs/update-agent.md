@@ -1,10 +1,12 @@
 # Agent local de mise à jour — installation et secours
 
-## Compatibilité de la stable 2.18
+## Compatibilité de la stable 2.23
 
 L’agent **1.2**, protocole local **1**, comprend les versions à deux
-composants. Il ne rend pas le ZIP 2.18 compatible avec le schéma 28 :
-voir le [choix du parcours de mise à jour](upgrade-2.18.md).
+composants. Le ZIP 2.23 accepte les schémas **29 et 30** : la
+[mise à jour depuis 2.18](upgrade-2.23.md) migre 29 → 30 ; depuis 30,
+aucune migration. Une instance 2.23 ne doit recevoir aucune nouvelle
+proposition pour cette même release. Le schéma 28 n’est pas accepté.
 L’adaptation d’un agent **1.1.0 public** peut commencer par le
 [kit générique de préparation 1.2](../tools/agent-transition/README.md),
 sur un hôte de test. Il valide les empreintes et construit une image,

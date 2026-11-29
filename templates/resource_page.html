@@ -5,10 +5,13 @@
 {% block content %}
 {% if error_action %}<span hidden data-resource-error="{{ error_action }}"></span>{% endif %}
 {% include '_admin_nav.html' %}{% include '_evolution_nav.html' %}
-<section class="content-heading v215-resource-heading"><div><a class="resource-return" href="{{ url_for('evolution.resource_directory',archived=1 if resource.archived_at else 0) }}">← Retour aux ressources</a><p class="eyebrow">{{ category }}</p><h1>{{ resource.name }}</h1><span class="status-badge" data-resource-status="{{ availability.status }}">{{ _(availability.label) }}</span></div></section>
+<section class="content-heading v215-resource-heading resource-profile-intro"><div><a class="resource-return" href="{{ url_for('evolution.resource_directory',archived=1 if resource.archived_at else 0) }}">← Retour aux ressources</a><p class="eyebrow">{{ category }}</p><h1>{{ resource.name }}</h1><span class="status-badge" data-resource-status="{{ availability.status }}">{{ _(availability.label) }}</span></div>
+{% if profile.has_photo %}<img src="{{ url_for('resource_portal.private_photo',key=resource.resource_uuid) }}" alt="{{ _('Photo de la ressource') }}" decoding="async">{% endif %}</section>
 {% if resource.archived_at %}<p class="notice">Ressource archivée. Son historique reste consultable.</p>{% endif %}
 <nav class="v215-resource-sections" aria-label="Sections de la ressource"><a href="#information">Informations et disponibilité</a><a href="#technical">Maintenance et suivi technique</a><a href="#uses">Réservations, prêts et documents</a><a href="#advanced">Autres actions</a></nav>
 <section class="resource-domain" id="information" aria-labelledby="resource-info-title"><h2 id="resource-info-title">Informations et disponibilité</h2>
+{% include '_resource_profile_display.html' %}
+{% if admin_access_role=='admin' and not resource.archived_at %}{% include '_resource_profile_editor.html' %}{% endif %}
 <details class="admin-section v215-fold" id="general" {% if error_action=='general' %}open{% endif %}><summary>Informations générales</summary><div class="v215-fold-content">
 {% if admin_access_role=='admin' and not resource.archived_at %}
 <form method="post" class="admin-form">{{ csrf(evolution_csrf,'general') }}{% set saved_resource=resource %}{% set resource=edit_resource %}
@@ -45,4 +48,4 @@
 {% if admin_access_role=='admin' %}<form method="post" class="compact-form">{{ csrf(evolution_csrf,'restore' if resource.archived_at else 'archive') }}<button class="admin-button secondary">{{ 'Restaurer cette ressource' if resource.archived_at else 'Archiver cette ressource' }}</button></form>
 <details><summary>Supprimer définitivement</summary><p class="form-help">Uniquement pour une fiche sans historique ni données associées. Sinon, utilisez l’archivage.</p><form method="post" class="admin-form">{{ csrf(evolution_csrf,'delete') }}<label class="checkbox-field"><input type="checkbox" name="confirm_delete" value="{{ resource.resource_uuid }}" required> Je confirme la suppression définitive de cette ressource.</label><button class="admin-button secondary">Supprimer définitivement cette ressource</button></form></details>{% endif %}</div></details>
 {% endblock %}
-{% block page_scripts %}{{ super() }}<script src="{{ url_for('static',filename='resource-page.js') }}" defer></script>{% endblock %}
+{% block page_scripts %}{{ super() }}<script src="{{ url_for('static',filename='resource-page.js') }}" defer></script><script src="{{ url_for('static',filename='resource-profile.js') }}" defer></script>{% endblock %}

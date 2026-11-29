@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Historique MCP') }} · OpenFabLab{% endblock %}
+{% block body_class %}admin-page settings-page{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='mcp-admin.css') }}">
+<section class="content-heading">
+  <p class="eyebrow">{{ _('Réglages') }}</p>
+  <h1>{{ _('Historique MCP') }}</h1>
+  <p>{{ _('Consultez et approuvez les modifications proposées. Les notifications déjà envoyées ne peuvent pas être annulées.') }}</p>
+</section>
+{% include "_admin_nav.html" %}
+{% include "_settings_nav.html" %}
+<form method="get" class="admin-form form-section mcp-history-filter">
+  <div class="form-grid">
+    <label class="form-field"><span>{{ _('Client') }}</span><select name="client"><option value="">{{ _('Tous') }}</option>
+      {% for client in clients %}<option value="{{ client.id }}" {{ 'selected' if client.id==client_filter }}>{{ client.label }}</option>{% endfor %}
+    </select></label>
+    <label class="form-field"><span>{{ _('Période') }}</span><select name="days">{% for d in options %}<option value="{{ d }}" {{ 'selected' if d==days }}>{{ d }} {{ _('jours') }}</option>{% endfor %}</select></label>
+    <label class="form-field"><span>{{ _('Action') }}</span><select name="action"><option value="">{{ _('Toutes') }}</option>
+      {% for scope,entry in actions.items() %}<option value="{{ scope }}" {{ 'selected' if scope==action_filter }}>{{ _(entry[1]) }}</option>{% endfor %}
+    </select></label>
+    <label class="form-field"><span>{{ _('Statut') }}</span><select name="status">
+      {% for value,label in status_options.items() %}<option value="{{ value }}" {{ 'selected' if value==status_filter }}>{{ _(label) }}</option>{% endfor %}
+    </select></label>
+  </div>
+  <div class="form-actions"><button class="admin-button secondary compact">{{ _('Filtrer') }}</button></div>
+</form>
+<section class="form-section mcp-clients">
+  <div class="form-section-heading"><h2>{{ _('Opérations') }}</h2></div>
+  {% for batch in batches %}
+  {% set first=batch['items'][0] %}{% set group=batch.summary %}
+  {% if group %}
+  <details class="settings-disclosure mcp-batch">
+  <summary class="mcp-batch-heading">
+    <span class="mcp-batch-title">{{ group.title }}</span><small>{{ first.label }} · {{ mcp_date(first.when) }}</small>
+    <span class="mcp-batch-counts">
+      <span>{{ group.count }} {{ _('opérations') }}</span>
+      {% for state,label in [('applied','appliquées'),('pending','à approuver'),('undone','annulées'),('rejected','refusées')] %}
+      {% if group.counters[state] %}<span class="mcp-state" data-state="{{ state }}">{{ group.counters[state] }} {{ _(label) }}</span>{% endif %}
+      {% endfor %}{% if group.errors %}<span class="mcp-state" data-state="error">{{ group.errors }} {{ _('à revoir') }}</span>{% endif %}
+    </span>
+  </summary>
+  {% if group.hidden %}<p class="form-help">{{ batch['items']|length }} {{ _('opérations affichées sur') }} {{ group.count }}. {{ _('Les actions ci-dessous n’incluent pas les opérations masquées.') }}</p>{% endif %}
+  {% if group.decision %}
+  <div class="mcp-group-decisions">
+    {% for value,label in [('approve_group','Approuver les'),('reject_group','Refuser les')] %}
+    <details class="settings-disclosure mcp-confirm-decision">
+      <summary><span>{% if group.pending==1 %}{{ _('Approuver l’opération') if value=='approve_group' else _('Refuser l’opération') }}{% else %}{{ _(label) }} {{ group.pending }} {{ _('opérations') }}{% endif %}</span></summary>
+      <p>{% if value=='approve_group' and group.publication %}{{ _('Publier sur WordPress les animations sélectionnées ?') }}{% else %}{{ _('Confirmer pour les opérations visibles qui attendent une décision ?') }}{% endif %}</p>
+      <ul class="mcp-decision-preview" tabindex="0" aria-label="{{ _('Opérations sélectionnées') }}">{% for pending in batch['items'] if pending.status=='pending' %}<li>{{ pending.title }}</li>{% endfor %}</ul>
+      <form method="post" class="form-actions">
+        <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+        <input type="hidden" name="decision" value="{{ group.decision }}">
+        <button type="submit" class="admin-button {{ 'primary' if value=='approve_group' else 'secondary' }} compact" name="action" value="{{ value }}">{{ _('Confirmer') }}</button>
+      </form>
+    </details>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+  {% for op in batch['items'] %}
+  {% set proposed_labels={'animations.create':'Création proposée','animations.duplicate':'Duplication proposée','animations.edit':'Modification proposée','animations.publish':'Publication proposée','animations.unpublish':'Retrait de publication proposé','resources.edit':'Modification proposée'} %}
+  {% set entry=('↶',undo_labels[op.action],'edit') if op.status=='undone' else ((actions[op.action][0],proposed_labels[op.action],actions[op.action][2]) if op.status!='applied' else actions[op.action]) %}
+  <details class="settings-disclosure mcp-operation">
+    <summary class="mcp-operation-row">
+      <span class="mcp-operation-icon" data-type="{{ entry[2] }}" aria-hidden="true">{{ entry[0] }}</span>
+      <span class="mcp-operation-main"><strong>{{ op.title }}</strong><small>{{ _(entry[1]) }} · {{ op.label }} · {{ mcp_date(op.when) }}</small></span>
+      <span class="mcp-state" data-state="{{ 'error' if op.approval_error else op.status }}">{{ mcp_status('error' if op.approval_error else op.status) }}</span>
+    </summary>
+    <div class="mcp-operation-body">
+    {% if op.target_exists %}<p><a class="admin-button secondary compact" href="{{ url_for('admin_service_form',service_id=op.target) }}">{{ (op.after or op.before).animation.title if op.after or op.before else _('Ouvrir la fiche') }} ↗</a></p>
+    {% elif op.target and (op.after or op.before) %}<p class="form-help">{{ (op.after or op.before).animation.title }} · {{ _('Fiche supprimée') }}</p>{% endif %}
+    {% if op.resource and op.resource_name %}<p><a class="admin-button secondary compact" href="{{ url_for('resource_portal.page',key=op.resource) }}">{{ _('Fiche de la ressource') }} ↗</a></p>{% endif %}
+    {% macro difference(label,old,new) %}
+      <div class="mcp-difference"><dt>{{ _(label) }}</dt><dd>
+        <div><small>{{ _('Avant') }}</small><span>{{ old|date_fr if label=='Date' else (old if old is not none else '—') }}</span></div>
+        <div><small>{{ _('Après') }}</small><span>{{ new|date_fr if label=='Date' else (new if new is not none else '—') }}</span></div>
+      </dd></div>
+    {% endmacro %}
+    <dl class="mcp-differences">
+      {% if op.resource %}{{ difference('Disponibilité',op.before.resource.status,op.after.resource.status if op.after else op.proposed.status) }}
+      {% elif op.action in ('animations.publish','animations.unpublish') %}{{ difference('Publication WordPress',_('Non publiée') if not op.before.online or not op.before.online.enabled else _('Publiée'),_('Publiée') if op.action=='animations.publish' else _('Non publiée')) }}
+      {% else %}
+      {% for key,field in labels.items() %}
+      {% set old = op.before.animation.get(key) if op.before else none %}
+      {% set new = op.after.animation.get(key) if op.after else op.proposed.get(key, old) %}
+      {% if old != new and not (old in (none, '') and new in (none, '')) %}{{ difference(field,old,new) }}{% endif %}
+      {% endfor %}
+      {% for key,field in booking_labels.items() %}
+      {% set old = op.before.online.get(key) if op.before and op.before.online else none %}
+      {% set proposed_key = 'online_'+key if key in ('environment','audience') else key %}
+      {% set new = op.after.online.get(key) if op.after and op.after.online else op.proposed.get(proposed_key,old) %}
+      {% if old != new %}{{ difference(field,booking_value(key,old),booking_value(key,new)) }}{% endif %}
+      {% endfor %}
+      {% set old_visibility = op.before.hidden=='1' if op.before else none %}
+      {% set new_visibility = op.after.hidden=='1' if op.after else op.proposed.get('hide_before_opening',old_visibility) %}
+      {% if old_visibility != new_visibility %}{{ difference('Masquer avant l’ouverture',_('Oui') if old_visibility else _('Non'),_('Oui') if new_visibility else _('Non')) }}{% endif %}
+      {% endif %}
+    </dl>
+    {% set can_undo = op.status=='applied' and (op.target_exists or op.resource_name) %}
+    {% if op.status=='applied' and not can_undo %}<p class="form-help">{{ _('Annulation indisponible : la fiche n’existe plus.') }}</p>{% endif %}
+    {% if op.status=='pending' or can_undo %}
+    <form method="post" class="form-actions">
+      <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="operation" value="{{ op.id }}">
+      {% if op.status=='pending' %}<button class="admin-button primary compact" name="action" value="approve">{{ _('Approuver') }}</button>
+      <button class="admin-button secondary compact" name="action" value="reject">{{ _('Refuser') }}</button>
+      {% else %}<button class="admin-button secondary compact" name="action" value="undo"><span aria-hidden="true">↶</span> {{ _('Annuler cette opération') }}</button>{% endif %}
+    </form>
+    {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+  {% if group %}
+  {% if group.undo_allowed %}
+  <form method="post" class="form-actions">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <input type="hidden" name="operation" value="{{ first.id }}">
+    <button class="admin-button secondary compact" name="action" value="undo_group">{{ _('Annuler les opérations du groupe') }}</button>
+  </form>{% endif %}</details>
+  {% endif %}
+  {% else %}<p>{{ _('Aucune modification sur cette période.') }}</p>{% endfor %}
+</section>
+<details class="settings-disclosure"><summary>{{ _('Journal des accès') }}</summary>
+  <ul class="mcp-access-list">{% for event in events %}
+    {% set symbol,label,kind = actions.get(event.action,('↶','Retour arrière','edit') if event.action=='undo' else ('◉','Consultation','read') if event.result=='ok' else ('!','Action refusée','error')) %}
+    <li><span class="mcp-operation-icon" data-type="{{ kind if event.result in ('applied','pending','ok') else 'error' }}" aria-hidden="true">{{ symbol }}</span>
+    <span><strong>{{ _(label) }}</strong><small>{{ event.label }} · {{ mcp_date(event.happened_at) }}</small></span><span class="mcp-state" data-state="{{ event.result }}">{{ mcp_status(event.result) }}</span></li>
+  {% endfor %}</ul>
+</details>
+{% endblock %}

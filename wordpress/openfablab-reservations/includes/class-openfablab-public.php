@@ -19,7 +19,7 @@ final class OpenFabLab_Public {
             if (!is_array($data[$section]) || count($data[$section])>500) { return false; }
             foreach ($data[$section] as $item) {
                 if (!is_array($item)) { return false; }
-                $allowed=$section==='machines'?['id','name','status','reason','return_estimate','category','category_key']:['id','kind','title','start','end','service_id','information_url','availability_state','signup_open_at','hide_before_opening','public_until','close_at','description','capacity','slots','attendance_average','history_eligible'];
+                $allowed=$section==='machines'?['id','name','status','reason','return_estimate','category','category_key','profile']:['id','kind','title','start','end','service_id','information_url','availability_state','signup_open_at','hide_before_opening','public_until','close_at','description','capacity','slots','attendance_average','history_eligible'];
                 if (array_diff(array_keys($item),$allowed)) { return false; }
                 foreach (($section==='machines'?['id','name','status','reason']:['id','kind','title','start','end']) as $key) {
                     if (!isset($item[$key]) || !is_string($item[$key]) || strlen($item[$key])>2000) { return false; }
@@ -28,6 +28,7 @@ final class OpenFabLab_Public {
                     if (!in_array($item['status'],['operational','rental_available','maintenance','unavailable','out_of_service','loaned','overdue'],true)) { return false; }
                     if (isset($item['return_estimate']) && !self::day($item['return_estimate'])) { return false; }
                     foreach (['category','category_key'] as $key) { if (isset($item[$key]) && (!is_string($item[$key]) || strlen($item[$key])>300)) { return false; } }
+                    if (array_key_exists('profile',$item) && !self::valid_profile($item['profile'])) { return false; }
                 } else {
                     if (array_key_exists('history_eligible',$item) && (!is_bool($item['history_eligible']) || !isset($data['history_start']))) { return false; }
                     if (($item['kind']??'')==='openlab' && array_diff(array_keys($item),['id','kind','title','start','end','attendance_average','history_eligible'])) { return false; }
@@ -67,6 +68,27 @@ final class OpenFabLab_Public {
         return true;
     }
     private static function capacity($value) { return is_int($value) && $value>=0 && $value<=100000; }
+    private static function valid_profile($profile) {
+        $limits=['manufacturer'=>120,'model'=>120,'summary'=>1600,'instructions'=>1800,'manufacturer_url'=>600,'photo_url'=>2048];
+        if (!is_array($profile) || array_diff(array_keys($profile),array_merge(array_keys($limits),['specs','links']))) { return false; }
+        $text=static fn($v,$limit)=>is_string($v) && strlen($v)<=$limit*4;
+        $https=static fn($v)=>str_starts_with($v,'https://') && self::public_url($v);
+        foreach ($limits as $key=>$max) {
+            if (!array_key_exists($key,$profile)) { continue; }
+            $value=$profile[$key];
+            if (!$text($value,$max) || (str_ends_with($key,'_url') && $value!=='' && !$https($value))) { return false; }
+        }
+        foreach (['specs'=>[20,['label'=>85,'value'=>180]],'links'=>[12,['kind'=>15,'label'=>100,'url'=>600,'note'=>220]]] as $key=>[$max,$fields]) {
+            $rows=$profile[$key]??[];
+            if (!is_array($rows) || array_values($rows)!==$rows || count($rows)>$max) { return false; }
+            foreach ($rows as $row) {
+                if (!is_array($row) || array_diff(array_keys($row),array_keys($fields))) { return false; }
+                foreach ($fields as $field=>$size) { if (!$text($row[$field]??null,$size)) { return false; } }
+                if ($key==='links' && (!$https($row['url']) || !in_array($row['kind'],['manual','tutorial','video','manufacturer','safety','other'],true))) { return false; }
+            }
+        }
+        return true;
+    }
     private static function day($value) {
         if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D',$value)) { return false; }
         $date=DateTimeImmutable::createFromFormat('!Y-m-d',$value,new DateTimeZone('UTC'));
@@ -134,7 +156,9 @@ final class OpenFabLab_Public {
             'api'=>rest_url('openfablab/v1/public/'),'multilingual'=>get_option('openfablab_multilingual_enabled','0')==='1',
             'language'=>get_option('openfablab_public_language','fr'),'bookingPage'=>get_option('openfablab_booking_page',''),
             'showMachinesTitle'=>self::show_machines_title(),
-            'showMachinesCategory'=>self::show_machines_category()]).';','before');
+            'showMachinesCategory'=>self::show_machines_category(),
+            'experience'=>json_decode(file_get_contents(__DIR__.'/../languages/experience-219.json'),true) ?: []],
+            JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).';','before');
     }
     public static function initialize_display_settings() {
         // A regular upgrade with the existing schema does not reinstall. Its
@@ -163,12 +187,13 @@ final class OpenFabLab_Public {
     }
     public static function shortcode($kind,$attributes) {
         if (get_option('openfablab_public_'.$kind.'_enabled','0')!=='1') { return ''; }
-        $attributes=shortcode_atts(['environment'=>'production','view'=>'week','category'=>''],$attributes,'openfablab_'.$kind);
+        $attributes=shortcode_atts(['environment'=>'production','view'=>'week','category'=>'','mode'=>'simple'],$attributes,'openfablab_'.$kind);
         $env=in_array($attributes['environment'],['production','test'],true)?$attributes['environment']:'production';
         self::assets();
         $category=(string)$attributes['category'];
         if ($category!=='' && !preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$category)) { return ''; }
-        return '<section class="openfablab-public" data-ofl-public="'.esc_attr($kind).'" data-environment="'.esc_attr($env).'" data-category="'.esc_attr($category).'" aria-live="polite"><p>'.self::text('Chargement…','Loading…').'</p></section>';
+        $mode=$kind==='machines' && $attributes['mode']==='detailed'?'detailed':'simple';
+        return '<section class="openfablab-public" data-ofl-public="'.esc_attr($kind).'" data-environment="'.esc_attr($env).'" data-category="'.esc_attr($category).'" data-resource-mode="'.esc_attr($mode).'" aria-live="polite"><p>'.self::text('Chargement…','Loading…').'</p></section>';
     }
     public static function settings() {
         if (!current_user_can('manage_options')) { return; }

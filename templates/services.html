@@ -10,7 +10,10 @@
         <h1>Activités</h1>
         <p>Consultez toutes les activités du FabLab ; créez ici uniquement les animations.</p>
     </div>
-    {% if admin_access_role == 'admin' %}<a class="admin-button primary" href="{{ url_for('admin_service_form') }}">Ajouter une animation</a>{% endif %}
+    {% if admin_access_role == 'admin' %}<div class="form-actions">
+      <a class="admin-button secondary compact" href="{{ url_for('animation_program.export') }}">{{ _('Exporter le programme') }}</a>
+      <a class="admin-button primary" href="{{ url_for('admin_service_form') }}">Ajouter une animation</a>
+    </div>{% endif %}
 </section>
 
 {% include "_admin_nav.html" %}

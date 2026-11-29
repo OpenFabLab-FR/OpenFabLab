@@ -4,7 +4,7 @@
  const root=document.querySelector('[data-updates]');if(!root)return;
  const t=text=>window.OFLTranslate?.(text)||text,message=root.querySelector('[data-update-message]');
  const agent=root.querySelector('[data-update-agent]'),upload=root.querySelector('[data-update-upload]');
- let job=null,confirmation=null,timer=null,busy=false,following=false,retries=0,discovered=false,awaiting=null;
+ let job=null,confirmation=null,timer=null,busy=false,following=false,retries=0,discovered=false,awaiting=null,delay=2000;
  const labels={checking_source:'Vérification de l’installation',downloading:'Téléchargement officiel',validating_zip:'Vérification de l’archive ZIP',
   checking_space_and_access:'Espace et accès',building_image:'Construction de l’image',
   isolated_migration_and_health:'Essai isolé de migration et de démarrage',verifying_source_unchanged:'Contrôle final de la source',
@@ -118,7 +118,9 @@
    if(/^https:\/\/github\.com\/OpenFabLab-FR\/OpenFabLab\/releases\/tag\/v\d+(?:\.\d+){1,2}$/.test(value.page||''))link.href=value.page;
    message.textContent=t(value.newer?'Une nouvelle version stable est disponible.':'Aucune version stable plus récente.');
   }
-  if(value.accepted){awaiting={operation,job,polls:0};showSuccess(value,false);message.textContent=t('Opération lancée. Le suivi se met à jour automatiquement.');following=true;schedule();return;}
+  if(value.last_checked){const stamp=new Date(value.last_checked*1000);const node=root.querySelector('[data-update-checked]');node.dateTime=stamp.toISOString();node.textContent=stamp.toLocaleString(document.documentElement.lang);}
+  if(value.check_problem){message.textContent=t('La dernière recherche de mise à jour a échoué.');}
+  if(value.accepted){delay=operation==='install'?3000:2000;awaiting={operation,job,polls:0};showSuccess(value,false);message.textContent=t('Opération lancée. Le suivi se met à jour automatiquement.');following=true;schedule();return;}
   if(!value.phase)return;
   const compatibility=root.querySelector('[data-update-compatibility]');
   if(value.version&&Number.isInteger(value.source_schema)&&Number.isInteger(value.target_schema)){
@@ -138,12 +140,14 @@
   if(value.recovery_required)message.textContent=t('L’état actuel est conservé. N’installez pas une ancienne version et ne restaurez pas automatiquement une sauvegarde.');
   else if(value.phase==='refused')message.textContent=t('Un contrôle a échoué. Consultez l’étape et le code indiqués avant de réessayer.');
   following=activeResults.includes(value.result);
+  delay=['installing','recovering'].includes(value.result)?3000:2000;
   if(following)schedule();else clearTimeout(timer);
  }
- function schedule(){clearTimeout(timer);timer=setTimeout(()=>send('status'),1800);}
- async function send(operation,file){
+ function schedule(){clearTimeout(timer);if(document.hidden)return;timer=setTimeout(()=>send('status'),Math.min(30000,delay*2**Math.min(4,retries)));}
+ async function send(operation,file,automatic=false){
   if(busy)return;scheduleClear();busy=true;
   const data=new FormData();data.set('operation',operation);data.set('evolution_csrf',root.dataset.csrf);
+  if(automatic)data.set('automatic','1');
   if(file)data.set('candidate',file);
   if(['install','cancel'].includes(operation)){data.set('id',job||'');}
   if(operation==='install'){data.set('confirmation',confirmation||'');data.set('consent','INSTALLER');}
@@ -157,7 +161,7 @@
     message.textContent=body.message?t(body.message)+(code?' · '+code:''):explain(code);
     return;
    }
-   show(body.value,operation);retries=0;
+   retries=0;show(body.value,operation);
   }catch{
    if(operation==='status'||operation==='install'){
     if(operation==='install')awaiting={operation,job,polls:0};
@@ -168,9 +172,14 @@
     t('Le suivi est momentanément indisponible. Cela ne prouve pas l’échec de l’installation. Actualisez le suivi sans relancer l’installation.'):
     t('La demande n’a pas pu être vérifiée. Réessayez après avoir rétabli la connexion.');
   }
-  finally{busy=false;}
+  finally{busy=false;if(operation==='status'&&!following&&!discovered&&root.dataset.automatic==='1'&&!document.hidden){discovered=true;send('discover',null,true);}}
  }
  function scheduleClear(){clearTimeout(timer);}
+ document.addEventListener('visibilitychange',()=>{
+  scheduleClear();
+  if(!document.hidden&&following&&!busy)send('status');
+  else if(!document.hidden&&following)schedule();
+ });
  root.querySelectorAll('[data-update-operation]').forEach(button=>button.addEventListener('click',()=>send(button.dataset.updateOperation)));
  root.querySelectorAll('[data-update-mode]').forEach(button=>button.addEventListener('click',()=>{
   const mode=button.dataset.updateMode;

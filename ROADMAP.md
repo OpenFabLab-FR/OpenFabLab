@@ -1,12 +1,45 @@
 # OpenFabLab — Roadmap
 
-## 2.19 — Intégration MCP à cadrer
+## 2.23 — Base stable
+
+- Observer l’usage quotidien du rattachement, des décisions groupées et des retours arrière. Les éventuelles retouches ergonomiques seront examinées à partir des retours d’usage.
+- Suites MCP à étudier après observation : nouveaux usages métier, permissions et règles d’approbation adaptées ; aucun développement engagé.
+
+## 2.22 — Validation privée
+
+- Valider en conditions réelles l’approbation groupée et la modification des limites de listes d’attente d’animations publiées. Observer l’usage quotidien avant une éventuelle publication.
+
+## 2.21 — Stabilisation privée
+
+- Qualifier les annulations successives, les alertes d’approbation et l’actualisation des permissions du client.
+- Essais réels 2.20 → 2.21 avant publication. Préparer la mise à jour depuis la 2.18 publique, uniquement avec un agent 1.2 compatible.
+
+## 2.20 — Candidate privée
+
+Poursuivre les essais du connecteur à partir de la 2.19 déjà installée,
+avec le mécanisme OTA habituel et sans migration SQLite. Valider sur DSM
+le fichier persistant de confiance du proxy, puis un premier atelier
+avec accord humain, modification et retour arrière.
+
+## Animations — Notes internes (à étudier)
+
+- Ajouter un champ facultatif « Notes internes » pour les intervenants,
+  les préparatifs, le matériel, les consommables et les consignes.
+- Restreindre la lecture et la modification aux membres de l’équipe
+  disposant des permissions appropriées. Ne jamais publier ces notes sur
+  WordPress ni les inclure dans le catalogue public.
+- Étudier ultérieurement l’accès via MCP, avec des permissions distinctes
+  adaptées. Aucun développement ni calendrier de livraison à ce stade.
+
+## 2.19 — Intégration MCP (développement privé)
 
 Étudier un module Model Context Protocol facultatif pour des assistants
 compatibles et certaines actions administratives, par exemple la création
 d’animations. Prévoir une authentification, des permissions configurables,
 une journalisation et la réutilisation des services métier existants.
-Aucun développement engagé ; périmètre à définir dans un cahier des charges séparé.
+Le premier lot vise les animations et les ressources depuis un client local,
+avec droits par client, historique et retour arrière. La connexion distante
+n’est pas ouverte. Voir [le guide de connexion MCP](docs/mcp.md).
 
 ### Cohérence visuelle
 

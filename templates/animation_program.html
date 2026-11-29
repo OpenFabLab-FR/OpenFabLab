@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Exporter le programme') }} · OpenFabLab{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+{% block content %}
+<section class="content-heading">
+  <p class="eyebrow">{{ _('Animations') }}</p><h1>{{ _('Exporter le programme') }}</h1>
+  <p>{{ _('Composez un programme de communication sans aucune donnée de participants.') }}</p>
+</section>
+<form method="get" class="admin-form">
+  <section class="form-section">
+    <div class="form-grid">
+      <label class="form-field"><span>{{ _('Date de début') }}</span><input type="date" name="from_date" value="{{ from_date }}" required></label>
+      <label class="form-field"><span>{{ _('Date de fin') }}</span><input type="date" name="to_date" value="{{ to_date }}" required></label>
+    </div>
+    <div class="form-actions"><button class="admin-button secondary compact">{{ _('Afficher les animations') }}</button>
+      <a class="admin-button secondary compact" href="{{ url_for('admin_services') }}">{{ _('Revenir aux activités') }}</a></div>
+  </section>
+</form>
+{% if rows %}
+<form method="post" class="admin-form">
+  <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+  <input type="hidden" name="from_date" value="{{ from_date }}"><input type="hidden" name="to_date" value="{{ to_date }}">
+  <section class="form-section">
+    <div class="form-section-heading"><h2>{{ _('Animations à inclure') }}</h2></div>
+    {% for row in rows %}
+    <label class="checkbox-field"><input type="checkbox" name="animations" value="{{ row.id }}" checked>
+      <span><strong>{{ row.title }}</strong> · {{ row.service_date }} · {{ row.start_time }}</span></label>
+    {% endfor %}
+  </section>
+  <section class="form-section">
+    <div class="form-section-heading"><h2>{{ _('Informations à inclure') }}</h2></div>
+    <div class="form-grid">
+    {% for key,label in fields.items() %}
+      <label class="checkbox-field"><input type="checkbox" name="fields" value="{{ key }}" checked><span>{{ _(label) }}</span></label>
+    {% endfor %}
+    </div>
+    <label class="form-field"><span>{{ _('Format') }}</span>
+      <select name="format"><option value="csv">CSV</option><option value="txt">{{ _('Texte') }}</option><option value="json">JSON</option></select>
+    </label>
+    <div class="form-actions"><button class="admin-button primary compact">{{ _('Télécharger') }}</button></div>
+  </section>
+</form>
+{% else %}
+<section class="form-section"><p>{{ _('Aucune animation sur cette période.') }}</p></section>
+{% endif %}
+{% endblock %}

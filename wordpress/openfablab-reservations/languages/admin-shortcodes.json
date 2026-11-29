@@ -1,5 +1,9 @@
 {
   "en": {
+    "Machines et ressources — mode simple": "Machines and resources — basic view",
+    "Affiche la liste publique et les disponibilités. C’est le mode par défaut.": "Shows the public list and availability. This is the default view.",
+    "Machines et ressources — mode détaillé": "Machines and resources — detailed view",
+    "Ajoute la présentation, la photo, les caractéristiques et les liens rendus publics dans OpenFabLab.": "Adds the overview, photo, specifications and links published in OpenFabLab.",
     "Shortcodes à insérer dans vos pages": "Shortcodes for your pages",
     "Dans l’éditeur WordPress, ajoutez un bloc « Code court », puis collez le shortcode correspondant à l’affichage souhaité.": "In the WordPress editor, add a Shortcode block and paste the shortcode for the view you want.",
     "Environnement Normal": "Production environment",
@@ -19,6 +23,10 @@
     "Shortcode sélectionné : utilisez la commande Copier de votre appareil.": "Shortcode selected. Use your device’s Copy command."
   },
   "de": {
+    "Machines et ressources — mode simple": "Maschinen und Ressourcen – einfache Ansicht",
+    "Affiche la liste publique et les disponibilités. C’est le mode par défaut.": "Zeigt die öffentliche Liste und Verfügbarkeit. Dies ist die Standardansicht.",
+    "Machines et ressources — mode détaillé": "Maschinen und Ressourcen – Detailansicht",
+    "Ajoute la présentation, la photo, les caractéristiques et les liens rendus publics dans OpenFabLab.": "Ergänzt die in OpenFabLab freigegebene Übersicht, das Foto, die technischen Daten und die Links.",
     "Shortcodes à insérer dans vos pages": "Shortcodes für Ihre Seiten",
     "Dans l’éditeur WordPress, ajoutez un bloc « Code court », puis collez le shortcode correspondant à l’affichage souhaité.": "Fügen Sie im WordPress-Editor einen Shortcode-Block hinzu und fügen Sie den Shortcode für die gewünschte Ansicht ein.",
     "Environnement Normal": "Produktivumgebung",
@@ -38,6 +46,10 @@
     "Shortcode sélectionné : utilisez la commande Copier de votre appareil.": "Shortcode ausgewählt. Verwenden Sie die Kopierfunktion Ihres Geräts."
   },
   "es": {
+    "Machines et ressources — mode simple": "Máquinas y recursos — vista sencilla",
+    "Affiche la liste publique et les disponibilités. C’est le mode par défaut.": "Muestra la lista pública y la disponibilidad. Es la vista predeterminada.",
+    "Machines et ressources — mode détaillé": "Máquinas y recursos — vista detallada",
+    "Ajoute la présentation, la photo, les caractéristiques et les liens rendus publics dans OpenFabLab.": "Añade la presentación, la foto, las características y los enlaces publicados en OpenFabLab.",
     "Shortcodes à insérer dans vos pages": "Códigos cortos para tus páginas",
     "Dans l’éditeur WordPress, ajoutez un bloc « Code court », puis collez le shortcode correspondant à l’affichage souhaité.": "En el editor de WordPress, añade un bloque de código corto y pega el código de la vista que quieras mostrar.",
     "Environnement Normal": "Entorno de producción",
@@ -57,6 +69,10 @@
     "Shortcode sélectionné : utilisez la commande Copier de votre appareil.": "Código corto seleccionado. Usa la función Copiar de tu dispositivo."
   },
   "fi": {
+    "Machines et ressources — mode simple": "Koneet ja resurssit – perusnäkymä",
+    "Affiche la liste publique et les disponibilités. C’est le mode par défaut.": "Näyttää julkisen luettelon ja saatavuuden. Tämä on oletusnäkymä.",
+    "Machines et ressources — mode détaillé": "Koneet ja resurssit – tarkka näkymä",
+    "Ajoute la présentation, la photo, les caractéristiques et les liens rendus publics dans OpenFabLab.": "Lisää OpenFabLabissa julkaistun esittelyn, kuvan, ominaisuudet ja linkit.",
     "Shortcodes à insérer dans vos pages": "Lyhytkoodit sivuille",
     "Dans l’éditeur WordPress, ajoutez un bloc « Code court », puis collez le shortcode correspondant à l’affichage souhaité.": "Lisää WordPress-editorissa Lyhytkoodi-lohko ja liitä haluamasi näkymän lyhytkoodi.",
     "Environnement Normal": "Tuotantoympäristö",

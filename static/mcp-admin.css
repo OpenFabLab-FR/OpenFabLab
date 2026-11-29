@@ -1,0 +1,85 @@
+.mcp-clients { margin-block-start: 1.25rem; }
+.mcp-connection-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.55rem;margin:.7rem 0 1rem}
+.mcp-connection-status>div{border:1px solid var(--border);background:var(--surface-soft);border-radius:.65rem;padding:.65rem .75rem;min-width:0}
+.mcp-connection-status dt{font-size:.85rem;color:var(--muted);margin-bottom:.25rem}
+.mcp-connection-status dd{margin:0}
+.mcp-connection-notice{padding:.65rem .85rem;border-inline-start:3px solid var(--primary);background:var(--primary-soft);border-radius:.6rem;margin-block-end:.85rem}
+.mcp-connection-notice p{margin:0 0 .35rem}
+.mcp-client>summary{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}
+.mcp-client-name{flex:1 1 9rem;min-width:0;overflow-wrap:anywhere}
+.mcp-permissions{margin-block-start:.75rem}
+.mcp-add-client .form-actions{margin-top:.8rem}
+.mcp-pair-content{padding:.65rem .9rem .85rem}
+.mcp-pair-content .form-actions + [data-mcp-pair-result]{margin-top:.85rem}
+.mcp-diagnostic{margin-block-end:.8rem}
+.mcp-history-filter .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));align-items:end}
+.mcp-history-filter .form-actions{margin-top:.65rem}
+.mcp-history-filter select, .settings-page select[name=retention] {
+    appearance: none; min-height: 3.125rem; padding: .55rem 2.15rem .55rem .8rem;
+    border-radius: .65rem; color: var(--text); background-color: var(--surface);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23445558' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right .75rem center;
+}
+.mcp-state { display:inline-flex; width:fit-content; border-radius:999px; padding:.2rem .65rem; font-size:.78rem; font-weight:700; background:var(--surface-soft); color:var(--muted); }
+.mcp-state:is([data-state=ok],[data-state=applied]) { background:#e2f2ea;color:#216044; }
+.mcp-state[data-state=pending] { background:#fff1d6;color:#704710; }
+.mcp-state:is([data-state=undone],[data-state=rejected]) { background:#faeae6;color:#8a3c34; }
+.mcp-operation-row, .mcp-access-list li { display:flex;align-items:center;gap:.65rem; }
+.mcp-operation-row { list-style:none; }
+.mcp-operation-row::-webkit-details-marker{display:none}
+.mcp-operation-row::after { content:'⌄'; color:var(--muted); }
+.mcp-operation[open] .mcp-operation-row::after { transform:rotate(180deg); }
+.mcp-operation-icon { display:grid;place-items:center;width:2rem;height:2rem;flex:0 0 2rem;border-radius:.55rem;background:var(--primary-soft);color:var(--primary-dark); }
+.mcp-operation-icon[data-type=create] { background:#e2f2ea;color:#216044; }
+.mcp-operation-icon[data-type=error] { background:#faeae6;color:#8a3c34; }
+.mcp-operation-main { flex:1; min-width:0; overflow-wrap:anywhere; }
+.mcp-operation-main small, .mcp-access-list small, .mcp-help { display:block; color:var(--muted); margin-top:.2rem; font-weight:400; }
+.mcp-operation-body { padding:.2rem 1rem 1rem; }
+.mcp-differences { display:grid; gap:.7rem; }
+.mcp-difference dt { font-weight:700; margin-bottom:.3rem; }
+.mcp-difference dd { margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem; }
+.mcp-difference dd > div { background:var(--surface-soft);padding:.55rem .7rem;border-radius:.55rem;overflow-wrap:anywhere;white-space:pre-line; }
+.mcp-difference dd > div:last-child { background:var(--primary-soft); }
+.mcp-difference small { display:block;color:var(--muted); }
+.mcp-access-list { list-style:none;padding:0;margin:.7rem;display:grid;gap:.65rem; }
+.mcp-permission-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+    gap: 1rem;
+}
+.mcp-permission-grid fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.mcp-permission-grid legend { font-weight: 700; margin-block-end: .5rem; }
+.mcp-permission-grid .checkbox-field {
+    align-items: flex-start;
+    margin-block-end: .3rem;
+    padding: .55rem .7rem;
+}
+.mcp-batch {margin-block:1rem}
+.mcp-batch-heading {display:grid; gap:.35rem; position:relative; padding-inline-end:1.65rem!important; list-style:none}
+.mcp-batch-heading::-webkit-details-marker,.mcp-confirm-decision summary::-webkit-details-marker {display:none}
+.mcp-batch-heading::after {content:'⌄'; position:absolute; inset-inline-end:.2rem; top:.8rem; color:var(--muted)}
+.mcp-batch[open]>.mcp-batch-heading::after {content:'⌃'}
+.mcp-batch-title {font-weight:700; overflow-wrap:anywhere}
+.mcp-batch-heading>small {color:var(--muted); font-weight:400}
+.mcp-batch-counts {display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; font-size:.86rem; font-weight:600}
+.mcp-group-decisions {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.55rem; align-items:start; margin:.45rem 0 .8rem}
+.mcp-group-decisions:has(> details[open]) {grid-template-columns:1fr}
+.mcp-confirm-decision {margin:0; background:var(--surface-soft)}
+.mcp-confirm-decision summary {list-style:none; display:flex; align-items:center; justify-content:space-between; gap:.5rem; color:var(--primary)}
+.mcp-confirm-decision summary::after {content:'⌄'}
+.mcp-confirm-decision[open] summary::after {content:'⌃'}
+.mcp-decision-preview {max-height:14rem; overflow:auto; font-size:.9rem; padding-inline-start:1.2rem; scrollbar-gutter:stable}
+.mcp-approvals {min-width:0; display:grid; gap:.55rem; margin-block:.7rem; padding:.65rem .9rem .9rem; border:1px solid var(--border); border-radius:.75rem}
+.mcp-approvals legend {font-weight:700; padding-inline:.25rem}
+.mcp-approvals p {margin:0}
+.mcp-approval-option {display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.65rem; margin:0}
+.mcp-approval-option input {margin:0}
+.mcp-history-filter .form-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:920px){.mcp-history-filter .form-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:375px){.mcp-history-filter .form-grid {grid-template-columns:1fr}}
+@media(max-width:600px){.mcp-approval-option {grid-template-columns:auto minmax(0,1fr)} .mcp-approval-option .mcp-state {grid-column:2; justify-self:start}}

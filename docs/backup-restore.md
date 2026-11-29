@@ -1,4 +1,12 @@
-# Sauvegarde et restauration — OpenFabLab 2.16.0
+# Sauvegarder et restaurer OpenFabLab
+
+Pour la stable **2.23**, suivez le [guide de mise à jour et de retour arrière](upgrade-2.23.md#revenir-en-arrière).
+Gardez une sauvegarde complète indépendante. Conservez ensemble la **PRE**,
+le runtime et les réglages de la version de départ : la 2.18 ne doit jamais
+ouvrir la base migrée au schéma 30. La **POST** sert à restaurer la 2.23.
+Préservez les écritures reçues après la PRE avant de décider d’une restauration.
+
+## Référence historique : OpenFabLab 2.16.0
 
 Les sauvegardes PRE et POST de l’agent couvrent SQLite, tutoriels PDF et autres
 données persistantes, configuration et image. Elles sont vérifiées par

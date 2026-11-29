@@ -5,7 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: openfablab:v2.18
+    image: openfablab:v2.23
     container_name: openfablab
     restart: unless-stopped
     ports:

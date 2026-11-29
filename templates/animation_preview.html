@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Aperçu') }} · OpenFabLab{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+{% block content %}
+<section class="content-heading">
+  <p class="eyebrow">{{ _('Animations') }}</p><h1>{{ _('Aperçu avant publication') }}</h1>
+  <p>{{ _('Le thème WordPress peut modifier la présentation. Aucune réservation n’est possible ici.') }}</p>
+  <a class="admin-button secondary compact" href="{{ url_for('admin_service_form',service_id=row.id) }}">{{ _('Revenir à la fiche') }}</a>
+</section>
+<article class="form-section">
+  <div class="form-section-heading"><h2>{{ item.title }}</h2><p>{{ display.service_date }} · {{ item.start_time }}–{{ item.end_time }}</p></div>
+  {% if item.description %}<p style="white-space:pre-line">{{ item.description }}</p>{% endif %}
+  <dl class="form-grid">
+    {% if display.amount_cents %}<div><dt>{{ _('Tarif') }}</dt><dd>{{ display.amount_cents }}</dd></div>{% endif %}
+    {% if item.expected_participants is not none %}<div><dt>{{ _('Capacité') }}</dt><dd>{{ item.expected_participants }}</dd></div>{% endif %}
+    <div><dt>{{ _('Âge minimum') }}</dt><dd>{{ item.minimum_age }}</dd></div>
+    <div><dt>{{ _('Inscriptions') }}</dt><dd>{{ _(item.registration) }}</dd></div>
+    {% if item.publication.signup_open_label %}<div><dt>{{ _('Ouverture des inscriptions') }}</dt><dd>{{ item.publication.signup_open_label }}</dd></div>{% endif %}
+  </dl>
+  {% if item.information_url %}<p class="form-help">{{ _('Lien d’information') }} : {{ item.information_url }}</p>{% endif %}
+  <button class="admin-button primary compact" type="button" disabled>{{ _('Réserver') }}</button>
+</article>
+{% endblock %}
