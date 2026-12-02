@@ -82,7 +82,9 @@ def request_row(db,kind,values,email,browser,now,owner=None,verified=False):
 
 def person_values(db,fields,owner=None):
     from app import validate_user_form,next_available_public_id
+    from data_collection import intake_payload
     from evolution_schema import default_category
+    fields=intake_payload(db,fields)
     values={k:fields.get(k,'') for k in PROFILE_FIELDS}
     if any(not isinstance(v,str) or len(v)>254 for v in values.values()):
         raise ValueError('Champs invalides.')
@@ -139,6 +141,72 @@ def claim_error(db,user,email):
         return 'Un accès existe déjà. Orientez l’usager vers la connexion ou la récupération d’identifiant.'
     return None
 
+CLAIM_REASONS = {
+    'disabled':'L’activation automatique des accès existants est désactivée.',
+    'shared':'Plusieurs fiches correspondent à cette adresse e-mail.',
+    'missing':'Aucune fiche ne porte encore l’adresse e-mail confirmée.',
+    'inactive':'La fiche usager est inactive.',
+    'age':'L’âge ou l’éligibilité de l’usager nécessite une vérification.',
+    'identity':'Un accès en ligne est déjà associé.',
+    'family':'Une vérification des liens familiaux est nécessaire.',
+    'sensitive':'La catégorie de cette fiche nécessite une validation par l’équipe.',
+    'recent':'La fiche a été créée ou modifiée récemment. Vérifiez son adresse e-mail.',
+    'changed':'La fiche correspondant à l’adresse a changé depuis la demande.',
+    'old':'Le motif de cette ancienne demande n’a pas été enregistré.',
+    'revoked':'Un accès a été révoqué sur cette fiche. Vérifiez avant de le rétablir.',
+}
+
+def claim_matches(db,email):
+    return db.execute('SELECT * FROM users WHERE lower(trim(email))=? ORDER BY last_name,first_name,id LIMIT 21',(email,)).fetchall()
+
+def claim_assessment(db,req,now):
+    """Assess *after* verified proof; ambiguous profiles never open a session."""
+    email=req['email']
+    matches=claim_matches(db,email)
+    if not matches:return 'missing',None
+    if len(matches)>1:return 'shared',None
+    user=matches[0]
+    target=user['id']
+    if not user['active']:return 'inactive',target
+    try:
+        day=family.local_day(db)
+        years=family.age(user,day)
+        # A year alone cannot prove the birthday has already occurred.
+        threshold=max(18,int(family.setting(db,'family_responsible_age','18')))
+        if years is None or years-(not user['birth_date'])<threshold or years>125:
+            return 'age',target
+    except (ValueError,TypeError):
+        return 'age',target
+    if db.execute('SELECT 1 FROM online_identities WHERE user_id=? OR email=?',(target,email)).fetchone():
+        return 'identity',target
+    # Native admin PINs and MCP credentials are not accounts in the directory.
+    # As a precaution require explicit review for staff and Fabmanager profiles.
+    if user['category'] in ('staff','fabmanager'):return 'sensitive',target
+    if db.execute("""SELECT 1 FROM user_family_links
+        WHERE ended_at IS NULL AND (member_id=? OR (responsible_id=? AND EXISTS(
+            SELECT 1 FROM user_family_links other WHERE other.member_id=user_family_links.member_id
+            AND other.responsible_id<>? AND other.ended_at IS NULL))) LIMIT 1""",(target,target,target)).fetchone():
+        return 'family',target
+    if db.execute("""SELECT 1 FROM evolution_audit WHERE entity_type='online_access' AND entity_key=?
+        AND action='revoked' LIMIT 1""",(str(target),)).fetchone():
+        return 'revoked',target
+    if family.setting(db,'online_claim_auto','0')!='1':return 'disabled',target
+    snapshot=json.loads(req['data'])
+    if '_candidate' not in snapshot:return 'old',target
+    if snapshot['_candidate']!=target:return 'changed',target
+    try:
+        modified=datetime.fromisoformat(user['updated_at'] or user['created_at'])
+        if modified.tzinfo is None or modified.timestamp()>now-7*86400:return 'recent',target
+    except (TypeError,ValueError,OverflowError):
+        return 'recent',target
+    return None,target
+
+def access_audit(db,owner,kind,action,actor,now,rid):
+    from datetime import timezone
+    db.execute("""INSERT INTO evolution_audit(entity_type,entity_key,action,actor_role,details_json,created_at)
+        VALUES('online_access',?,?,?,?,?)""",(str(owner),action,actor,json.dumps(dict(kind=kind,request=rid)),
+        datetime.fromtimestamp(now,timezone.utc).isoformat(timespec='seconds')))
+
 def child_duplicates(db,values,guardian):
     from app import find_possible_user_duplicates, normalize_text_key
     # Sharing contact with one’s own household is expected; do not suppress
@@ -184,7 +252,8 @@ def begin(db,data,browser,secret,now):
         if family.setting(db,'online_signup_enabled')!='1':
             raise ValueError('La création de comptes en ligne est désactivée.')
         if data.get('consent') is not True:raise ValueError('Acceptez les informations de confidentialité.')
-        fields={k:data.get(k,'') for k in PROFILE_FIELDS}
+        from data_collection import intake_payload
+        fields=intake_payload(db,{k:data.get(k,'') for k in PROFILE_FIELDS})
         fields['email']=email
         record,errors=person_values(db,fields)
         if errors:raise ValueError(' '.join(errors))
@@ -204,7 +273,8 @@ def begin(db,data,browser,secret,now):
         if bound and account(db,bound[0]):
             mail(db,action,email,now,browser,owner=bound[0])
         elif db.execute('SELECT 1 FROM users WHERE active=1 AND lower(trim(email))=?',(email,)).fetchone():
-            request_row(db,'claim',{},email,browser,now)
+            matches=claim_matches(db,email)
+            request_row(db,'claim',{'_candidate':matches[0]['id'] if len(matches)==1 else None},email,browser,now)
     return PUBLIC_REPLY
 
 def issue_ticket(db,row,now):
@@ -221,8 +291,11 @@ def activate(db,req,owner,now,actor):
         raise ValueError(error)
     db.execute('INSERT INTO online_identities VALUES(?,?,?)',(owner,email,now))
     mail(db,'activated',email,now,owner=owner,language=json.loads(req['data']).get('_lang'))
-    event(db,'activated',req['id'],actor,now)
+    access_audit(db,owner,req['kind'],'activated',actor,now,req['id'])
+    event(db,'claim_activated_auto' if req['kind']=='claim' and actor=='automatic' else 'activated',req['id'],actor,now)
     db.execute('DELETE FROM online_requests WHERE id=?',(req['id'],))
+    if req['kind']=='claim':
+        db.execute("DELETE FROM online_requests WHERE email=? AND kind='claim' AND state='verify'",(email,))
 
 def confirm(db,token,browser,now):
     if not isinstance(token,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{43}',token):
@@ -234,6 +307,7 @@ def confirm(db,token,browser,now):
     if ticket['purpose']=='verify':
         req=db.execute("SELECT * FROM online_requests WHERE id=? AND state='verify' AND expires>?",(ticket['request_id'],now)).fetchone()
         if not req:raise ValueError(EXPIRED)
+        if req['email']!=email:raise ValueError(EXPIRED)
         if req['kind']=='signup' and family.setting(db,'online_signup_enabled')!='1':raise ValueError(EXPIRED)
         if db.execute("SELECT 1 FROM online_requests WHERE email=? AND kind=? AND state='review' AND expires>?",(email,req['kind'],now)).fetchone():
             db.execute('DELETE FROM online_requests WHERE id=?',(req['id'],))
@@ -249,10 +323,22 @@ def confirm(db,token,browser,now):
                 mail(db,'assistance',email,now)
                 db.execute('DELETE FROM online_requests WHERE id=?',(req['id'],))
                 return PUBLIC_REPLY
+        if req['kind']=='claim':
+            reason,owner=claim_assessment(db,req,now)
+            if reason is None:
+                activate(db,req,owner,now,'automatic')
+                db.execute('INSERT OR REPLACE INTO online_sessions VALUES(?,?,?,?)',
+                    (browser,owner,now+ttl(db,'session',20,5,60),now))
+                return {'message':'Vous êtes maintenant connecté.','signed_in':True}
+            values=json.loads(req['data'])|{'_review_reason':reason}
+            db.execute('UPDATE online_requests SET data=? WHERE id=?',(json.dumps(values,ensure_ascii=False),req['id']))
+        if req['kind']=='signup':
+            values=json.loads(req['data'])|{'_review_reason':'signup_conditional' if family.setting(db,'online_approval')=='conditional' else 'signup_manual'}
+            db.execute('UPDATE online_requests SET data=? WHERE id=?',(json.dumps(values,ensure_ascii=False),req['id']))
         db.execute("UPDATE online_requests SET state='review',expires=? WHERE id=?",(now+30*86400,req['id']))
         mail(db,'review',email,now)
         event(db,'signup_review',req['id'],'email',now)
-        return {'message':('Votre adresse e-mail a été confirmée. L’équipe va examiner votre demande d’accès.'
+        return {'message':('Votre demande d’accès a bien été reçue. L’équipe doit effectuer une vérification avant de vous donner accès à votre espace personnel.'
                            if req['kind']=='claim' else 'Votre adresse e-mail a été confirmée. Votre demande de compte est en attente de validation par le FabLab.')}
     else:
         owner=ticket['owner']
@@ -269,7 +355,8 @@ def confirm(db,token,browser,now):
             if db.execute('SELECT 1 FROM users WHERE id<>? AND lower(trim(email))=?',(owner,email)).fetchone():
                 raise ValueError('Adresse à vérifier avec votre équipe.')
             db.execute('UPDATE online_identities SET email=? WHERE user_id=?',(email,owner))
-            db.execute('UPDATE users SET email=? WHERE id=?',(email,owner))
+            from evolution_schema import now as profile_timestamp
+            db.execute('UPDATE users SET email=?,updated_at=? WHERE id=?',(email,profile_timestamp(),owner))
             db.execute('DELETE FROM online_sessions WHERE owner=?',(owner,))
             db.execute('DELETE FROM online_tickets WHERE owner=?',(owner,))
             db.execute('DELETE FROM online_mail WHERE owner=?',(owner,))
@@ -291,6 +378,8 @@ def review(db,rid,decision,existing=None,checked=False,now=None):
     if decision=='refuse':
         mail(db,'denied',req['email'],now,language=json.loads(req['data']).get('_lang'))
         event(db,'denied',rid,'admin',now)
+        matches=claim_matches(db,req['email']) if req['kind']=='claim' else []
+        access_audit(db,matches[0]['id'] if len(matches)==1 else None,req['kind'],'denied','admin',now,rid)
     elif decision=='accept':
         if not checked:raise ValueError('Vérifiez l’identité et les autorisations avant de confirmer.')
         child=req['kind']=='child'
@@ -322,6 +411,7 @@ def review(db,rid,decision,existing=None,checked=False,now=None):
             record_creation(db,'child_created','admin',now)
         elif not prior:
             mail(db,'family_done',req['email'],now,language=language)
+        access_audit(db,existing,'child','family_done','admin',now,rid)
     else:raise ValueError('Décision inconnue.')
     db.execute('DELETE FROM online_requests WHERE id=?',(rid,))
 
@@ -337,11 +427,13 @@ def _dispatch(db,data,env,secret,request_key,now):
     if not isinstance(browser,str) or not re.fullmatch('[a-f0-9]{64}',browser):raise ValueError(SESSION_ERROR)
     op=data.get('op')
     if op in ('options','bootstrap'):
+        from data_collection import public_options, public_notice
         try:
             viewer(db,browser,now)
             logged_in=True
         except ValueError:logged_in=False
-        result={'signup':family.setting(db,'online_signup_enabled')=='1','signed_in':logged_in}
+        result={'signup':family.setting(db,'online_signup_enabled')=='1','signed_in':logged_in,
+                'collection':public_options(db),'notice':public_notice(db)}
         if logged_in and op=='bootstrap':
             result['profile']=_dispatch(db,dict(data,op='overview'),env,secret,request_key,now)
         return result
@@ -401,8 +493,12 @@ def _dispatch(db,data,env,secret,request_key,now):
                         calendar=row['external_uuid'] if can_export and row['status']=='confirmed' and day>=local_date else None,
                         cancel=row['group_uuid'] if row['owner_id']==owner and day>=local_date and
                         row['status'] in ('confirmed','waitlisted','offer_pending') else None)
+        from data_collection import public_options
+        collection=public_options(db)
+        modes=collection['fields']
         return {'session_seconds':max(0,expires-now),'today':local_date,'autonomy':int(family.setting(db,'family_autonomy_age','15')),
-            'can_manage_family':family.eligible(db,u),'me':{k:u[k] for k in ('first_name','last_name','email','phone','phone_country_code','postal_code','city','public_id')},
+            'collection':collection,
+            'can_manage_family':family.eligible(db,u),'me':{k:u[k] for k in ('first_name','last_name','email','phone','phone_country_code','postal_code','city','public_id') if modes.get(k)!='hidden'},
             'people':[{k:p[k] for k in ('id','first_name','last_name','public_id')} for p in people],
             'reservations':[summarize(r) for r in rows]}
     if op=='qr':
@@ -421,13 +517,15 @@ def _dispatch(db,data,env,secret,request_key,now):
             fields.update({k:u[k] or '' for k in ('postal_code','city')})
         if data.get('same_contact') is True:
             fields.update({k:u[k] or '' for k in ('email','phone','phone_country_code')})
+        from data_collection import intake_payload
+        fields=intake_payload(db,fields)
         v,errors=person_values(db,fields,owner)
         if errors:raise ValueError(' '.join(errors))
         years=family.age(v,family.local_day(db))
         if years is None or not 0<=years<18:raise ValueError('Indiquez la date de naissance de l’enfant.')
         if child_duplicates(db,v,u):
             if not db.execute("SELECT 1 FROM online_requests WHERE kind='child' AND owner=? AND json_extract(data,'$.first_name')=? AND json_extract(data,'$.last_name')=? AND json_extract(data,'$.birth_date')=? AND expires>?",(owner,fields['first_name'],fields['last_name'],fields['birth_date'],now)).fetchone():
-                rid=request_row(db,'child',fields,u['email'],browser,now,owner,True)
+                rid=request_row(db,'child',fields|{'_review_reason':'child_match'},u['email'],browser,now,owner,True)
                 event(db,'family_review',rid,'owner',now)
             return {'message':'La demande de rattachement est en attente de validation par le FabLab.'}
         else:
@@ -448,7 +546,9 @@ def _dispatch(db,data,env,secret,request_key,now):
         if not isinstance(value,str) or len(value)>30 or (value and (not PHONE_PATTERN.fullmatch(value) or len(re.sub(r'\D','',value))>15)):
             raise ValueError('Numéro de téléphone invalide.')
         code,phone=normalize_user_phone(code,value)
-        if family.missing_contacts(family.contact_policy(db,u),dict(u,phone=phone)):raise ValueError('Numéro de téléphone requis.')
+        from data_collection import contact_losses, configured_adult_contact
+        if configured_adult_contact(db) and contact_losses(db,u,dict(u,phone=phone)):
+            raise ValueError('Numéro de téléphone requis.')
         db.execute('UPDATE users SET phone_country_code=?,phone=? WHERE id=?',(code,phone,owner))
         return {'message':'Téléphone enregistré.'}
     if op=='reserve':

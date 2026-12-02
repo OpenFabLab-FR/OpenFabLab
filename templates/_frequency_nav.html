@@ -3,5 +3,7 @@
     <a class="admin-subtab{% if request.endpoint == 'admin_frequency_day' %} active{% endif %}" href="{{ url_for('admin_frequency_day') }}">Journée</a>
     <a class="admin-subtab{% if request.endpoint == 'attendance_analysis.page' %} active{% endif %}" href="{{ url_for('attendance_analysis.page') }}">Usagers</a>
     <a class="admin-subtab{% if request.endpoint == 'admin_statistics' %} active{% endif %}" href="{{ url_for('admin_statistics') }}">Statistiques</a>
+    <a class="admin-subtab{% if request.endpoint == 'admin_statistical_periods' %} active{% endif %}" href="{{ url_for('admin_statistical_periods') }}">Bilans</a>
+    {% if admin_access_role=='admin' %}<a class="admin-subtab{% if request.endpoint=='admin_territory_statistics' %} active{% endif %}" href="{{ url_for('admin_territory_statistics') }}">Territoire</a>{% endif %}
     {% if admin_access_role == 'admin' %}<a class="admin-subtab{% if request.endpoint == 'admin_frequency_exports' %} active{% endif %}" href="{{ url_for('admin_frequency_exports') }}">Exports</a>{% endif %}
 </nav>

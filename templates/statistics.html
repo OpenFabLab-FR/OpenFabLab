@@ -245,11 +245,22 @@
         <article><strong>{{ service_statistics.revenue }} €</strong><span>Recettes des réservations et locations</span></article>
     </div>
     <p class="statistics-note">{{ service_statistics.animations_scheduled }} animation(s) programmée(s) sur la période. Une date passée ne prouve pas que l’animation a été tenue.{% if service_statistics.animation_presence_incomplete %} Présences incomplètes ou non renseignées pour {{ service_statistics.animation_presence_incomplete }} animation(s) passée(s) ; le total des participations n’est pas exhaustif.{% endif %}</p>
+    <p class="statistics-note">{{ _('{0} sur inscription · {1} non inscrits',service_statistics.animation_registered_present,service_statistics.animation_anonymous) }}{% if service_statistics.animation_historical_present %} · {{ _('{0} présences historiques sans détail',service_statistics.animation_historical_present) }}{% endif %}</p>
 </section>
 
+<section class="admin-section" aria-labelledby="completeness-title">
+    <h2 id="completeness-title">Taux de renseignement</h2>
+    <p class="statistics-note">Calculé sur tous les usagers uniques de la période sélectionnée, hors visiteurs anonymes. Un champ manquant reste compté dans le total.</p>
+    <div class="annual-summary-grid">
+        {% for label, level in demographic_completeness.items() %}
+        <article><strong>{% if level.percent is not none %}{{ level.percent|string|replace('.', ',') }} %{% else %}—{% endif %}</strong>
+            <span>{{ _(label) }} · {{ level.known }} / {{ level.total }}</span></article>
+        {% endfor %}
+    </div>
+</section>
 <div class="statistics-panels">
     <section class="stat-panel" aria-labelledby="gender-title">
-        <h2 id="gender-title">Genre renseigné</h2>
+        <h2 id="gender-title">Genre</h2>
         {{ distribution_list(gender_rows, 'gender') }}
     </section>
 

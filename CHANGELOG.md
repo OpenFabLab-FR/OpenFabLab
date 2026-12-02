@@ -1,5 +1,38 @@
 # Historique des versions
 
+## 2.27 — Stable publique
+
+Cette version intègre les travaux des étapes privées 2.24 à 2.26. Voir [les notes de version et le parcours de mise à jour](docs/version-2.27.md).
+
+- Activation des accès existants après confirmation, sur option et uniquement pour les fiches éligibles ; demandes anciennes, fiches, historiques et droits conservés.
+- Demandes de comptes plus lisibles, accès direct depuis le Répertoire, état dans la fiche et notifications Discord distinctes.
+- WordPress Reservations 2.27 : actions adaptées à l’état de disponibilité, confirmation explicite, résultat distinct pour la liste d’attente.
+- Rattachement territorial par recherche nominative locale ; périodes explicites dans les bilans et comparaison des animations.
+- SQLite 31 et agent OTA 1.2 inchangés.
+
+## 2.26 — Candidate privée
+
+- Les participants non inscrits sont inclus dans la participation réelle. Le suivi, les bilans et les exports distinguent les présences enregistrées, les absences constatées et les statuts à renseigner, sans créer de réservations ni de passages.
+- Les Bilans se répartissent en trois vues : Synthèse, Fidélisation et Animations. Les filtres sont conservés entre les vues, le détail des animations se déplie et le taux d’occupation réelle exclut les animations à venir.
+- Les champs des formulaires OpenFabLab sont mieux alignés ; l’astérisque d’obligation suit la configuration effective. Les règles de collecte, de réservation et de confidentialité ne changent pas.
+- Application V2.26, SQLite 31 et agent OTA 1.2. WordPress Reservations 2.25 reste inchangé.
+
+## 2.25 — Candidate privée
+
+- Bilans et Territoire : navigation HTML, exports dédiés et fonctionnement sous `/stat`.
+- Sélection nominative des intercommunalités et export SVG territorial protégé.
+- Réglages de collecte plus lisibles ; réutilisation des paramètres de conservation. Formulaires OpenFabLab et WordPress réorganisés, liens notice et charte, écran après une demande de création de compte.
+- Recherche et sélection nominative des intervenants ; suivi compact des réservations.
+- Application et plugin 2.25. SQLite reste au schéma 31, avec agent OTA 1.2 inchangé.
+
+## 2.24 — Candidate privée
+
+- Collecte configurable, nationalité facultative, respect des données historiques et notice propre à la structure.
+- Organisation interne des animations, suivi synthétique des inscriptions, comparaison des périodes et des taux de remplissage.
+- Carte territoriale locale par commune et EPCI, fond administratif officiel et exports de diffusion.
+- Nouveaux droits MCP dédiés aux bilans, au calendrier, aux notes, aux intervenants et à la maintenance.
+- Migration additive SQLite 30 → 31. Agent 1.2 inchangé ; plugin WordPress 2.24.
+
 ## 2.23 — stable publique
 
 Cette version reprend les travaux des étapes privées 2.19 à 2.22 ci-dessous.

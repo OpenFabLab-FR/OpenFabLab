@@ -67,7 +67,8 @@ class ConnectorTests(unittest.TestCase):
         self.assertEqual(self.request(token,'ping',base_url='http://site.invalid').status_code,403)
         self.assertEqual(self.request(token,'ping',environ_overrides={'REMOTE_ADDR':'203.0.113.7'}).status_code,403)
         hello=self.request(token,'initialize',{'protocolVersion':'2025-11-25'}).json
-        self.assertEqual(hello['result']['serverInfo']['version'],'2.23')
+        from openfablab import __version__
+        self.assertEqual(hello['result']['serverInfo']['version'],__version__)
         self.assertEqual(self.request(token,'tools/list').json['result']['tools'],[])
         self.assertEqual(self.call(token,'animation_create',request_key='one',fields=self.fields())['code'],'PERMISSION')
         with self.app.app_context():
@@ -136,7 +137,8 @@ class ConnectorTests(unittest.TestCase):
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],29)
             self.assertEqual(list(db.iterdump()),before)
             family_model.migrate(db)
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],30)
+            from family_model import SCHEMA
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],SCHEMA)
             mcp_schema.validate(db)
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
             for line in before:self.assertIn(line,list(db.iterdump()))

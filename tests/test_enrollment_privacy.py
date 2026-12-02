@@ -174,10 +174,15 @@ class EnrollmentPrivacyTests(unittest.TestCase):
     def test_public_form_copy_and_order(self):
         _,text=self.verify()
         self.assertNotIn('Inscription sur borne',text.text)
-        self.assertIn('Un compte par personne. Les coordonnées requises peuvent être différentes pour un enfant.',text.text)
+        self.assertIn('Pour les mineurs, indiquez la date de naissance complète.',text.text)
+        self.assertIn('Créer mon compte',text.text)
+        self.assertNotIn('· Facultatif',text.text)
         self.assertIn('Cet envoi vous permet de recevoir votre identifiant.',text.text)
-        self.assertLess(text.text.index('name="public_id"'),text.text.index('name="last_name"'))
-        self.assertLess(text.text.index('name="last_name"'),text.text.index('name="first_name"'))
+        self.assertLess(text.text.index('name="first_name"'),text.text.index('name="last_name"'))
+        self.assertLess(text.text.index('name="last_name"'),text.text.index('name="public_id"'))
+        self.assertLess(text.text.index('name="email"'),text.text.index('name="phone"'))
+        self.assertLess(text.text.index('name="city"'),text.text.index('name="nationality"'))
+        self.assertLess(text.text.index('name="nationality"'),text.text.index('name="gender"'))
         self.assertNotIn('data-affiliation-choice',text.text)
 
     def test_no_persistent_browser_personal_storage(self):

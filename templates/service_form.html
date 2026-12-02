@@ -1,7 +1,12 @@
 {% extends "base.html" %}
+{% from '_summary_icons.html' import icon %}
 
 {% block title %}{% if service %}Modifier{% else %}Ajouter{% endif %} une animation · OpenFabLab{% endblock %}
 {% block body_class %}admin-page{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="{{ url_for('static',filename='registration-225.css') }}">
+<script defer src="{{ url_for('static',filename='name-picker.js') }}"></script>
+{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('admin_services') }}">← Activités</a>{% endblock %}
 
 {% block content %}
@@ -50,6 +55,33 @@
         <details class="settings-disclosure"><summary>Options avancées</summary><div class="form-field"><label for="online-environment">Canal de publication</label><select id="online-environment" name="online_environment"><option value="production" {% if online_config.environment == 'production' %}selected{% endif %}>Normal</option><option value="test" {% if online_config.environment == 'test' %}selected{% endif %}>Test</option></select></div></details>
     </section>
     {% endif %}
+    <details class="form-section settings-disclosure ofl-225-organization" open>
+        <summary>{{ icon('tasks') }} <span>Organisation interne</span></summary>
+        <input type="hidden" name="organization_form" value="1">
+        <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+        <input type="hidden" name="internal_revision" value="{{ values.get('internal_revision','') }}">
+        <label class="form-field"><span>Notes internes</span><textarea name="internal_notes" rows="3" maxlength="6000" placeholder="Préparatifs, matériel ou consignes pour l’équipe…">{{ values.get('internal_notes','') }}</textarea></label>
+        <div data-name-picker data-speaker-picker data-limit="20" data-url="{{ url_for('admin_animation_speakers') }}"
+            data-initial="{{ speaker_choices|tojson|forceescape }}" data-add="{{ _('Ajouter') }}" data-remove="{{ _('Retirer') }}"
+            data-empty="{{ _('Aucun résultat.') }}" data-error="{{ _('La recherche est momentanément indisponible.') }}"
+            data-limit-text="{{ _('Vous pouvez associer jusqu’à 20 intervenants.') }}">
+            <div data-picker-fallback hidden><input name="internal_codes" type="hidden" value="{{ values.get('internal_codes','') }}"></div>
+            <noscript>
+                <p class="form-help">Activez JavaScript pour modifier les intervenants du répertoire.</p>
+                {% if speaker_choices %}<ul>{% for person in speaker_choices %}<li>{{ person.name }} · {{ person.detail }}</li>{% endfor %}</ul>{% endif %}
+            </noscript>
+            <div data-picker-interface hidden>
+                <label class="form-field"><span>Intervenants du répertoire</span>
+                    <span class="ofl-picker-search">{{ icon('search') }}<input type="search" data-picker-input maxlength="80" autocomplete="off" placeholder="Rechercher par prénom ou nom…"></span>
+                </label>
+                <ul class="ofl-picker-chips" data-picker-selected></ul>
+                <p class="form-help" data-picker-status role="status"></p>
+                <ul class="ofl-picker-list" data-picker-results></ul>
+            </div>
+        </div>
+        <label class="form-field"><span>Intervenants extérieurs</span><textarea name="internal_external" rows="2" maxlength="2420" placeholder="Un nom par ligne…">{{ values.get('internal_external','') }}</textarea></label>
+        <p class="ofl-organization-privacy">{{ icon('shield') }} <span>Ces informations ne sont pas publiées sur WordPress.</span></p>
+    </details>
     <div class="form-actions"><button class="admin-button primary" type="submit">{% if service %}Enregistrer les modifications{% else %}Ajouter l’animation{% endif %}</button><a class="admin-button secondary" href="{{ url_for('admin_services') }}">Annuler</a></div>
 </form>
 {% if service and admin_access_role == 'admin' %}<details class="service-delete-disclosure"><summary><span aria-hidden="true">⌫</span> Supprimer cette animation</summary><p>Cette action est définitive et retire l’animation des statistiques.</p><form method="post" action="{{ url_for('admin_delete_service',service_id=service.id) }}" class="inline-confirmation-form"><label for="delete-service">Saisissez SUPPRIMER</label><input id="delete-service" name="confirmation" type="text" autocomplete="off" required><button class="admin-button danger" type="submit">Supprimer</button></form></details>{% endif %}

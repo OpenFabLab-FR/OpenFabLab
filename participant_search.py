@@ -8,16 +8,25 @@ def normalized(value):
                    if not unicodedata.combining(c))
 
 
-def search_users(db,query):
+def directory_matches(db,query,*,include_inactive=False,limit=26):
+    """Search the staff directory; callers project only the fields they need."""
     query=str(query or '').strip()[:80]
-    if not query:
-        return dict(users=[],more=False)
+    if not query:return []
     db.create_function('participant_search_key',1,normalized,deterministic=True)
-    pattern='%'+normalized(query).replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-    rows=db.execute("""SELECT id,public_id,first_name,last_name FROM users WHERE active=1
-        AND (participant_search_key(first_name || ' ' || last_name) LIKE ? ESCAPE '\\'
-             OR public_id LIKE ? ESCAPE '\\') ORDER BY participant_search_key(first_name),participant_search_key(last_name),id LIMIT 26""",(pattern,pattern)).fetchall()
-    return dict(users=[dict(row) for row in rows[:25]],more=len(rows)>25)
+    terms=normalized(query).split()
+    if not terms:return []
+    field="participant_search_key(u.first_name || ' ' || u.last_name || ' ' || u.public_id)"
+    return db.execute("""SELECT u.*, c.name AS directory_category FROM users u
+        LEFT JOIN user_categories c ON c.category_key=u.category WHERE (? OR u.active=1) AND """
+        +' AND '.join(f'instr({field}, ?) > 0' for _ in terms)
+        +""" ORDER BY participant_search_key(u.first_name),participant_search_key(u.last_name),u.id LIMIT ?""",
+        [include_inactive,*terms,limit]).fetchall()
+
+
+def search_users(db,query):
+    rows=directory_matches(db,query)
+    return dict(users=[{key:row[key] for key in ('id','public_id','first_name','last_name')} for row in rows[:25]],
+                more=len(rows)>25)
 
 
 def register(application,a):

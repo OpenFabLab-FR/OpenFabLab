@@ -39,6 +39,8 @@ def _metric_rows(statistics):
         ("Temps de présence", f"{str(summary['hours']).replace('.', ',')} h"),
         ("Animations passées", services["animations"]),
         ("Participations renseignées", services["animation_participants"]),
+        ("Présents sur inscription", services["animation_registered_present"]),
+        ("Présents non inscrits", services["animation_anonymous"]),
         ("Durée des animations", _minutes_label(services["animation_duration_minutes"])),
         ("Créneaux réservables", services["reservations"]),
         ("Participants aux réservations", services["reservation_participants"]),

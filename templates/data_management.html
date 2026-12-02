@@ -18,11 +18,22 @@
 </aside>
 
 <div class="data-information-grid">
+    <section class="admin-section">
+        <h2>Informations de votre structure</h2>
+        <dl>
+        {% for key,label in [('purposes','Finalités'),('legal_basis','Base légale'),('recipients','Destinataires'),('retention','Conservation'),('rights','Exercice des droits')] %}
+            {% if data_notice[key] %}<dt><strong>{{ _(label) }}</strong></dt><dd class="multiline-text">{{ data_notice[key] }}</dd>{% endif %}
+        {% endfor %}
+        </dl>
+        <p>Rendre une information facultative ou la masquer ne supprime pas les données déjà enregistrées. Les droits et durées de conservation restent applicables.</p>
+        {% if data_notice.url %}<a class="admin-button secondary compact" href="{{ data_notice.url }}" rel="noopener noreferrer">Consulter la notice complète</a>{% endif %}
+        {% if data_notice.charter_url %}<a class="admin-button secondary compact" href="{{ data_notice.charter_url }}" rel="noopener noreferrer">Consulter la charte d’utilisation</a>{% endif %}
+    </section>
     {% if contact_notice is defined %}{% include '_contact_notice.html' %}{% endif %}
     <section class="admin-section">
         <h2>Responsable du traitement</h2>
-        {% if structure.data_controller %}
-        <p><strong>{{ structure.data_controller }}</strong>{% if structure.data_controller_address %}<br><span class="multiline-text">{{ structure.data_controller_address }}</span>{% endif %}</p>
+        {% if data_notice.controller %}
+        <p><strong>{{ data_notice.controller }}</strong>{% if structure.data_controller_address %}<br><span class="multiline-text">{{ structure.data_controller_address }}</span>{% endif %}</p>
         {% else %}<p>Le responsable du traitement doit être renseigné dans Réglages → Identité de la structure avant toute ouverture au public.</p>{% endif %}
         {% if structure.data_controller_representative or structure.data_controller_representative_role %}<p>Représentant :<br>{{ structure.data_controller_representative }}{% if structure.data_controller_representative and structure.data_controller_representative_role %}, {% endif %}{{ structure.data_controller_representative_role }}</p>{% endif %}
     </section>
@@ -53,11 +64,11 @@
     </section>
     <section class="admin-section">
         <h2>Durée de conservation</h2>
-        <p>Les durées de conservation configurées par défaut sont à valider par chaque structure avec son responsable de traitement :</p>
+        <p>Pour les comptes usagers, les durées ci-dessous sont calculées depuis la dernière activité connue :</p>
         <ul>
-            <li>après 2 ans sans passage, l’adresse e-mail et le numéro de téléphone sont effacés ;</li>
-            <li>après 3 ans sans passage, le compte est désactivé mais peut être réactivé si l’usager revient ;</li>
-            <li>après 5 ans sans passage, le compte est supprimé et les passages antérieurs deviennent anonymes.</li>
+            <li>{{ _('Effacement de l’e-mail et du téléphone : {0}.', _('{0} an(s)', enrollment_retention.contact_years) if enrollment_retention.contact_years else _('règle automatique désactivée')) }}</li>
+            <li>{{ _('Désactivation du compte : {0}.', _('{0} an(s)', enrollment_retention.deactivation_years) if enrollment_retention.deactivation_years else _('règle automatique désactivée')) }}</li>
+            <li>{{ _('Suppression du compte et anonymisation des passages : {0}.', _('{0} an(s)', enrollment_retention.deletion_years) if enrollment_retention.deletion_years else _('règle automatique désactivée')) }}</li>
         </ul>
         <p>Les coordonnées des réservations sont également effacées après deux ans. Les statistiques de fréquentation utiles aux bilans restent conservées sans nom, identifiant public ni coordonnées permettant de retrouver l’ancien usager.</p>
     </section>

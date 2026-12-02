@@ -10,6 +10,12 @@ Le connecteur est facultatif et désactivé par défaut. Lorsqu’il est désact
 répond pas. Il ne demande ni service cloud OpenFabLab ni port Internet.
 OpenFabLab reste utilisable sans assistant.
 
+Depuis la 2.23, des droits séparés permettent de consulter les statistiques
+agrégées et le calendrier, de gérer les notes et les intervenants d’une
+animation ou de suivre la maintenance des ressources. Ils ne sont pas
+activés pour les clients existants par défaut. Voir [les opérations et
+leurs limites](operations-2.24.md).
+
 ## Préparer la connexion
 
 1. Sur un serveur de test ou une installation autorisée, ouvrez

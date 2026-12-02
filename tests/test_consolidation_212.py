@@ -179,7 +179,8 @@ class ConsolidationTests(unittest.TestCase):
         with mock.patch('socket.create_connection',side_effect=AssertionError('network')):value=health.diagnostic(self.db,self.now)
         self.db.set_trace_callback(None);self.assertEqual(before,self.db.total_changes)
         self.assertTrue(all(q.lstrip().upper().startswith(('SELECT','PRAGMA','WITH')) for q in queries))
-        self.assertEqual(value['schema'],22);self.assertIn('Aucun résultat',value['integrity'])
+        self.assertEqual(value['schema'],self.db.execute('PRAGMA user_version').fetchone()[0])
+        self.assertIn('Aucun résultat',value['integrity'])
         for key in ('password','token','webhook','secret','payload_json'):self.assertNotIn(key,json.dumps(value))
 
     def test_optional_wordpress_disabled_hidden(self):

@@ -1,5 +1,9 @@
 # Configurer OpenFabLab
 
+Dans la candidate 2.25, voir [le guide des territoires et de la collecte](ergonomie-2.25.md).
+Les recherches nominatives restent locales. Les réglages de collecte et les
+permissions MCP déjà enregistrés sont conservés.
+
 Pour la stable **2.23**, retrouvez les horaires et la plage visible sous
 **Réglages → Calendrier et activités**, et les couleurs sous **Affichage**.
 **Intégrations → Connecteur MCP** gère l’accès local et les clients ;

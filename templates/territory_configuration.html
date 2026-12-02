@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Territoires · OpenFabLab{% endblock %}
+{% block body_class %}admin-page settings-page v218-settings-theme operations-page{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="{{ url_for('static',filename='registration-225.css') }}">
+<script defer src="{{ url_for('static',filename='name-picker.js') }}"></script>
+{% endblock %}
+{% block content %}
+<section class="content-heading">
+  <p class="eyebrow">Structure et identité</p><h1>Territoires</h1>
+  <p>Choisissez les intercommunalités à suivre dans vos statistiques.</p>
+</section>
+{% include "_admin_nav.html" %}{% include "_settings_nav.html" %}
+<form class="admin-form ofl-225-settings" method="post" action="{{ url_for('admin_territory_settings') }}">
+  <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+  <section class="form-section">
+    <h2>Territoires sélectionnés</h2>
+    <div data-name-picker data-territory-picker data-limit="6"
+      data-url="{{ url_for('admin_territory_search') }}" data-initial="{{ selected|tojson|forceescape }}"
+      data-add="{{ _('Ajouter') }}" data-remove="{{ _('Retirer') }}" data-empty="{{ _('Aucun résultat.') }}"
+      data-error="{{ _('La recherche est momentanément indisponible.') }}"
+      data-principal="{{ _('Territoire principal') }}" data-partner="{{ _('Territoire partenaire') }}"
+      data-change="{{ _('Modifier') }}" data-choose="{{ _('Choisir') }}" data-limit-text="{{ _('Vous avez atteint la limite de territoires.') }}">
+      <label class="form-field" data-picker-fallback><span>Codes EPCI</span><input name="codes" value="{{ codes }}" maxlength="90"><small>Activez JavaScript pour rechercher par nom.</small></label>
+      <div data-picker-interface hidden>
+        <ul class="ofl-picker-list" data-picker-selected></ul>
+        <label class="form-field"><span>Rechercher une intercommunalité</span><input type="search" data-picker-input maxlength="100" autocomplete="off"></label>
+        <p class="form-help" data-picker-status role="status"></p>
+        <ul class="ofl-picker-list" data-picker-results></ul>
+      </div>
+    </div>
+  </section>
+  <section class="form-section">
+    <h2>Référentiel géographique</h2>
+    {% if stamps %}<p class="form-help">{{ _('Dernière actualisation des contours : {0}.', stamps|join(', ')) }}</p>{% endif %}
+    <p class="form-help">Après leur téléchargement, les contours restent accessibles sans Internet.</p>
+    {% if refreshing %}<p role="status">Actualisation en cours. Rechargez la page dans quelques instants.</p>
+    {% elif status=='error' %}<p role="status">Le dernier téléchargement a échoué. Le référentiel précédent est conservé.</p>{% endif %}
+    <div class="form-actions">
+      <button class="admin-button primary compact" name="action" value="save">Enregistrer les territoires</button>
+      <button class="admin-button secondary compact" name="action" value="refresh" formnovalidate{% if refreshing %} disabled{% endif %}>Actualiser les données</button>
+      <a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics') }}">Ouvrir la carte</a>
+    </div>
+  </section>
+</form>
+{% endblock %}

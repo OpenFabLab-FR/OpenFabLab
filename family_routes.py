@@ -95,8 +95,8 @@ def register(application, api):
             if len(term)<2 or len(term)>80:
                 errors.append('Saisissez au moins deux caractères du nom, prénom ou identifiant.')
             else:
-                query='%'+term.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-                results=[dict(u) for u in db.execute("SELECT * FROM users WHERE active=1 AND (first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\' OR public_id LIKE ? ESCAPE '\\') ORDER BY last_name,first_name LIMIT 30",(query,query,query)) if families.eligible(db,u)]
+                from participant_search import directory_matches
+                results=[dict(u) for u in directory_matches(db,term,limit=100) if families.eligible(db,u)][:30]
         values=request.form.to_dict()
         values['birth_year']=values.get('birth_year') or None
         values['active']=int(values.get('active','1'))

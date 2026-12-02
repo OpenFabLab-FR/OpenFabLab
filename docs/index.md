@@ -1,7 +1,7 @@
 # Documentation OpenFabLab
 
-Version stable : **2.23**. Commencez par les [nouveautés](version-2.23.md),
-la [mise à jour depuis 2.18 / SQLite 29](upgrade-2.23.md) ou le
+Version stable : **2.27**. Commencez par les [nouveautés](version-2.27.md),
+la [mise à jour depuis les versions précédentes](upgrade.md) ou le
 [guide des quatre shortcodes](wordpress.md).
 
 | Vous voulez… | Guide |

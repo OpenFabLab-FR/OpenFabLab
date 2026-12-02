@@ -25,7 +25,11 @@ def field_errors(errors):
             for label,key in (('e-mail','email'),('téléphone','phone')):
                 if label in missing:fields.setdefault(key,message)
             continue
-        if message==USED_ID or message.startswith("L'identifiant doit"):key='public_id'
+        if message.endswith(' : ce champ est obligatoire.'):
+            from data_collection import FIELDS
+            key=next((name for name,label in FIELDS.items() if message.startswith(label+' :')),None)
+            if not key:continue
+        elif message==USED_ID or message.startswith("L'identifiant doit"):key='public_id'
         elif message=='Le prénom est obligatoire.':key='first_name'
         elif message=='Le nom est obligatoire.':key='last_name'
         elif message.startswith("L'adresse e-mail"):key='email'

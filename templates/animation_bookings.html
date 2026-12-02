@@ -1,21 +1,37 @@
 {% extends "base.html" %}
+{% from '_statistics_226.html' import number, rate, stage, facts_rows %}
 {% block title %}Inscriptions · {{ service.title }} · OpenFabLab{% endblock %}
 {% block body_class %}admin-page services-page{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}">{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('admin_services') }}">← Activités</a>{% endblock %}
 {% block content %}
 <section class="content-heading"><div><h1>Inscriptions</h1><p>{{ service.title }} · {{ service.service_date|date_fr }} · {{ service.start_time }}–{{ service.end_time }}</p></div></section>
 {% include "_admin_nav.html" %}
-<section class="admin-section"><div class="section-heading reservation-summary-heading"><div><h2>Suivi de l’animation</h2><p>La présence à l’animation reste distincte de la présence dans le FabLab.</p></div>
+{% set p=attendance_summary %}
+<section class="admin-section"><div class="section-heading reservation-summary-heading"><div><h2>Suivi de l’animation</h2>{{ stage(p) }}</div>
 <div class="form-actions reservation-export-actions">{% if admin_access_role == 'admin' %}<a class="admin-button secondary compact" href="{{ url_for('admin_service_form', service_id=service.id) }}">Modifier</a>{% endif %}<a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings_csv', service_id=service.id) }}">Exporter les inscriptions CSV</a><a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings_pdf', service_id=service.id) }}">Exporter les inscriptions PDF</a></div></div>
 <p><small>Cet export contient des données personnelles : conservez-le uniquement pour l’organisation de l’animation.</small></p>
 
-<div class="day-summary-grid booking-summary-grid">
-{% for value,label in [(booking_config.capacity if booking_config else service.expected_participants or '—','Capacité'),(counts.confirmed or 0,'Confirmés'),(remaining,'Places disponibles'),(counts.waitlisted or 0,'Liste d’attente'),(counts.present or 0,'Présents'),(counts.absent or 0,'Absents')] %}
-<article><strong>{{ value }}</strong><span>{{ label }}</span></article>{% endfor %}
+{% if p.stage in ('ended','ongoing') %}
+<div class="ofl-stat-metrics" aria-label="Participation réelle">
+{% for label,value in [('Capacité',number(p.capacity)),('Présents au total',number(p.actual)),('Places inoccupées',number(p.unoccupied)),('Occupation réelle',rate(p.occupation))] %}
+<article><h3>{{ _(label) }}</h3><strong>{{ value }}</strong></article>{% endfor %}
 </div>
-<div class="attendance-summary" aria-label="Participation réelle"><span>Présences restantes à renseigner : <strong>{{ attendance_summary.expected }}</strong></span><span>Participants non inscrits : <strong>{{ attendance_summary.anonymous }}</strong></span><span>Participation réelle : <strong>{{ attendance_summary.actual }}</strong></span></div>
+{% if p.provisional or p.stage=='ongoing' %}<p class="ofl-stat-notice" role="status">Participation provisoire : seules les présences constatées sont comptées.</p>{% endif %}
+<div class="ofl-stat-grid">
+{{ facts_rows([('Présents sur inscription',number(p.registered_present)),('Présents non inscrits',number(p.anonymous)),('Absences constatées',number(p.absent)),('Présences à renseigner',number(p.expected))]) }}
+{{ facts_rows([('Réservations confirmées',number(p.confirmed)),('Taux de réservation',rate(p.reservation_rate)),('Liste d’attente',number(counts.waitlisted)),('Annulations',number(counts.cancelled))]) }}
+</div>
+{% if p.historical_present %}<p>{{ _('Présences historiques sans détail : {0}.', p.historical_present) }}</p>{% endif %}
+{% if p.excess %}<p class="ofl-stat-notice">{{ _('Dépassement constaté : {0}.', p.excess) }}</p>{% endif %}
+{% else %}
+<div class="ofl-stat-metrics" aria-label="Réservations">
+{% for label,value in [('Capacité',number(p.capacity)),('Réservations confirmées',number(p.confirmed)),('Places disponibles',number(remaining if booking_config and booking_config.enabled and p.capacity else none)),('Liste d’attente',number(counts.waitlisted))] %}
+<article><h3>{{ _(label) }}</h3><strong>{{ value }}</strong></article>{% endfor %}
+</div>
+{% endif %}
+{% if reservation_state %}<p class="form-help">{{ _('État des inscriptions') }} : <strong>{{ _(reservation_state) }}</strong></p>{% endif %}
 {% for offer in active_offers %}<p class="booking-offer-info"><strong>{{ offer.count }} {{ 'place temporairement proposée' if offer.count == 1 else 'places temporairement proposées' }}</strong>{% if offer.expires %}, réponse attendue avant {{ offer.expires|paris_datetime }}{% endif %} · {{ 'incluse' if offer.count == 1 else 'incluses' }} dans les places occupées.</p>{% endfor %}
-{% if attendance_summary.actual > (booking_config.capacity if booking_config else service.expected_participants or 0) and (booking_config.capacity if booking_config else service.expected_participants or 0) %}<p class="form-help">Participation supérieure à la capacité prévue.</p>{% endif %}
 {% if booking_config and booking_config.booking_mode == 'slots' %}<details><summary>Créneaux de l’animation</summary><div class="animation-slot-summary">{% for slot in slots %}<article><strong>{{ slot.label }}</strong><span>{{ slot.occupied }}/{{ slot.capacity }} réservé{% if slot.occupied != 1 %}s{% endif %}</span>{% if slot.waiting > 0 %}<small>{{ slot.waiting }} en attente</small>{% endif %}</article>{% endfor %}</div></details>{% endif %}
 </section>
 {% for section in booking_sections %}

@@ -1,4 +1,14 @@
-# OpenFabLab Reservations 2.20 — candidate privée
+# OpenFabLab Reservations 2.27 — candidate privée
+
+Les cartes distinguent la réservation, la liste d’attente et les détails.
+L’action finale ne signifie pas que la place est acquise : le résultat
+confirmé est celui d’OpenFabLab. Le protocole du relais est inchangé.
+
+Depuis l’application OpenFabLab 2.25, le formulaire de création de compte
+reprend les règles de collecte, la notice et la charte configurées par le
+FabLab. L’écran « Consultez vos e-mails » n’indique pas qu’un compte a été
+créé ; le lien reçu doit être ouvert dans le même profil de navigateur.
+Les quatre shortcodes et le protocole de relais ne changent pas.
 
 [Documentation de la version publique précédente](https://github.com/OpenFabLab-FR/OpenFabLab/blob/v2.15.1/docs/wordpress-2.15.0.md).
 Le plugin est facultatif, libre sous licence MIT et se met à jour séparément.

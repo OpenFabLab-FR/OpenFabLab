@@ -11,43 +11,49 @@
 {% if failures %}<div class="form-errors" role="alert">{{ _('Des messages n’ont pas pu être envoyés. Vérifiez la configuration SMTP.') }}</div>{% endif %}
 <section class="admin-section online-request-section" aria-labelledby="pending-title">
     <div class="section-heading"><h2 id="pending-title">{{ _('Demandes en attente') }}</h2></div>
+    {% if focused %}<p><a class="admin-button secondary compact" href="{{ url_for('online_admin.queue') }}">Toutes les demandes en attente</a></p>{% endif %}
     {% for row in pending %}
-    <article class="online-request-card">
+    <article class="online-request-card" id="demande-{{ row.id }}">
         <header class="online-request-title">
             <span class="v218-task-icon">{{ icon('people') }}</span>
             <div>
                 <h3>{{ (row.first ~ ' ' ~ row.last)|trim or _('Usager à identifier') }}</h3>
-                <span class="muted">{{ _('Rattachement familial' if row.kind=='child' else 'Activation d’un accès existant' if row.kind=='claim' else 'Création de compte') }} · {{ row.email }}{% if row.birth %} · {{ row.birth|date_fr }}{% endif %}</span>
+                <span class="muted">{{ _('Rattachement familial' if row.kind=='child' else 'Activation d’un accès existant' if row.kind=='claim' else 'Création de compte') }} · {{ row.received|paris_datetime }}</span>
             </div>
+            <span class="ofl-online-badge">À examiner</span>
         </header>
+        <div class="ofl-online-reason"><strong>Pourquoi une intervention ?</strong><p>{{ _(row.reason) }}</p></div>
         <form method="post" class="admin-form online-request-form">
             <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
             <input type="hidden" name="id" value="{{ row.id }}">
+            <p class="form-help">{{ _('Adresse e-mail confirmée' if row.verified else 'Demande d’un responsable connecté') }} : {{ row.email }}{% if row.birth %} · {{ row.birth|date_fr }}{% endif %}</p>
+            {% set other_matches=row.matching|rejectattr('id','in',row.candidates|map(attribute='id')|list)|list %}
+            {% if other_matches %}
+            <p class="form-help">Fiches correspondant à l’adresse :</p>
+            <div class="online-request-actions">{% for person in other_matches %}<a class="admin-button secondary compact" href="{{ url_for('admin_edit_user',user_id=person.id) }}">{{ person.first_name }} {{ person.last_name }} · {{ _('Actif' if person.active else 'Inactif') }}</a>{% endfor %}</div>
+            {% endif %}
             {% if row.candidates %}
-            <p class="form-help">{{ _('Fiches à vérifier :') }}
-                {% for person in row.candidates %}<a href="{{ url_for('v215.user_history',user_id=person.id) }}">{{ person.first_name }} {{ person.last_name }} · {{ person.public_id }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
-            </p>
+            <div class="online-request-actions">{% for person in row.candidates %}<a class="admin-button secondary compact" href="{{ url_for('admin_edit_user',user_id=person.id) }}">{{ person.first_name }} {{ person.last_name }} · {{ person.public_id }}</a>{% endfor %}</div>
             {% endif %}
             <label class="form-field">
                 <span>{{ _('Fiche usager à utiliser') }}</span>
                 <select name="user_id" aria-describedby="attach-help-{{ row.id }}">
                     <option value="">{{ _('Sélectionner une fiche vérifiée' if row.kind=='claim' else 'Créer une nouvelle fiche') }}</option>
                     {% for person in row.candidates %}
-                    <option value="{{ person.id }}" {% if row.kind=='claim' and row.candidates|length==1 %}selected{% endif %}>{{ person.first_name }} {{ person.last_name }} · {{ person.public_id }}</option>
+                    <option value="{{ person.id }}" {% if row.kind=='claim' and row.matching|length==1 and row.candidates|length==1 %}selected{% endif %}>{{ person.first_name }} {{ person.last_name }} · {{ person.public_id }}</option>
                     {% endfor %}
                 </select>
-                <small id="attach-help-{{ row.id }}">{{ _('L’identifiant à quatre chiffres sert à reconnaître la fiche ; vérifiez l’identité avant de valider.') }}</small>
+                <small id="attach-help-{{ row.id }}">{{ _('Vérifiez l’identité de l’usager avant de valider.') }}</small>
             </label>
-            {% if row.reason %}<p class="form-help" role="status">{{ _(row.reason) }}</p>{% endif %}
             {% if row.searched and not row.candidates %}<p class="form-help" role="status">{{ _('Aucune fiche admissible. Vérifiez le nom, l’identifiant et les coordonnées de la fiche.') }}</p>{% endif %}
             <details {% if row.searched %}open{% endif %}>
-                <summary>{{ _('Rechercher une fiche existante') }}</summary>
+                <summary>{{ _('Choisir une autre fiche') }}</summary>
                 <label class="form-field"><span>{{ _('Prénom, nom ou identifiant OpenFabLab') }}</span><input type="search" name="lookup" maxlength="80" autocomplete="off" value="{{ row.lookup }}"></label>
                 <button class="admin-button secondary compact" name="decision" value="find_for_review">{{ _('Rechercher') }}</button>
             </details>
             <label class="checkbox-field"><input type="checkbox" name="checked" value="1"><span>{{ _('J’ai vérifié la fiche et, si nécessaire, l’autorité du responsable par un canal indépendant.') }}</span></label>
             <div class="online-request-actions">
-                <button class="admin-button primary compact" name="decision" value="accept">{{ _('Accepter') }}</button>
+                <button class="admin-button primary compact" name="decision" value="accept">{{ _('Autoriser l’accès' if row.kind=='claim' else 'Accepter le rattachement' if row.kind=='child' else 'Accepter la création') }}</button>
                 <button class="admin-button secondary compact" name="decision" value="refuse">{{ _('Refuser') }}</button>
             </div>
         </form>
@@ -56,6 +62,14 @@
     <div class="overview-empty online-request-empty">{{ icon('empty') }}<div><strong>{{ _('Aucune demande en attente') }}</strong><p>{{ _('Les demandes qui nécessitent votre validation apparaîtront ici.') }}</p></div></div>
     {% endfor %}
 </section>
+<details class="admin-section settings-disclosure" id="historique">
+    <summary>Historique des demandes traitées</summary>
+    <ul class="ofl-online-history">{% for row in history %}
+        <li><strong>{{ _('Accès activé' if row.action=='activated' else 'Accès révoqué' if row.action=='revoked' else 'Rattachement validé' if row.action=='family_done' else 'Demande refusée') }}</strong>
+        <span>{{ row.created_at|paris_datetime }} · {{ _('Automatique' if row.actor_role=='automatic' else 'Administratif') }}
+        · {{ _('Rattachement familial' if row.kind=='child' else 'Activation d’un accès existant' if row.kind=='claim' else 'Création de compte') }}{% if row.first_name %} · {{ row.first_name }} {{ row.last_name }}{% endif %}</span></li>
+        {% else %}<li>Aucune décision dans le nouvel historique.</li>{% endfor %}</ul>
+</details>
 <details class="admin-section v215-fold online-revoke" id="revocation"{% if search or selected or selection_missing %} open{% endif %}>
     <summary>{{ icon('people') }} {{ _('Révoquer un accès en ligne') }}</summary>
     <div class="v215-fold-content">

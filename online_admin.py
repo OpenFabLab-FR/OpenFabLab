@@ -2,6 +2,8 @@
 import json
 import time
 import os
+import re
+from datetime import datetime, timezone
 from collections import Counter
 from urllib.parse import urlsplit
 from flask import Blueprint,abort,redirect,render_template,request,url_for
@@ -17,8 +19,36 @@ from admin_search import folded
 # their storage keys, but are owned by Communication and Appearance.
 PORTAL_OPTIONS = ('online_accounts_enabled','online_signup_enabled','online_approval',
                   'online_relay_environment','online_session_minutes','online_ticket_minutes',
-                  'online_account_url')
-PORTAL_SWITCHES = {'online_accounts_enabled','online_signup_enabled'}
+                  'online_account_url','online_claim_auto')
+PORTAL_SWITCHES = {'online_accounts_enabled','online_signup_enabled','online_claim_auto'}
+PORTAL_DEFAULTS = SETTINGS|{'online_claim_auto':'0'}
+
+def display_time(stamp):
+    return datetime.fromtimestamp(stamp,timezone.utc).isoformat(timespec='seconds')
+
+def pending_access(db,now):
+    """Only requests that match one unambiguous directory entry; no hidden age/identity assumptions."""
+    rows=db.execute("""SELECT u.id AS user_id,r.id,r.created FROM online_requests r
+        JOIN users u ON lower(trim(u.email))=r.email
+        WHERE r.kind='claim' AND r.state='review' AND r.expires>? AND u.active=1
+        AND NOT EXISTS(SELECT 1 FROM users other WHERE other.id<>u.id AND lower(trim(other.email))=r.email)
+        AND NOT EXISTS(SELECT 1 FROM online_identities i WHERE i.user_id=u.id OR i.email=r.email)
+        AND (json_type(r.data,'$._candidate') IS NULL OR json_extract(r.data,'$._candidate')=u.id)
+        AND (json_extract(r.data,'$._review_reason') IS NULL OR json_extract(r.data,'$._review_reason') NOT IN ('shared','changed','missing'))
+        ORDER BY r.created DESC,r.id DESC""",(now,)).fetchall()
+    return {row['user_id']:row for row in reversed(rows)}
+
+def access_status(db,user,now):
+    identity=db.execute('SELECT email,verified_at FROM online_identities WHERE user_id=?',(user['id'],)).fetchone()
+    pending=pending_access(db,now).get(user['id'])
+    audit=db.execute("""SELECT action,actor_role FROM evolution_audit WHERE entity_type='online_access'
+        AND entity_key=? AND action IN ('activated','revoked') ORDER BY id DESC LIMIT 1""",(str(user['id']),)).fetchone()
+    usable=bool(identity and user['active'] and (user['email'] or '').strip().lower()==identity['email'])
+    return dict(state=('Activé' if usable else 'Désactivé' if identity else 'Activation en attente' if pending else
+                       'Révoqué' if audit and audit['action']=='revoked' else 'Non activé'),
+                verified=usable,date=display_time(identity['verified_at']) if identity else None,
+                mode=audit['actor_role'] if identity and audit and audit['action']=='activated' else None,
+                pending=pending,pending_date=display_time(pending['created']) if pending else None)
 
 def access_matches(db, query):
     if not 2<=len(query)<=80 or any(ord(c)<32 for c in query):
@@ -46,7 +76,7 @@ def valid_option(key,value):
         p=urlsplit(value)
         if value and (len(value)>500 or p.scheme!='https' or not p.hostname or p.username or p.password or p.query or p.fragment or '\\' in value or any(ord(c)<=32 for c in value)):
             raise ValueError('Page de compte HTTPS requise, sans paramètres.')
-    elif key not in SETTINGS or value not in ('0','1'):raise ValueError('Option invalide.')
+    elif key not in PORTAL_DEFAULTS or value not in ('0','1'):raise ValueError('Option invalide.')
 
 def register(app,api):
     bp=Blueprint('online_admin',__name__)
@@ -77,7 +107,10 @@ def register(app,api):
                         db.execute('DELETE FROM online_identities WHERE user_id=?',(holder,))
                         db.execute('DELETE FROM online_tickets WHERE owner=?',(holder,))
                         db.execute('DELETE FROM online_mail WHERE owner=?',(holder,))
-                        service.event(db,'access_revoked',service.uuid4().hex,'admin',int(time.time()))
+                        stamp=int(time.time())
+                        rid=service.uuid4().hex
+                        service.access_audit(db,holder,'claim','revoked','admin',stamp,rid)
+                        service.event(db,'access_revoked',rid,'admin',stamp)
                     else:
                         service.review(db,request.form.get('id'),request.form.get('decision'),
                             request.form.get('user_id',type=int),request.form.get('checked')=='1')
@@ -92,22 +125,37 @@ def register(app,api):
             FROM online_identities i JOIN users u ON u.id=i.user_id WHERE u.id=?""",(selected_id,)).fetchone() if selected_id is not None else None
         access_candidates=access_matches(db,search_term) if search else []
         pending=[]
-        for r in db.execute("SELECT * FROM online_requests WHERE state='review' AND expires>? ORDER BY created,id LIMIT 100",(int(time.time()),)):
+        focused=(request.form.get('id') if review_search else request.args.get('demande')) or ''
+        if focused and not re.fullmatch('[a-f0-9]{32}',focused):abort(404)
+        now=int(time.time())
+        for r in db.execute("""SELECT * FROM online_requests WHERE state='review' AND expires>?
+            AND (?='' OR id=?) ORDER BY created,id LIMIT 100""",(now,focused,focused)):
             data=json.loads(r['data'])
             targeted=review_search and request.form.get('id')==r['id']
             lookup=request.form.get('lookup','').strip()[:80] if targeted else ''
             candidates=service.review_candidates(db,r,lookup) if not lookup or len(lookup)>=2 else []
-            reason=None
-            if r['kind']=='claim' and not candidates and not lookup:
-                matching=db.execute('SELECT * FROM users WHERE lower(trim(email))=? LIMIT 2',(r['email'],)).fetchall()
-                if len(matching)==1:reason=service.claim_error(db,matching[0],r['email'])
-            pending.append(dict(id=r['id'],kind=r['kind'],email=r['email'],first=data.get('first_name',''),
-                                last=data.get('last_name',''),birth=data.get('birth_date',''),candidates=candidates,
+            matching=service.claim_matches(db,r['email']) if r['kind']=='claim' else []
+            known=matching[0] if len(matching)==1 and data.get('_review_reason') not in ('shared','changed') else None
+            reason=service.CLAIM_REASONS.get(data.get('_review_reason'), service.CLAIM_REASONS['old'])
+            if r['kind']=='child':
+                reason='Une fiche enfant similaire a déclenché une vérification du rattachement.' if data.get('_review_reason')=='child_match' else service.CLAIM_REASONS['old']
+            elif r['kind']=='signup':
+                reason={'signup_manual':'Les nouvelles créations de comptes sont validées par l’équipe.',
+                        'signup_conditional':'La demande ne remplit pas toutes les conditions de création automatique.'}.get(data.get('_review_reason'),service.CLAIM_REASONS['old'])
+            pending.append(dict(id=r['id'],kind=r['kind'],email=r['email'],first=known['first_name'] if known else data.get('first_name',''),
+                                last=known['last_name'] if known else data.get('last_name',''),received=display_time(r['created']),
+                                matching=matching,verified=(r['kind']!='child'),
+                                birth=data.get('birth_date',''),candidates=candidates,
                                 searched=targeted,lookup=lookup,reason=reason))
+        history=db.execute("""SELECT e.action,e.created_at,e.actor_role,u.id AS user_id,u.first_name,u.last_name,
+            json_extract(e.details_json,'$.kind') AS kind FROM evolution_audit e
+            LEFT JOIN users u ON CAST(u.id AS TEXT)=e.entity_key
+            WHERE e.entity_type='online_access' ORDER BY e.id DESC LIMIT 40""").fetchall()
         failures=db.execute('SELECT count(*) FROM online_mail WHERE attempts>=4').fetchone()[0]
         return render_template('online_requests.html',pending=pending,failures=failures,
             search=search,search_term=search_term,access_candidates=access_candidates,
-            selected=selected,selection_missing=selected_id is not None and selected is None),{'Cache-Control':'private, no-store'}
+            selected=selected,selection_missing=selected_id is not None and selected is None,history=history,
+            focused=focused),{'Cache-Control':'private, no-store'}
 
     @bp.route('/admin/reglages/comptes-en-ligne',methods=['GET','POST'])
     def settings():
@@ -117,11 +165,11 @@ def register(app,api):
             try:
                 with transaction(db):
                     for k in PORTAL_OPTIONS:
-                        value=request.form.get(k,'0' if k in PORTAL_SWITCHES else setting(db,k,SETTINGS[k]))
+                        value=request.form.get(k,'0' if k in PORTAL_SWITCHES else setting(db,k,PORTAL_DEFAULTS[k]))
                         valid_option(k,value)
                         if k=='online_relay_environment' and setting(db,k)!=value and any(db.execute('SELECT 1 FROM '+name+' LIMIT 1').fetchone() for name in ('online_identities','online_requests','online_sessions')):
                             raise ValueError('Utilisez une instance distincte pour changer d’environnement.')
-                        db.execute('UPDATE app_settings SET value=? WHERE key=?',(value,k))
+                        db.execute('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(k,value))
                     if setting(db,'online_accounts_enabled')=='1':
                         if setting(db,'online_relay_environment')!=os.environ.get('OPENFABLAB_ONLINE_ENVIRONMENT','production'):
                             raise ValueError('Cet environnement doit correspondre à celui déclaré sur l’hôte de cette instance.')
@@ -133,7 +181,7 @@ def register(app,api):
             except ValueError as err:flash(str(err),'error')
             else:flash('Les réglages des comptes en ligne ont été enregistrés.','success')
             return redirect(url_for('.settings'))
-        return render_template('online_settings.html',options={k:setting(db,k,SETTINGS[k]) for k in PORTAL_OPTIONS})
+        return render_template('online_settings.html',options={k:setting(db,k,PORTAL_DEFAULTS[k]) for k in PORTAL_OPTIONS})
 
     @bp.get('/admin/elements-a-traiter.json')
     def counts():

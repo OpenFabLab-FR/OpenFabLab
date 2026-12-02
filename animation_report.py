@@ -23,7 +23,7 @@ LINK_LABELS = {"matched": __ui_native__("Coordonnées concordantes"), "manual": 
 
 
 def generate_animation_bookings_pdf(service, config, bookings, structure, category_labels,
-                                    main_logo=None, institution_logo=None):
+                                    main_logo=None, institution_logo=None, *, attendance=None):
     """A4 landscape, repeated table headings and no technical booking identifiers."""
     output = io.BytesIO()
     width, height = landscape(A4)
@@ -53,8 +53,18 @@ def generate_animation_bookings_pdf(service, config, bookings, structure, catego
     counts = booking_counts(bookings)
     metrics = [("Capacité", config["capacity"] if config else "-"),
                ("Confirmés", counts["confirmed"]), ("Liste d'attente", counts["waitlisted"]),
-               ("Places proposées", counts["offer_pending"]), ("Présents", counts["present"]),
+               ("Places proposées", counts["offer_pending"]), ("Présents sur inscription", counts["present"]),
                ("Absents", counts["absent"])]
+    if attendance is not None:
+        metrics[0]=("Capacité",attendance['capacity'] or '-')
+        if attendance['stage'] in ('ended','ongoing'):
+            story.extend([cell(f"Présents au total : {attendance['actual']} | Présents sur inscription : {attendance['registered_present']} | "
+                f"Présents non inscrits : {attendance['anonymous']} | Présences à renseigner : {attendance['expected']}"),
+                Spacer(1,2*mm)])
+            if attendance['historical_present']:
+                story.append(cell(f"Présences historiques sans détail : {attendance['historical_present']}"))
+            if attendance['provisional'] or attendance['stage']=='ongoing':
+                story.append(cell("Participation provisoire"))
     metric_table = Table([[Paragraph(f"<b>{escape(str(value))}</b><br/>{escape(label)}", body)
                             for label, value in metrics]], colWidths=[45.5*mm]*6)
     metric_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eef3f4")),

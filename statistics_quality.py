@@ -44,23 +44,20 @@ def service_statistics(db,year,now=None):
         end=animation_end(db,row,zone)
         if end is None:undated+=1
         elif end<=now:past.append(row)
-    participants=0;missing=0;unknown_bookings=0;anonymous=0
-    for row in past:
-        # Stored totals preserve legacy manual participation; never add bookings again.
-        participants+=row['actual_participants'] or 0
-        walkin=db.execute('SELECT quantity FROM animation_walkins WHERE service_id=?',(row['id'],)).fetchone()
-        anonymous+=walkin[0] if walkin else 0
-        states=db.execute("SELECT is_present,status FROM animation_bookings WHERE service_id=? AND status IN('confirmed','present','absent')",(row['id'],)).fetchall()
-        unknown=sum(r['is_present'] is None and r['status']=='confirmed' for r in states)
-        unknown_bookings+=unknown
-        # Legacy zero cannot prove that attendance was explicitly recorded.
-        if unknown or not states and not row['actual_participants']:missing+=1
+    from animation_attendance import observations
+    observations_by_event=observations(db,past,environment=None).values()
+    participants=sum(r['actual'] for r in observations_by_event)
+    anonymous=sum(r['anonymous'] for r in observations_by_event)
+    unknown_bookings=sum(r['expected'] for r in observations_by_event)
+    missing=sum(r['provisional'] for r in observations_by_event)
     reservations=[r for r in selected if r['service_type']=='reservation']
     rentals=[r for r in selected if r['service_type']=='rental']
     revenue=sum(r['amount_cents'] or 0 for r in reservations+rentals)
     return dict(animations=len(past),animations_scheduled=len(animations),
         animations_upcoming=len(animations)-len(past)-undated,animations_undated=undated,
         animation_participants=participants,animation_anonymous=anonymous,
+        animation_registered_present=sum(r['registered_present'] for r in observations_by_event),
+        animation_historical_present=sum(r['historical_present'] for r in observations_by_event),
         animation_presence_incomplete=missing,animation_unknown_bookings=unknown_bookings,
         animation_duration_minutes=sum(r['duration_minutes'] or 0 for r in past),
         reservations=len(reservations),reservation_participants=sum(r['participants'] or 0 for r in reservations),

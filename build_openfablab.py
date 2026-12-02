@@ -13,6 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "dist" / f"OpenFabLab-{__version__}.zip"
 FILES = (
+    'data_collection.py','v224_schema.py','animation_organization.py','reservation_overview.py','activity_metrics.py','territory_statistics.py','mcp_224.py','booking_milestones.py',
     'mcp_schema.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','update_preferences.py','resource_profile.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
     'account_schema.py','online_accounts.py','online_mail.py','online_admin.py','static/online-tasks.js','static/online-admin.css',
     'v2153_schema.py','resource_reports.py','admin_activity.py','admin_planning.py','maintenance_planning.py',
@@ -63,13 +64,15 @@ FILES = (
     "tools/agent-setup/README.md", "tools/agent-setup/activate.sh", "tools/agent-setup/activate.py",
     "tools/agent-setup/build_kit.py",
     "docs/installation.md", "docs/architecture.md", "docs/configuration.md",
-    "docs/wordpress.md", "docs/animation-slots.md", "docs/email-templates.md",
+    "docs/wordpress.md", "docs/animation-slots.md", "docs/email-templates.md", "docs/collecte-2.24.md", "docs/operations-2.24.md",
     "docs/backup-restore.md", "docs/upgrade.md", "docs/legacy-migration.md", "docs/development.md", "docs/branding.md",
     'docs/evolution-2.7.md',
     'docs/corrections-2.7.1.md',
     'docs/families-2.8.md',
     'docs/candidate-2.8-guide.md',
     "static/app.js", "static/qr-scanner.js", "static/style.css", "static/animation-slots.js",
+    "static/territories.css", "static/territories.js", "static/epci-directory.json", "static/statistics-226.css",
+    "static/name-picker.js", "static/registration-225.css",
     'static/evolution.js', 'static/public-enrollment.js',
     "static/vendor/jsQR-1.4.0.js", "static/vendor/jsQR-LICENSE.txt",
     "static/fonts/LibreFranklin-Regular.ttf", "static/fonts/LibreFranklin-Bold.ttf",
@@ -124,9 +127,10 @@ def update_manifest(paths,root=ROOT):
                     relative=path.relative_to(root).as_posix()
                     if relative not in hashes:raise ValueError('Runtime absent de la distribution : '+relative)
                     runtime[relative]=hashes[relative]
-    return dict(format=1,version=__version__,agent_protocol=1,schema=30,source_schemas=[29,30],migration='family_model.migrate',
-        new_tables=['mcp_clients','mcp_operations','mcp_events','resource_profiles','release_discovery'],new_settings={},
-        notes='Candidate 2.22 : décisions MCP groupées, approbations configurables et historique enrichi ; agent 1.2 inchangé.',
+    from v224_schema import TABLES
+    return dict(format=1,version=__version__,agent_protocol=1,schema=31,source_schemas=[29,30,31],migration='family_model.migrate',
+        new_tables=['mcp_clients','mcp_operations','mcp_events','resource_profiles','release_discovery',*TABLES],new_settings={},
+        notes=f'OpenFabLab {__version__} — lire le guide de mise à jour et les notes de version.',
         base_image='python:3.12-slim-bookworm',files=hashes,runtime_files=runtime)
 
 

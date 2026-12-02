@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from '_summary_icons.html' import icon %}
+{% block title %}Informations collectées · OpenFabLab{% endblock %}
+{% block body_class %}admin-page settings-page v218-settings-theme collection-settings-page{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='registration-225.css') }}">{% endblock %}
+{% block content %}
+<section class="content-heading">
+    <p class="eyebrow">Usagers et permissions</p>
+    <h1>Informations collectées</h1>
+    <p>Choisissez ce que votre structure demande aux usagers et expliquez-leur pourquoi.</p>
+</section>
+{% include "_admin_nav.html" %}
+{% include "_settings_nav.html" %}
+{% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% endif %}
+<form method="post" class="admin-form ofl-225-settings">
+    <input name="evolution_csrf" type="hidden" value="{{ evolution_csrf }}">
+    <section class="form-section">
+        <h2>{{ icon('people') }} <span>Identité et règles d’âge</span></h2>
+        <div class="ofl-rule-row"><strong>Prénom et nom</strong><span>Obligatoires</span></div>
+        <div class="ofl-rule-row"><strong>Informations de naissance</strong><span>Selon les règles d’âge</span></div>
+    </section>
+    <section class="form-section">
+        <h2 id="adult-contact-title">{{ icon('mail') }} <span>Coordonnées des adultes</span></h2>
+        {% if not adult_contact %}
+            <p class="ofl-callout">{{ _('Règle appliquée selon l’âge :') }}
+                {% if rules.responsible_age>18 %}
+                    {{ _('De 18 à {0} ans :', rules.responsible_age-1) }} {{ _(contact_labels[rules.autonomous]) }}.
+                {% endif %}
+                {{ _('À partir de {0} ans :', [18,rules.responsible_age]|max) }} {{ _(contact_labels[rules.responsible]) }}.
+                {{ _('Ne choisissez aucune règle ci-dessous pour conserver ces conditions.') }}</p>
+        {% endif %}
+        <fieldset class="ofl-radio-stack" aria-labelledby="adult-contact-title">
+          {% for key,label in contact_labels.items() %}
+            <label class="checkbox-field"><input type="radio" name="adult_contact" value="{{ key }}"{% if adult_contact==key %} checked{% endif %}><span>{{ _(label) }}</span></label>
+          {% endfor %}
+        </fieldset>
+        <label class="checkbox-field"><input type="checkbox" name="contact_override" value="1" {% if contact_override %}checked{% endif %}>
+            <span>Autoriser une dérogation administrative<small>L’administrateur doit confirmer chaque dérogation. Elle est journalisée sans coordonnées ni nom.</small></span>
+        </label>
+        <p class="form-help">Mon compte sur WordPress requiert toujours une adresse e-mail. Pour un mineur, les coordonnées d’un responsable autorisé peuvent suffire.</p>
+    </section>
+    <section class="form-section">
+        <h2>{{ icon('bars') }} <span>Informations statistiques</span></h2>
+        <div>
+            {% for key,label in collection_fields.items() %}
+            <label class="ofl-rule-row"><span><strong>{{ _(label) }}</strong>
+                {% if key=='city' and collection_modes[key]=='inherit' %}<small>Obligatoire en administration, facultative en libre-service.</small>{% endif %}</span><select name="{{ key }}">
+                {% if key=='city' and collection_modes[key]=='inherit' %}<option value="inherit" selected>Selon le parcours</option>{% endif %}
+                {% for mode,name in [('required','Obligatoire'),('optional','Facultatif'),('hidden','Masqué')] %}
+                    <option value="{{ mode }}"{% if collection_modes[key]==mode %} selected{% endif %}>{{ _(name) }}</option>
+                {% endfor %}
+            </select></label>
+            {% endfor %}
+        </div>
+    </section>
+    <section class="form-section">
+        <h2>{{ icon('shield') }} <span>Protection des données</span></h2>
+        <div class="ofl-notice-fields">
+            <label class="form-field"><span>Responsable du traitement</span><input name="notice_controller" type="text" maxlength="180" value="{{ controller_value }}" placeholder="{{ entity }}">
+                {% if entity %}<small>{{ _('Si le champ est vide, le logiciel reprend l’entité juridique : {0}.', entity) }}</small>{% endif %}
+            </label>
+            <label class="form-field"><span>Contact pour la protection des données ou DPO</span><input name="notice_contact" type="email" maxlength="254" value="{{ dpo_value }}" placeholder="{{ contact_fallback }}"></label>
+            <label class="form-field"><span>Lien vers la notice de confidentialité</span><input name="notice_url" type="url" maxlength="240" value="{{ notice_url }}" placeholder="https://…"><small>La notice intégrée explique aussi le fonctionnement d’OpenFabLab.</small></label>
+            <label class="form-field"><span>Lien vers la charte d’utilisation</span><input name="notice_charter_url" type="url" maxlength="240" value="{{ notice.charter_url }}"></label>
+        </div>
+        <div class="ofl-callout">
+            <strong>Conservation des fiches usagers</strong>
+            <p class="form-help">{{ _('Après la dernière activité : effacement des coordonnées ({0}), désactivation ({1}), suppression et anonymisation ({2}).', _('{0} an(s)', retention.contact_years) if retention.contact_years else _('désactivé'), _('{0} an(s)', retention.deactivation_years) if retention.deactivation_years else _('désactivé'), _('{0} an(s)', retention.deletion_years) if retention.deletion_years else _('désactivé')) }}</p>
+            <a class="admin-button secondary compact" href="{{ url_for('admin_settings_data',_anchor='donnees-sauvegardes') }}">Réglages de conservation</a>
+        </div>
+        <details class="settings-disclosure">
+            <summary>Personnalisation avancée de la notice</summary>
+            <p class="form-help">Utilisez ces champs pour compléter la notice intégrée. Évitez de répéter ou de contredire votre notice externe.</p>
+            <div class="form-grid">
+                {% for key,label in notice_fields.items() if key!='charter_url' %}
+                <label class="form-field"><span>{{ _(label) }}</span><textarea name="notice_{{ key }}" maxlength="1000" rows="3">{{ notice[key] }}</textarea></label>
+                {% endfor %}
+            </div>
+        </details>
+    </section>
+    <div class="form-actions"><button type="submit" class="admin-button primary">Enregistrer les réglages</button></div>
+</form>
+{% endblock %}

@@ -72,7 +72,7 @@
             <tbody>
                 {% for service in services %}
                     <tr>
-                        <td data-label="Date et horaire">{{ service.service_date|date_fr }}{% if service.start_time and service.end_time %}<br><small>{{ service.start_time }}–{{ service.end_time }} · {{ service.duration_minutes }} min</small>{% endif %}</td>
+                        <td data-label="Date et horaire">{{ service.service_date|date_fr }}{% if service.start_time and service.end_time %}<br><small>{{ service.start_time }}–{{ service.end_time }} · {{ service.duration_minutes|duration_minutes }}</small>{% endif %}</td>
                         <td data-label="Type">
                             <span class="service-type service-type-{{ service.service_type }}">
                                 {% if service.service_type == 'animation' %}Animation{% elif service.service_type == 'reservation' %}Créneau réservable{% else %}Location{% endif %}

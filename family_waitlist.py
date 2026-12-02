@@ -212,6 +212,11 @@ def transition(db, group, status, actor, now=None, notify=True, discord_notice=N
     before=_active(db,group)
     db.execute('UPDATE family_booking_groups SET status=?,updated_at=?,revision=revision+1 WHERE group_uuid=?',(status,now.isoformat(),group))
     db.execute("UPDATE animation_bookings SET status=?,updated_at=?,is_present=CASE WHEN ? IN('cancelled','expired','declined') THEN 0 ELSE is_present END WHERE group_uuid=? AND status NOT IN('cancelled','expired','declined')",(status,now.isoformat(),status,group))
+    if status in ('confirmed','offer_pending'):
+        from booking_milestones import observe
+        location=db.execute('SELECT service_id,environment FROM family_booking_groups WHERE group_uuid=?',(group,)).fetchone()
+        if location and location['environment']=='production':
+            observe(db,location['service_id'],now.isoformat(),status=='confirmed')
     db.execute('INSERT INTO family_booking_history(group_uuid,status,actor,created_at) VALUES(?,?,?,?)',(group,status,actor,now.isoformat()))
     # A proposal supersedes its still-unsent waitlist notice. No stale proposal
     # may be sent after acceptance, cancellation or expiry.

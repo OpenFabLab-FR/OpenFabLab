@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Communes à vérifier · OpenFabLab{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+{% block content %}
+<section class="content-heading"><p class="eyebrow">Fréquentation · Territoire</p><h1>Communes à vérifier</h1>
+    <p>Consultez les fiches actives dont la commune déclarée ne permet pas une correspondance certaine.</p>
+</section>
+{% include "_admin_nav.html" %}{% include "_frequency_nav.html" %}
+<section class="admin-section">
+    <a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics') }}">Retour à Territoire</a>
+    {% if not ready %}<p>Le référentiel local des communes n’a pas encore été chargé.</p>{% endif %}
+    <ul class="ofl-online-history">{% for user in users %}
+        <li><div><strong>{{ user.first_name }} {{ user.last_name }}</strong><br><span>{{ user.city }}{% if user.postal_code %} · {{ user.postal_code }}{% endif %} · {{ _('Plusieurs communes correspondent' if user.state=='ambiguous' else 'Commune non identifiée avec certitude') }}</span></div>
+            <a class="admin-button secondary compact" href="{{ url_for('admin_edit_user',user_id=user.id,territoire=1,_anchor='territory-user') }}">Corriger la correspondance</a>
+        </li>
+    {% else %}{% if ready %}<li>Aucune commune à vérifier.</li>{% endif %}{% endfor %}</ul>
+    {% if truncated %}<p>Les 100 premières fiches sont affichées. Corrigez une fiche puis rechargez pour continuer.</p>{% endif %}
+</section>
+{% endblock %}

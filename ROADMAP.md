@@ -1,5 +1,11 @@
 # OpenFabLab — Roadmap
 
+## 2.24 — Développement privé
+
+- Priorité : collecte configurable, nationalité facultative, notice propre à la structure et qualification de WordPress.
+- Ensuite : notes internes et intervenants des animations, suivi des réservations, statistiques de fréquentation et rayonnement territorial, puis extensions MCP sous permissions distinctes.
+- À étudier séparément : outil de suppression ciblée de certaines catégories de données historiques. Masquer un champ dans un formulaire n’est ni un effacement ni une anonymisation.
+
 ## 2.23 — Base stable
 
 - Observer l’usage quotidien du rattachement, des décisions groupées et des retours arrière. Les éventuelles retouches ergonomiques seront examinées à partir des retours d’usage.
@@ -253,3 +259,9 @@ Réutiliser les seuils/responsabilités pour les machines et autres ressources, 
 ### Critères d'acceptation
 
 Tester adulte seul, adulte/enfant, plusieurs enfants/responsables, autonomie à date précise ou année historique, seuils personnalisés, responsable manquant/non lié/inactif, capacités/attente indivisibles, concurrence, doublons et reprise après réponse perdue. Tester borne sans WordPress, relais WordPress, administration/modération, anciens accompagnateurs, migration et restauration de copie privée, clavier/tactile et petits écrans Chromium/WebKit. Aucun envoi ni donnée fictive en production.
+
+## Après la candidate 2.27
+
+Restent à étudier : checklist des préparatifs, modification générale des fiches ressources via MCP, valorisation statistique individuelle du bénévolat et rafraîchissement de la liste des outils MCP sans reconnexion du client.
+
+Calendriers externes (à étudier, **pas dans la 2.27**) : un fichier .ics existe déjà pour une réservation confirmée (confirmation, e-mail et Mon compte selon les réglages) ; un lien de génération Google Agenda existe dans le parcours public, et le calendrier WordPress est distinct. Étudier l’export iCalendar de programmes complets et, si pertinent, un abonnement. Vérifier la compatibilité Apple, Outlook/Office 365 et Google Agenda, les fuseaux, les identifiants stables, les modifications et annulations, les périmètres publics/privés et les données incluses. Aucun service externe connecté ni nouvel export dans cette candidate.

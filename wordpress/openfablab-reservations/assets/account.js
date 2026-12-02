@@ -12,7 +12,9 @@
   const icons={info:'M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M12 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
     family:'M2 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M8 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM22 20v-2a4 4 0 0 0-4-4h-1m-1-10a3 3 0 0 1 0 6',
     bookings:'M7 3v4m10-4v4M4 10h16M4 5h16v15H4Z',
-    qr:'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM21 12v3M12 21h3'};
+    qr:'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM21 12v3M12 21h3',
+    mail:'M3 5h18v14H3zM3 7l9 6 9-6', shield:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4',
+    chart:'M4 5v15h16M8 16v-4m4 4V8m4 8V5', file:'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6'};
   function icon(key){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     const path=document.createElementNS(svg.namespaceURI,'path');
@@ -23,7 +25,7 @@
     const env=root.dataset.env,api=root.dataset.api,status=root.querySelector('[role=status]'),body=root.querySelector('.ofl-account-body');
     root.lang=i18n?.language||'fr';root.querySelector('h2').textContent=tr('Mon compte');root.setAttribute('aria-label',tr('Mon compte'));
     i18n?.ready(root,root.querySelector('header'));
-    let csrf,me,options={},busy=false,animations=[],expiration,section=body,publicAction='',catalogue;
+    let csrf,me,options={},busy=false,animations=[],expiration,section=body,publicAction='',catalogue,optionsRequest;
     const intentKey='ofl-account-intent-'+env;
     function intent(value) { try {
       if(value!==undefined)sessionStorage.setItem(intentKey,JSON.stringify({value,until:Date.now()+1800000}));
@@ -101,53 +103,122 @@
         hint.setAttribute('aria-hidden','true');wrap.append(i,hint);l.append(node('span',label),wrap);
         const update=()=>{wrap.dataset.empty=i.value?'0':'1';};
         i.addEventListener('input',update);i.addEventListener('change',update);update();
-      } else l.append(node('span',label),i);
+      } else l.append(personal?literal('span',label):node('span',label),i);
       form.append(l);return i;
     }
     function form(title,submit,onSubmit,parent=section){
       const f=card(parent,title,'form');const b=node('button',submit);b.className='ofl-account-btn is-primary';b.type='submit';
       f.addEventListener('submit',e=>{e.preventDefault();if(!busy){b.disabled=true;run(()=>onSubmit(f)).finally(()=>{b.disabled=false;});}});
-      return {f,finish:()=>grid(f,'ofl-account-actions').append(b)};
+      return {f,finish:(actions)=> (actions||grid(f,'ofl-account-actions')).append(b)};
     }
     const values=f=>Object.fromEntries(new FormData(f));
-    function phoneFields(parent){
+    function phoneFields(parent,required=false){
       const group=grid(parent,'ofl-account-phone');
       const code=field(group,'phone_country_code','Indicatif','tel',false);
-      code.autocomplete='tel-country-code';code.value='+33';
-      const phone=field(group,'phone','Téléphone','tel',false);phone.autocomplete='tel-national';
-      return {code,phone};
+      code.autocomplete='tel-country-code';code.value='+33';code.setAttribute('aria-label',tr('Indicatif'));
+      group.querySelector('label > span').classList.add('ofl-account-sr-only');
+      const phone=field(group,'phone',collectionLabel('Téléphone',required),'tel',required,true);phone.autocomplete='tel-national';
+      const label=phone.closest('label').querySelector('span');
+      const setRequired=value=>{phone.required=value;label.textContent=collectionLabel('Téléphone',value);};
+      return {code,phone,setRequired};
     }
+    const collection = () => me?.collection || options.collection || {};
+    const mode = name => collection().fields?.[name] || 'optional';
+    const collectionLabel = (label,required) => tr(label)+(required?' *':'');
+    function group(parent,label,key){
+      const part=node('section');part.className='ofl-account-form-part';
+      const heading=node('h4',label);heading.prepend(icon(key));
+      part.append(heading);parent.append(part);return part;
+    }
+    const addressFields=[['postal_code','Code postal','postal-code'],['city','Commune de domicile','address-level2']];
+    const visibleAddress=()=>addressFields.filter(([name])=>mode(name)!=='hidden');
     function coordinates(parent){
-      const row=grid(parent);field(row,'postal_code','Code postal','text',false).autocomplete='postal-code';
-      field(row,'city','Commune de domicile','text',false).autocomplete='address-level2';
+      const fields=visibleAddress();
+      if(!fields.length)return;
+      const row=grid(parent);
+      for(const [name,label,autocomplete] of fields){
+        const required=mode(name)==='required';
+        field(row,name,collectionLabel(label,required),'text',required,true).autocomplete=autocomplete;
+      }
+    }
+    function httpsLink(parent,title,value,key){
+      if(!value)return;
+      try {
+        const url=new URL(value);
+        if(url.protocol!=='https:'||url.username||url.password)return;
+        const a=node('a',title);a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';
+        a.className='ofl-account-booking-link';a.prepend(icon(key));parent.append(a);
+      } catch(_) { /* A malformed legacy link is not shown. */ }
+    }
+    function privacy(parent){
+      const panel=node('section');panel.className='ofl-account-privacy';
+      const heading=node('h4','Protection des données');heading.prepend(icon('shield'));panel.append(heading);
+      panel.append(node('p','Le FabLab utilise ces informations pour gérer les comptes et les réservations.'));
+      const notice=options.notice||{}, details=node('dl');
+      details.className='ofl-account-data';
+      for(const [key,label] of [['controller','Responsable du traitement'],['contact','Contact pour vos données'],
+        ['purposes','Finalités de la collecte'],['legal_basis','Base légale définie par la structure'],
+        ['recipients','Catégories de destinataires'],['retention','Durées de conservation applicables'],
+        ['rights','Modalités d’exercice des droits']]){
+        if(notice[key])details.append(node('dt',label),literal('dd',notice[key]));
+      }
+      const links=grid(panel,'ofl-account-actions');
+      httpsLink(links,'Consulter la notice',notice.url||root.dataset.privacy,'shield');
+      httpsLink(links,'Consulter la charte',notice.charter_url,'file');
+      if(!links.children.length)links.remove();
+      if(details.children.length){
+        const more=node('details');more.append(node('summary','Informations de confidentialité'),details);
+        panel.append(more);
+      }
+      parent.append(panel);
     }
     function personFields(parent,child=false){
-      const names=grid(parent);field(names,'first_name','Prénom').autocomplete='given-name';field(names,'last_name','Nom').autocomplete='family-name';
+      const names=grid(parent);field(names,'first_name',collectionLabel('Prénom',true),'text',true,true).autocomplete='given-name';field(names,'last_name',collectionLabel('Nom',true),'text',true,true).autocomplete='family-name';
       const row=grid(parent);
-      if(child)field(row,'birth_date','Date de naissance','date').autocomplete='bday';
+      if(child)field(row,'birth_date',collectionLabel('Date de naissance',true),'date',true,true).autocomplete='bday';
       else {
-        const now=new Date().getFullYear(),year=field(row,'birth_year','Année de naissance','number');
+        const rules=collection().contact_rules||{}, now=Number(rules.today?.slice(0,4))||new Date().getFullYear();
+        const year=field(row,'birth_year',collectionLabel('Année de naissance',true),'number',true,true);
         year.autocomplete='bday-year';year.min=1900;year.max=now;year.inputMode='numeric';
-        const exact=field(row,'birth_date','Date de naissance complète','date',false);
+        const exact=field(row,'birth_date','Date de naissance','date',false);
         exact.autocomplete='bday';
-        const help=node('small','Indiquez votre année, ou votre date complète : elle remplit l’année automatiquement. La date complète est requise pour les mineurs et près d’un seuil d’âge.');
+        if(rules.today)exact.max=rules.today;
+        const help=node('small','Pour les mineurs, indiquez la date de naissance complète.');
         help.className='ofl-account-field-help';
         parent.append(help);
         const helpId='ofl-birth-help-'+randomKey();
         help.id=helpId;year.setAttribute('aria-describedby',helpId);exact.setAttribute('aria-describedby',helpId);
         const syncBirth=()=>{
+          const entered=Number(year.value), close=entered>=1900&&entered<=now&&now-entered<=Math.max(18,rules.responsible_age||18);
           year.readOnly=!!exact.value;
           if(exact.value)year.value=exact.value.slice(0,4);
+          year.required=!exact.value&&!close;
+          exact.required=close;
+          year.closest('label').firstElementChild.textContent=collectionLabel('Année de naissance',year.required);
+          exact.closest('label').firstElementChild.textContent=collectionLabel('Date de naissance',exact.required);
+          help.textContent=tr(close?'Indiquez votre date complète pour vérifier les règles d’âge.':'Pour les mineurs, indiquez la date de naissance complète.');
         };
         exact.addEventListener('input',syncBirth);
         exact.addEventListener('change',syncBirth);
+        year.addEventListener('input',syncBirth);
       }
-      const more=grid(parent),label=node('label'),gender=node('select');label.className='ofl-account-field';gender.name='gender';
-      for(const [v,t] of [['','Non renseigné'],['female','Femme'],['male','Homme'],['non_binary','Non-binaire']]){
-        const option=node('option',t);option.value=v;gender.append(option);
+    }
+    function statFields(parent){
+      if(mode('gender')!=='hidden'||mode('nationality')!=='hidden'){
+        const more=grid(parent);
+        if(mode('nationality')!=='hidden'){
+          field(more,'nationality',collectionLabel('Nationalité',mode('nationality')==='required'),'text',mode('nationality')==='required',true)
+            .autocomplete='country-name';
+        }
+        if(mode('gender')!=='hidden'){
+          const label=node('label'),gender=node('select');label.className='ofl-account-field';gender.name='gender';
+          gender.required=mode('gender')==='required';
+          for(const [v,t] of [['','Non renseigné'],['female','Femme'],['male','Homme'],['non_binary','Non-binaire']]){
+            const option=node('option',t);option.value=v;gender.append(option);
+          }
+          label.append(literal('span',collectionLabel('Genre',gender.required)),gender);more.append(label);
+        }
       }
-      label.append(node('span','Genre'),gender);more.append(label);
-      field(more,'nationality','Nationalité','text',false);
     }
     function landing() {
       clearTimeout(expiration);me=null;publicAction='';body.replaceChildren();section=body;
@@ -155,24 +226,71 @@
       hero.append(node('p','Retrouvez vos informations, votre famille et vos réservations au même endroit.'));
       const nav=grid(hero,'ofl-account-actions');
       button(nav,'J’ai déjà un compte',()=>entry('login'),'primary');
-      if(options.signup)button(nav,'Créer mon compte',()=>entry('signup'));
+      if(options.signup)button(nav,'Créer mon compte',()=>run(async()=>{
+        await getOptions('options');
+        entry('signup');
+      }));
       button(nav,'Identifiant oublié ?',()=>entry('recover'),'quiet');
       hero.append(node('small','Sans adresse e-mail vérifiable ou en cas de coordonnées partagées, contactez votre FabLab.'));
+    }
+    function signupConfirmation(){
+      signal();publicAction='signup-complete';body.replaceChildren();section=body;
+      const panel=card(body,null);panel.classList.add('ofl-account-signup-result');
+      const emblem=node('span');emblem.className='ofl-account-mail-emblem';emblem.append(icon('mail'));
+      const heading=node('h3','Consultez vos e-mails');heading.tabIndex=-1;
+      panel.append(emblem,heading,node('p','Si votre demande peut être traitée, vous recevrez un lien de confirmation par e-mail.'));
+      const steps=node('ol');
+      for(const text of ['Ouvrez votre boîte e-mail.','Cliquez sur le lien de confirmation.','Suivez les étapes pour terminer votre inscription.'])steps.append(node('li',text));
+      panel.append(steps);
+      const guidance=node('aside');guidance.className='ofl-account-note';guidance.append(icon('mail'),
+        node('p','Ouvrez le lien dans le même navigateur et sur le même appareil que pour votre inscription. N’utilisez pas de fenêtre privée.'));
+      panel.append(guidance,node('small','Rien reçu ? Vérifiez vos courriers indésirables, puis contactez votre FabLab si nécessaire.'));
+      const actions=grid(panel,'ofl-account-actions');
+      button(actions,'Retour à la connexion',()=>entry('login'));
+      heading.focus();
     }
     function entry(op){
       signal();publicAction=op;body.replaceChildren();section=body;
       const title={login:'Connexion',signup:'Créer mon compte',recover:'Retrouver mon identifiant'}[op];
       const {f,finish}=form(title,{login:'Recevoir un lien de connexion',signup:'Créer mon compte',recover:'Recevoir mon identifiant'}[op],async f=>{
         const r=await call(op,{...values(f),consent:!!f.elements.consent?.checked});
-        landing();signal(r.message,'success');});
-      if(op==='signup'){personFields(f);coordinates(f);}
-      field(f,'email','Adresse e-mail','email').autocomplete='email';
-      if(op==='signup')phoneFields(f);
-      if(op==='signup'){if(root.dataset.privacy){const a=node('a','Informations de confidentialité');a.href=root.dataset.privacy;
-        a.target='_blank';a.rel='noopener noreferrer';f.append(a);}
-        field(f,'consent','J’ai pris connaissance des informations de confidentialité du FabLab.','checkbox');}
-      f.append(node('p','Ouvrez le lien reçu dans ce même navigateur.'));finish();
-      button(f,'Retour à Mon compte',()=>{signal();landing();},'quiet');
+        if(op==='signup')signupConfirmation();
+        else {landing();signal(r.message,'success');}
+      });
+      if(op==='signup'){
+        f.classList.add('ofl-account-signup');
+        personFields(group(f,'Identité','info'));
+        const contacts=group(f,'Coordonnées','mail');
+        field(contacts,'email',collectionLabel('Adresse e-mail',true),'email',true,true).autocomplete='email';
+        contacts.append(node('small','Votre adresse e-mail vous permettra d’accéder à votre espace personnel et de gérer vos réservations.'));
+        const phone=phoneFields(contacts);
+        const syncPhone=()=>{
+          const rules=collection().contact_rules||{}, day=rules.today||new Date().toISOString().slice(0,10);
+          const exact=f.elements.birth_date.value,year=Number(exact.slice(0,4)||f.elements.birth_year.value);
+          const years=year>=1900 ? Number(day.slice(0,4))-year-(exact&&exact.slice(5)>day.slice(5)?1:0) : null;
+          const inherited=years===null?rules.unknown:years<rules.autonomy?rules.dependent:years<rules.responsible_age?rules.autonomous:rules.responsible;
+          let mode=!rules.today ? collection().adult_contact : (years!==null&&years>=18&&rules.adult) || inherited;
+          if(years===null)mode=rules.adult||collection().adult_contact||mode;
+          phone.setRequired(['phone','both'].includes(mode));
+        };
+        for(const name of ['birth_year','birth_date'])f.elements[name].addEventListener('input',syncPhone);
+        syncPhone();
+        if(['gender','nationality','postal_code','city'].some(key=>mode(key)!=='hidden')){
+          const more=group(f,'Informations complémentaires','chart');coordinates(more);statFields(more);
+        }
+        privacy(f);
+        field(f,'consent','J’ai pris connaissance des informations de confidentialité du FabLab.','checkbox');
+        const note=node('aside');note.className='ofl-account-note';
+        note.append(icon('mail'),node('p','Un lien de confirmation vous sera envoyé par e-mail pour finaliser votre inscription.'));
+        f.append(note,node('small','* Champs obligatoires.'));
+        const actions=grid(f,'ofl-account-actions');
+        button(actions,'Retour à la connexion',()=>entry('login'));
+        finish(actions);
+      }else{
+        field(f,'email','Adresse e-mail','email').autocomplete='email';
+        finish();
+        button(f,'Retour à Mon compte',()=>{signal();landing();},'quiet');
+      }
     }
     function privateNav(active){
       body.replaceChildren();const nav=node('nav');nav.className='ofl-account-tabs';nav.setAttribute('aria-label',tr('Mon espace'));body.append(nav);
@@ -242,8 +360,8 @@
             // not changed until the link is verified.
             if(op==='phone')await refresh();
             info();signal(result.message,'success');},editor);
-          if(op==='phone'){const {code,phone}=phoneFields(f);code.value=profile.phone_country_code||'+33';phone.value=profile.phone||'';phone.focus();}
-          else field(f,'email','Nouvelle adresse e-mail','email').focus();
+          if(op==='phone'){const {code,phone}=phoneFields(f,!!profile.phone&&['phone','both'].includes(collection().adult_contact));code.value=profile.phone_country_code||'+33';phone.value=profile.phone||'';phone.focus();}
+          else field(f,'email',collectionLabel('Nouvelle adresse e-mail',true),'email',true,true).focus();
           finish();button(f,'Annuler',()=>editor.replaceChildren(),'quiet');
         });
       }
@@ -260,22 +378,30 @@
         editor.replaceChildren();signal();
         const {f,finish}=form('Ajouter un enfant','Ajouter mon enfant',async f=>{
           const result=await call('child',{...values(f),consent:f.elements.consent.checked,
-            same_address:f.elements.same_address.checked,same_contact:f.elements.same_contact.checked});
+            same_address:f.elements.same_address?.checked===true,same_contact:f.elements.same_contact.checked});
           await refresh();family();signal(result.message,'success');},editor);
-        personFields(f,true);
-        const sameAddress=field(f,'same_address','Mon enfant réside à la même adresse que moi.','checkbox',false);
-        const address=grid(f,'ofl-account-section');coordinates(address);
-        const sameContact=field(f,'same_contact','Utiliser mes coordonnées pour mon enfant.','checkbox',false);
-        const contact=grid(f,'ofl-account-section');field(contact,'email','Adresse e-mail','email',false);phoneFields(contact);
+        f.classList.add('ofl-account-signup');
+        personFields(group(f,'Identité','info'),true);
+        const contacts=group(f,'Coordonnées','mail');
+        const sameContact=field(contacts,'same_contact','Utiliser mes coordonnées pour mon enfant.','checkbox',false);
+        const contact=grid(contacts,'ofl-account-section');field(contact,'email','Adresse e-mail','email',false);phoneFields(contact);
+        const addressNames=visibleAddress();
+        const more=['gender','nationality','postal_code','city'].some(key=>mode(key)!=='hidden')?group(f,'Informations complémentaires','chart'):null;
+        const sameAddress=addressNames.length?field(more,'same_address','Mon enfant réside à la même adresse que moi.','checkbox',false):null;
+        const address=sameAddress?grid(more,'ofl-account-section'):null;
+        if(address)coordinates(address);
+        if(more)statFields(more);
         const present=value=>typeof value==='string'&&value.trim().length>0;
         const parent=me.me;
-        for(const [box,container,available] of [[sameAddress,address,present(parent.postal_code)&&present(parent.city)],
+        for(const [box,container,available] of [[sameAddress,address,addressNames.every(([name])=>present(parent[name]))],
                                                 [sameContact,contact,present(parent.email)&&present(parent.phone)]]){
+          if(!box)continue;
           box.checked=available;
           const update=()=>{container.hidden=box.checked;container.querySelectorAll('input').forEach(i=>{i.disabled=box.checked;});};
           box.addEventListener('change',update);update();
         }
-        field(f,'consent','Je suis autorisé à gérer les inscriptions de cet enfant.','checkbox');finish();
+        field(f,'consent','Je suis autorisé à gérer les inscriptions de cet enfant.','checkbox');
+        f.append(node('small','* Champs obligatoires.'));finish();
         button(f,'Annuler',()=>editor.replaceChildren(),'quiet');
         f.elements.first_name.focus();
       });
@@ -333,19 +459,37 @@
       if(animations.some(a=>a.service_id===intent()))picker.value=intent();
       const redraw=()=>{const old=reserve.querySelector('form');if(old)old.remove();
         const a=animations.find(i=>i.service_id===Number(picker.value));if(!a)return;
-        const {f,finish}=form('Participants','Réserver l’animation',async f=>{const ids=[...f.querySelectorAll('[name=person]:checked')].map(e=>Number(e.value));
+        const {f,finish}=form('Participants','Confirmer ma réservation',async f=>{const ids=[...f.querySelectorAll('[name=person]:checked')].map(e=>Number(e.value));
+          if(!['reservation','waiting'].includes(i18n.bookingMode(a,f.elements.slot?.value,ids.length)))throw Error(tr('Cette sélection ne peut pas être réservée.'));
           const r=await call('reserve',{service_id:a.service_id,participants:ids,slot_uuid:f.elements.slot?.value||null,consent:f.elements.consent.checked});
-          await refresh();reservations();signal(r.status==='confirmed'?'Votre réservation a bien été enregistrée.':'Votre demande est inscrite sur la liste d’attente.','success');},reserve);
+          if(!['confirmed','waitlisted'].includes(r.status))throw Error(tr('Vérifiez le résultat de votre demande.'));
+          await refresh();reservations();signal(r.status==='confirmed'?'Votre réservation a bien été enregistrée.':'Inscription en liste d’attente confirmée. Aucune place n’est encore réservée.','success');},reserve);
         f.append(node('p','Chaque participant et chaque accompagnateur occupe une place. Les places sont revérifiées à la confirmation.'));
         if(a.minimum_age!=null)f.append(node('p',tr('Âge minimum')+' : '+a.minimum_age));
         if(me.autonomy!=null)f.append(node('p',tr('Accompagnement requis avant')+' : '+me.autonomy));
         if(a.slots?.length){const l=node('label','Créneau'),s=node('select');s.name='slot';s.required=true;l.append(s);f.append(l);
-          for(const slot of a.slots){const o=node('option',slot.label||slot.starts_at);o.value=slot.slot_uuid;s.append(o);}}
+          const blank=node('option','Choisir un créneau');blank.value='';s.append(blank);
+          for(const slot of a.slots){const state=i18n.bookingState(slot,a.waitlist_enabled);
+            const note=state==='waiting'?'Liste d’attente ouverte':state==='available'?'Places disponibles':'Inscriptions closes';
+            const o=literal('option',(slot.label||slot.starts_at)+' · '+tr(note));o.value=slot.slot_uuid;
+            o.disabled=!['available','waiting'].includes(state);s.append(o);}}
         const count=node('output');count.setAttribute('aria-live','polite');
         for(const p of me.people){const box=field(f,'person',p.first_name+' '+p.last_name,'checkbox',false,true);
-          box.value=p.id;box.addEventListener('change',()=>{count.textContent=tr('Places demandées')+' : '+f.querySelectorAll('[name=person]:checked').length;});}
+          box.value=p.id;}
         count.textContent=tr('Places demandées')+' : 0';f.append(count);
-        button(f,'Ajouter un enfant',family);field(f,'consent','Je confirme la sélection des participants.','checkbox');finish();};
+        const statusNote=node('p','');statusNote.setAttribute('aria-live','polite');f.append(statusNote);
+        button(f,'Ajouter un enfant',family);field(f,'consent','Je confirme la sélection des participants.','checkbox');finish();
+        const submit=f.querySelector('button[type=submit]');
+        const update=()=>{
+          const total=f.querySelectorAll('[name=person]:checked').length;
+          const mode=i18n.bookingMode(a,f.elements.slot?.value,total);
+          count.textContent=tr('Places demandées')+' : '+total;
+          submit.textContent=tr(i18n.bookingLabel(mode));
+          submit.disabled=!['reservation','waiting'].includes(mode);
+          statusNote.textContent=mode==='waiting'?tr('Aucune place ne sera confirmée à cette étape.'):
+            mode==='closed'?tr('Cette sélection ne peut pas être réservée.'):'';
+        };
+        f.addEventListener('change',update);update();};
       picker.addEventListener('change',()=>{intent(Number(picker.value));signal();redraw();});redraw();
     }
     async function refresh(profile){me=profile||await call('overview');clearTimeout(expiration);
@@ -368,13 +512,19 @@
     }
     function loadCatalogue(){
       if(!catalogue)catalogue=req('animations?environment='+env)
-        .then(data=>{animations=(data.animations||[]).filter(a=>a.availability_state!=='ended');})
+        .then(data=>{animations=(data.animations||[]).filter(a=>['available','waiting'].includes(i18n.bookingState(a)));})
         .catch(()=>{catalogue=null;});
       return catalogue;
     }
     async function startAfterLegacyConfirmation(message){
       const value=await call('options');options=value;
       if(value.signed_in)await present();else {landing();signal(message,'success');}
+    }
+    function getOptions(op){
+      if(!optionsRequest)optionsRequest=call(op).then(value=>{
+        options={...value,bootstrap:options.bootstrap};return value;
+      }).catch(error=>{optionsRequest=null;throw error;});
+      return optionsRequest;
     }
     async function present(profile){
       await refresh(profile);
@@ -394,8 +544,7 @@
       if(ticket){if(!publicAction)confirmView();return;}
       if(capability && state.known_browser===false){if(!publicAction)landing();return;}
       if(!publicAction)signal(loading,'loading');
-      const value=await call(capability?'bootstrap':'options');
-      options={...value,bootstrap:capability};
+      const value=await getOptions(capability?'bootstrap':'options');
       if(publicAction)return;
       if(!value.signed_in){landing();if(status.dataset.kind==='loading')signal();return;}
       await present(value.profile);

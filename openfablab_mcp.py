@@ -22,12 +22,23 @@ PERMISSIONS = {
     'resources.edit': 'Modifier la disponibilité des ressources',
     'summary.read': 'Consulter les indicateurs anonymisés',
     'tasks.read': 'Consulter le nombre d’éléments à traiter',
+    'statistics.read': 'Consulter les statistiques agrégées',
+    'statistics.territory': 'Consulter le rayonnement territorial agrégé',
+    'calendar.read': 'Consulter le calendrier en lecture seule',
+    'animations.notes.read': 'Lire les notes internes des animations',
+    'animations.notes.edit': 'Modifier les notes internes des animations',
+    'animations.speakers.read': 'Consulter les effectifs des intervenants',
+    'animations.speakers.edit': 'Gérer les intervenants extérieurs',
+    'maintenance.read': 'Consulter les opérations de maintenance',
+    'maintenance.intervention.edit': 'Enregistrer ou modifier une intervention réalisée',
+    'maintenance.plan.edit': 'Planifier une opération de maintenance',
 }
 RETENTION = (7, 15, 30, 60, 90)
 APPROVALS = {
     'drafts':('Création et modification des brouillons','Concerne les nouvelles animations, les brouillons et leur duplication.'),
     'published':('Modification des animations publiées','Concerne les horaires, la liste d’attente et les autres réglages d’une animation déjà visible.'),
     'visibility':('Publication et retrait de publication','Concerne le passage d’un brouillon au site public et son retrait du catalogue.'),
+    'resources':('Ressources et maintenance','Concerne la disponibilité, les interventions et les créneaux de maintenance. Une remise en service reste une action humaine.'),
 }
 VISIBILITY_ACTIONS = ('animations.publish','animations.unpublish')
 KEY = re.compile(r'[A-Za-z0-9_-]{1,72}\Z')
@@ -145,6 +156,7 @@ def approval_settings(db, client):
     # The original column remains the setting for drafts. The other preferences
     # use the existing per-object settings store and need no backfill.
     return {'drafts':bool(client['require_approval']),
+            'resources':setting(db,f'mcp_approval_{client["id"]}_resources',str(client['require_approval']))!='0',
             **{key:setting(db,f'mcp_approval_{client["id"]}_{key}','1')!='0' for key in ('published','visibility')}}
 
 
@@ -152,7 +164,7 @@ def approval_required(db, client, action, state):
     options=approval_settings(db,client)
     if action in VISIBILITY_ACTIONS:return options['visibility']
     if action=='resources.edit':
-        return (setting(db,f'mcp_approval_{client["id"]}_resources',str(int(options['drafts'])))!='0'
+        return (options['resources']
                 or (state['resource']['announce'] and state['resource']['public_listed']))
     if action=='animations.edit' and state['online'] and state['online']['enabled']:return options['published']
     return options['drafts']
@@ -363,6 +375,9 @@ def check_animation_change(db, action, state, target, changes):
 def operation_result(row):
     result=dict(operation_id=row['id'],status=row['status'])
     result['resource_id' if row['target_resource'] else 'animation_id']=row['target_resource'] or row['target_id']
+    if row['action'].startswith('maintenance.') and row['after_state']:
+        record=json.loads(row['after_state'] or '{}').get('record')
+        if record:result['record_id']=record.get('intervention_uuid') or record.get('slot_uuid')
     return result
 
 
@@ -411,6 +426,17 @@ def validate_condition(state,fields):
 def apply_operation(db, operation, save, parser, now):
     data=json.loads(operation['submitted'])
     target=data.get('target')
+    from mcp_224 import PRIVATE,MAINTENANCE,state as extended_state,apply as apply_extended
+    if operation['action'] in (*PRIVATE,*MAINTENANCE):
+        current=extended_state(db,operation['action'],target,data['fields'])
+        if dump(current)!=operation['before_state']:
+            raise Refused('SOURCE_CHANGED','La fiche a été modifiée depuis la proposition.')
+        after,key=apply_extended(db,operation['action'],target,current,data['fields'])
+        db.execute("UPDATE mcp_operations SET status='applied',after_state=?,decided_at=? WHERE id=?",
+                   (dump(after),now,operation['id']))
+        event(db,operation['client_id'],operation['action'],'applied',operation['id'],now)
+        notify_operation(db,'mcp_change',operation,now)
+        return (operation_result(operation)|{'status':'applied'})|({'record_id':key} if key else {})
     if operation['action']=='resources.edit':
         state=resource_state(db,target)
         if dump(state)!=operation['before_state']:
@@ -460,7 +486,9 @@ def apply_operation(db, operation, save, parser, now):
 
 
 def submit(db, client, action, args, save, parser, now):
-    is_resource=action=='resources.edit'
+    from mcp_224 import PRIVATE,MAINTENANCE,state as extended_state,apply as apply_extended
+    is_resource=action in ('resources.edit',*MAINTENANCE)
+    extended=action in (*PRIVATE,*MAINTENANCE)
     target=args.get('resource_id' if is_resource else 'animation_id')
     data=dict(target=target,fields=args.get('fields',{}))
     group=args.get('group_key','')
@@ -483,7 +511,15 @@ def submit(db, client, action, args, save, parser, now):
             if previous and previous!=label:
                 raise Refused('GROUP_LABEL','Cet identifiant est déjà associé à un autre intitulé de groupe.')
     overlaps=[]
-    if is_resource:
+    if extended:
+        state=extended_state(db,action,target,data['fields'])
+        db.execute('SAVEPOINT validate_extended_mcp')
+        try:
+            apply_extended(db,action,target,state,data['fields'])
+        finally:
+            db.execute('ROLLBACK TO validate_extended_mcp')
+            db.execute('RELEASE validate_extended_mcp')
+    elif is_resource:
         state=resource_state(db,target)
         validate_condition(state,data['fields'])
         if not state['resource']['status']:
@@ -502,7 +538,15 @@ def submit(db, client, action, args, save, parser, now):
         (identifier,client['id'],request_key,fingerprint,group,digest(group),action,None if is_resource else target,
          target if is_resource else None,dump(data),dump(state),now))
     op=db.execute('SELECT * FROM mcp_operations WHERE id=?',(identifier,)).fetchone()
-    if approval_required(db,client,action,state):
+    # Private organization uses the existing draft/published approval levels.
+    # Maintenance uses the resource option, without ever changing public state.
+    if action in PRIVATE:
+        published=db.execute('SELECT enabled FROM animation_reservation_config WHERE service_id=?',(target,)).fetchone()
+        requires=approval_settings(db,client)['published' if published and published[0] else 'drafts']
+    elif action in MAINTENANCE:
+        requires=approval_settings(db,client)['resources']
+    else:requires=approval_required(db,client,action,state)
+    if requires:
         event(db,client['id'],action,'pending',identifier,now)
         notify_operation(db,'mcp_approval',op,now)
         return operation_result(op)|dict(overlaps=overlaps)
@@ -525,7 +569,7 @@ def legacy_restored(expected, actual, stamp):
     except (KeyError,TypeError,ValueError,OverflowError):return False
 
 
-def verify_undo_revision(db, op, live):
+def verify_undo_revision(db, op, live, *, private=False):
     """Follow the proven history, not a comparison that ignores all revisions."""
     if db.execute("SELECT 1 FROM mcp_operations WHERE target_id=? AND status='pending' LIMIT 1",(op['target_id'],)).fetchone():
         raise Refused('UNDO_PENDING','Une proposition MCP concernant cette animation attend une décision. Traitez-la d’abord.')
@@ -535,6 +579,7 @@ def verify_undo_revision(db, op, live):
     if not origin:raise changed
     expected=json.loads(op['after_state']); legacy=None
     stack=[op['id']]
+    from mcp_224 import PRIVATE
     events=db.execute("""SELECT o.id,o.action,o.status,o.undone_at,o.submitted,o.before_state,o.after_state,
         e.action AS event_action,e.happened_at FROM mcp_events e JOIN mcp_operations o ON o.id=e.operation_id
         WHERE o.target_id=? AND e.id>? AND ((e.result='applied' AND e.action=o.action) OR (e.result='ok' AND e.action='undo'))
@@ -542,13 +587,16 @@ def verify_undo_revision(db, op, live):
     def matches(observed):
         return legacy_restored(expected,observed,legacy) if legacy is not None else observed==expected
     for row in events:
+        if (row['action'] in PRIVATE)!=private:continue
         if row['event_action']=='undo':
             if len(stack)==1 or stack[-1]!=row['id'] or row['status']!='undone' or row['undone_at']!=row['happened_at']:
                 raise changed
-            if row['action'] not in ('animations.edit',*VISIBILITY_ACTIONS) or not row['before_state'] or not row['submitted']:
+            if row['action'] not in (PRIVATE if private else ('animations.edit',*VISIBILITY_ACTIONS)) or not row['before_state'] or not row['submitted']:
                 raise changed
             old=json.loads(row['before_state']); receipt=json.loads(row['submitted']).get('undo_restored')
-            if receipt is not None and business_state(receipt)!=business_state(old):raise changed
+            if private:
+                if receipt is None or {k:v for k,v in receipt['organization'].items() if k!='revision'}!={k:v for k,v in old['organization'].items() if k!='revision'}:raise changed
+            elif receipt is not None and business_state(receipt)!=business_state(old):raise changed
             expected=receipt or old
             legacy=None if receipt is not None else row['happened_at']
             stack.pop()
@@ -566,6 +614,21 @@ def undo(db, op, save, now):
     if op['status']!='applied' or op['undone_at'] or not op['after_state']:
         raise Refused('UNDO_UNAVAILABLE','Cette opération ne peut plus être annulée.')
     target=op['target_id'] or op['target_resource']
+    from mcp_224 import PRIVATE,MAINTENANCE,state as extended_state,undo as undo_extended
+    if op['action'] in (*PRIVATE,*MAINTENANCE):
+        old=json.loads(op['before_state']);after=json.loads(op['after_state'])
+        if op['action'] in PRIVATE:
+            live=extended_state(db,op['action'],target,{})
+            verify_undo_revision(db,op,live,private=True)
+            after=live
+        restored=undo_extended(db,op['action'],target,old,after)
+        if restored is not None:
+            payload=json.loads(op['submitted'])|{'undo_restored':restored}
+            db.execute('UPDATE mcp_operations SET submitted=? WHERE id=?',(dump(payload),op['id']))
+        db.execute("UPDATE mcp_operations SET status='undone',undone_at=? WHERE id=?",(now,op['id']))
+        event(db,op['client_id'],'undo','ok',op['id'],now)
+        notify_operation(db,'mcp_undo',op,now)
+        return
     if op['action']=='resources.edit':
         if dump(resource_state(db,target))!=op['after_state']:
             raise Refused('UNDO_CONFLICT','L’état de la ressource a changé. Rien n’a été remplacé.')
@@ -579,6 +642,10 @@ def undo(db, op, save, now):
         raise Refused('UNDO_DEPENDENCIES','Des inscriptions ou d’autres données sont liées à cette animation. Rien n’a été remplacé.')
     verify_undo_revision(db,op,snapshot(db,target))
     if op['action'] in ('animations.create','animations.duplicate'):
+        from animation_organization import state
+        private_state=state(db,target)
+        if private_state['notes'] or private_state['speakers']:
+            raise Refused('UNDO_DEPENDENCIES','Une organisation interne est associée à cette animation. Rien n’a été supprimé.')
         from family_reservations import delete_animation
         delete_animation(db,target)
     else:

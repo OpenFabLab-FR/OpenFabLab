@@ -6,6 +6,93 @@ from memberships import atomic
 from family_model import setting
 from reservations_sync import booking_counts
 
+# Same explicit status precedence as reservations_sync.booking_presence.
+# "absent"/"present" were used by older releases before is_present.
+CONFIRMATION_SQL = "b.status IN ('confirmed','present','absent')"
+PRESENT_SQL = f"({CONFIRMATION_SQL} AND coalesce(b.is_present,b.status='present')=1)"
+ABSENT_SQL = f"({CONFIRMATION_SQL} AND coalesce(b.is_present,CASE b.status WHEN 'absent' THEN 0 END)=0)"
+
+
+def observations(db, services, *, environment='production', category=''):
+    """Canonical participation counts; no writes, and no fabricated identities."""
+    data={s['id']:dict(s) for s in services}
+    ids=list(data)
+    result={}
+    for offset in range(0,len(ids),500):
+        batch=ids[offset:offset+500]
+        marks=','.join('?'*len(batch))
+        counted={r[0]:r[1:] for r in db.execute(f"""SELECT b.service_id,count(*),
+            coalesce(sum({PRESENT_SQL}),0),coalesce(sum({ABSENT_SQL}),0) FROM animation_bookings b
+            LEFT JOIN users u ON u.id=b.user_id
+            WHERE b.service_id IN ({marks}) AND {CONFIRMATION_SQL}
+            AND (? IS NULL OR b.environment=?) AND (?='' OR u.category=?)
+            GROUP BY b.service_id""",(*batch,environment,environment,category,category))}
+        anonymous={r[0]:r[1:] for r in db.execute(f"""SELECT s.id,w.quantity,c.walkin_count,
+            EXISTS(SELECT 1 FROM animation_bookings b WHERE b.service_id=s.id AND {CONFIRMATION_SQL})
+            FROM fablab_services s LEFT JOIN animation_walkins w ON w.service_id=s.id
+            LEFT JOIN animation_reservation_config c ON c.service_id=s.id
+            WHERE s.id IN ({marks})""",batch)}
+        for key in batch:
+            confirmed,present,absent=counted.get(key,(0,0,0))
+            stored,old,has_bookings=anonymous[key]
+            walkins=(stored if stored is not None else old) or 0
+            # Old services can have just a recorded gross total. Preserve it as
+            # undetailed; do not infer an anonymous component by subtraction.
+            legacy=(data[key].get('actual_participants') or 0) if (
+                not category and stored is None and not walkins and not has_bookings) else 0
+            has_count=stored is not None or bool(walkins or legacy or present or absent)
+            if category:walkins=0
+            unknown=confirmed-present-absent
+            result[key]=dict(confirmed=confirmed,registered_present=present,anonymous=walkins,
+                historical_present=legacy,actual=present+walkins+legacy,absent=absent,expected=unknown,
+                provisional=bool(unknown or not has_count))
+    return result
+
+
+def ratio(a,b):
+    return round(a*100/b,1) if b and b>0 else None
+
+
+def capacity_for(db, service, config):
+    if config is not None and config['booking_mode']=='slots':
+        return db.execute('SELECT sum(capacity) FROM animation_slots WHERE service_id=? AND active=1',
+                          (service['id'],)).fetchone()[0]
+    return config['capacity'] if config is not None and config['capacity'] is not None else service['expected_participants']
+
+
+def presentation(db, service, counts, capacity, *, now=None, zone=None):
+    """Use the structure clock, not the state of the registration window."""
+    from statistics_quality import animation_end, local_zone
+    now=now or datetime.now(timezone.utc)
+    zone=zone or local_zone(db)
+    end=animation_end(db,service,zone)
+    try:
+        start=datetime.fromisoformat(service['service_date']+'T'+(service['start_time'] or '00:00')).replace(tzinfo=zone)
+    except (ValueError,TypeError):
+        start=None
+    stage=('ended' if end is not None and end<=now else
+           'future' if start is not None and start>now else
+           'ongoing' if start is not None and end is not None else 'undated')
+    capacity=capacity if capacity and capacity>0 else None
+    return dict(counts,stage=stage,capacity=capacity,occupation=ratio(counts['actual'],capacity) if stage=='ended' else None,
+                unoccupied=max(0,capacity-counts['actual']) if capacity and stage=='ended' else None,
+                excess=max(0,counts['actual']-capacity) if capacity and stage=='ended' else None,
+                reservation_rate=ratio(counts['confirmed'],capacity),
+                attendance_rate=ratio(counts['registered_present'],counts['registered_present']+counts['absent']))
+
+
+def period_observations(db,start,end,category='',now=None):
+    from statistics_quality import local_zone
+    services=db.execute("""SELECT s.* FROM fablab_services s
+        LEFT JOIN animation_reservation_config c ON c.service_id=s.id
+        WHERE s.service_type='animation' AND s.service_date BETWEEN ? AND ?
+        AND (c.environment='production' OR c.environment IS NULL)""",(start,end)).fetchall()
+    data=observations(db,services,category=category)
+    zone=local_zone(db)
+    now=now or datetime.now(timezone.utc)
+    return {s['id']:detail for s in services
+            if (detail:=presentation(db,s,data[s['id']],None,now=now,zone=zone))['stage'] in ('ended','ongoing')}
+
 
 def stamp():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')

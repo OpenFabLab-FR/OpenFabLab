@@ -157,7 +157,8 @@ final class OpenFabLab_Public {
             'language'=>get_option('openfablab_public_language','fr'),'bookingPage'=>get_option('openfablab_booking_page',''),
             'showMachinesTitle'=>self::show_machines_title(),
             'showMachinesCategory'=>self::show_machines_category(),
-            'experience'=>json_decode(file_get_contents(__DIR__.'/../languages/experience-219.json'),true) ?: []],
+            'experience'=>json_decode(file_get_contents(__DIR__.'/../languages/experience-219.json'),true) ?: [],
+            'booking'=>json_decode(file_get_contents(__DIR__.'/../languages/experience-227.json'),true) ?: []],
             JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).';','before');
     }
     public static function initialize_display_settings() {

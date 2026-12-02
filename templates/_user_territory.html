@@ -1,0 +1,39 @@
+<details class="admin-section settings-disclosure" id="territory-user"{% if territorial_status in ('unresolved','ambiguous') or request.args.get('territoire')=='1' %} open{% endif %}>
+    <summary>Rattachement territorial</summary>
+    <dl class="ofl-territory-pair">
+        <div><dt>Commune déclarée</dt><dd>{{ territorial_declared|join(' · ') or '—' }}</dd></div>
+        <div><dt>Commune identifiée</dt><dd>{{ territorial_identified or '—' }}</dd></div>
+        <div><dt>Intercommunalité</dt><dd>{{ territorial_epci or '—' }}</dd></div>
+    </dl>
+    {% if not territorial_has_catalogue %}
+        <p class="form-help">Le référentiel local des communes n’a pas encore été chargé.</p>
+        <a class="admin-button secondary compact" href="{{ url_for('admin_territory_configuration') }}">Configurer les territoires</a>
+    {% else %}
+        <p class="form-help">{{ _({'manual':'Correspondance corrigée manuellement','automatic':'Correspondance automatique','blank':'Commune non renseignée','unresolved':'Commune non identifiée avec certitude','ambiguous':'Plusieurs communes correspondent'}[territorial_status]) }}</p>
+        {% if territorial_previous and territorial_status!='manual' %}<p class="form-help">Une ancienne correction ne correspond plus aux coordonnées déclarées.</p>{% endif %}
+        <details class="settings-disclosure">
+            <summary>Corriger la correspondance</summary>
+            <p class="form-help">Cette correction ne modifie pas la commune déclarée par l’usager.</p>
+            <form method="post" action="{{ url_for('admin_territory_user',user_id=user.id,territoire=1) }}" class="admin-form">
+                <input name="evolution_csrf" type="hidden" value="{{ evolution_csrf }}">
+                <input name="territory_snapshot" type="hidden" value="{{ territorial_snapshot }}">
+                <div data-name-picker data-commune-picker data-url="{{ url_for('admin_territory_communes') }}" data-initial="[]" data-limit="1"
+                     data-choose="{{ _('Choisir') }}" data-remove="{{ _('Retirer') }}" data-empty="{{ _('Aucune commune trouvée') }}" data-error="{{ _('La recherche est momentanément indisponible.') }}">
+                    <div data-picker-fallback><input type="hidden" name="territory_commune"><noscript>Activez JavaScript pour rechercher une commune.</noscript></div>
+                    <div data-picker-interface hidden>
+                        <ul class="ofl-picker-list" data-picker-selected></ul>
+                        <label class="form-field"><span>Rechercher une commune</span><input type="search" data-picker-input maxlength="100" placeholder="Nom, code postal ou intercommunalité" autocomplete="off"></label>
+                        <p class="form-help" data-picker-status role="status"></p><ul class="ofl-picker-list" data-picker-results></ul>
+                    </div>
+                </div>
+                <div class="form-actions"><button class="admin-button primary compact" type="submit" data-save-commune disabled>Enregistrer la correspondance</button></div>
+            </form>
+        </details>
+        {% if territorial_previous %}
+            <form method="post" action="{{ url_for('admin_territory_user',user_id=user.id) }}" class="form-actions">
+                <input name="evolution_csrf" type="hidden" value="{{ evolution_csrf }}"><input name="territory_commune" type="hidden" value="">
+                <button class="admin-button secondary compact">Revenir à la correspondance automatique</button>
+            </form>
+        {% endif %}
+    {% endif %}
+</details>

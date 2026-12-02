@@ -13,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-SCHEMA = 30
+SCHEMA = 31
 POLICIES = {'none':__ui_native__('Aucun'), 'email':__ui_native__('E-mail'), 'phone':__ui_native__('Téléphone'),
             'either':__ui_native__('E-mail ou téléphone'), 'both':__ui_native__('E-mail et téléphone')}
 DEFAULTS = {'family_autonomy_age':'15', 'family_responsible_age':'18',
@@ -45,6 +45,8 @@ def backup_before(db, path):
         validate(db)
         from mcp_schema import validate as validate_mcp
         validate_mcp(db)
+        from v224_schema import validate as validate_224
+        validate_224(db)
         return
     if version > SCHEMA:
         raise RuntimeError('Base plus récente que ce runtime ; démarrage refusé.')
@@ -53,7 +55,7 @@ def backup_before(db, path):
         return None
     root = Path(path).parent / 'migration-backups'
     root.mkdir(mode=0o700, exist_ok=True)
-    target = root / (('before-2.19-schema-' if version==29 else 'before-2.17-schema-' if version==28 else 'before-2.15.4-schema-' if version==27 else 'before-2.15.3-schema-' if version==26 else 'before-2.15-schema-' if version==25 else 'before-2.14.4-schema-' if version==24 else 'before-2.14.1-schema-' if version==23 else 'before-2.14-schema-' if version==22 else 'before-2.11-schema-' if version==21 else 'before-2.10-schema-' if version==20 else 'before-2.8-schema-') + str(version) + '-' + uuid4().hex + '.db')
+    target = root / (('before-2.24-schema-' if version==30 else 'before-2.19-schema-' if version==29 else 'before-2.17-schema-' if version==28 else 'before-2.15.4-schema-' if version==27 else 'before-2.15.3-schema-' if version==26 else 'before-2.15-schema-' if version==25 else 'before-2.14.4-schema-' if version==24 else 'before-2.14.1-schema-' if version==23 else 'before-2.14-schema-' if version==22 else 'before-2.11-schema-' if version==21 else 'before-2.10-schema-' if version==20 else 'before-2.8-schema-') + str(version) + '-' + uuid4().hex + '.db')
     with sqlite3.connect(target) as copy:
         db.backup(copy)
         if copy.execute('PRAGMA integrity_check').fetchone()[0] != 'ok' or copy.execute('PRAGMA foreign_key_check').fetchall():
@@ -63,13 +65,15 @@ def backup_before(db, path):
 
 
 def migrate(db, fail_after=None):
-    """Add the MCP tables without rewriting business rows on schema 29."""
+    """Add tables without rewriting business rows on a recent schema."""
     version = db.execute('PRAGMA user_version').fetchone()[0]
     if version==SCHEMA:
         from account_schema import validate
         validate(db)
         from mcp_schema import validate as validate_mcp
         validate_mcp(db)
+        from v224_schema import validate as validate_224
+        validate_224(db)
         return
     if version not in range(14, SCHEMA):
         # Earlier schemas must first complete the existing evolution migration.
@@ -86,7 +90,8 @@ def migrate(db, fail_after=None):
         from mcp_schema import ensure as ensure_mcp
         from resource_profile import ensure as ensure_resource_profiles
         from update_preferences import ensure as ensure_release_discovery
-        if version in (24,25,26,27,28,29):
+        from v224_schema import ensure as ensure_224
+        if version >= 24:
             # A current source needs only this additive migration. Do not replay
             # older historical seeding (ages/attendance/defaults) on new rows.
             if version < 26:
@@ -97,9 +102,11 @@ def migrate(db, fail_after=None):
             if version<27:ensure_2153(db)
             if version<28:ensure_2154(db)
             if version<29:ensure_online(db)
-            ensure_mcp(db)
-            ensure_resource_profiles(db)
-            ensure_release_discovery(db)
+            if version<30:
+                ensure_mcp(db)
+                ensure_resource_profiles(db)
+                ensure_release_discovery(db)
+            ensure_224(db)
             if fail_after:fail_after(db)
             if db.execute('PRAGMA foreign_key_check').fetchall() or db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':
                 raise RuntimeError('Migration des ressources refusée : intégrité invalide.')
@@ -182,6 +189,7 @@ def migrate(db, fail_after=None):
         ensure_mcp(db)
         ensure_resource_profiles(db)
         ensure_release_discovery(db)
+        ensure_224(db)
         if fail_after:
             fail_after(db)
         if db.execute('PRAGMA foreign_key_check').fetchall() or db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
@@ -289,7 +297,7 @@ def apply_details(db, user_id, values, *, notify_links=True):
                (user_id,int(state(db,user)=='responsible')))
 
 
-def validate_form(db, form, data, errors, current_id=None, public=False, *, online_guardian=None):
+def validate_form(db, form, data, errors, current_id=None, public=False, *, online_guardian=None, role=None):
     """Only new records are required to comply; historical accounts remain usable."""
     current = db.execute('SELECT * FROM users WHERE id=?',(current_id,)).fetchone() if current_id else None
     exact = str(form.get('birth_date','')).strip()
@@ -330,9 +338,13 @@ def validate_form(db, form, data, errors, current_id=None, public=False, *, onli
             errors.append('Pour un nouvel usager mineur, cochez « Je suis mineur » et indiquez sa date de naissance.')
         if state(db,data)=='dependent' and not data['responsible_ids']:
             errors.append('Choisissez au moins un responsable rattaché avant de créer cette fiche.')
-        missing = missing_contacts(contact_policy(db,data),data)
+        from data_collection import may_override, missing_contact
+        missing = missing_contact(db,data,data['responsible_ids'])
         if missing:
-            errors.append('Coordonnées obligatoires : '+', '.join(missing)+'.')
+            if not public and may_override(db,role) and form.get('collection_contact_override')=='1':
+                data['collection_contact_exception']=True
+            else:
+                errors.append('Coordonnées obligatoires : '+', '.join(missing)+'.')
 
 
 def observe_ages(db, today=None, notify=None):

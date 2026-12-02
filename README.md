@@ -1,7 +1,9 @@
 # OpenFabLab
 
-**Version stable 2.23** · SQLite **30** · plugin WordPress facultatif **2.20** · agent facultatif **1.2**.
-Depuis la 2.18, la [mise à jour directe](docs/upgrade-2.23.md) passe de SQLite 29 à 30.
+**Version stable 2.27** · SQLite **31** · plugin WordPress facultatif **2.27** · agent facultatif **1.2**.
+
+Les [nouveautés depuis la 2.23](docs/version-2.27.md) couvrent les comptes, les réservations WordPress, l’organisation des animations, les bilans, la carte territoriale et le connecteur MCP.
+La [mise à jour directe](docs/upgrade.md) passe à SQLite 31 depuis les stables 2.23 (schéma 30) et 2.18 (schéma 29).
 Une installation au schéma 28 doit d’abord suivre le [parcours historique vers la 2.18](docs/upgrade-2.18.md).
 
 **Le logiciel qui facilite l’accueil, l’organisation et le suivi de votre FabLab.**
@@ -12,7 +14,7 @@ logiciel est libre (MIT), modulaire et auto-hébergeable : vous choisissez les
 fonctions utiles à votre atelier et l’équipement qui héberge vos données.
 
 [Site officiel](https://openfablab.fr) ·
-[Télécharger OpenFabLab 2.23](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.23) ·
+[Télécharger OpenFabLab 2.27](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.27) ·
 [Documentation](docs/index.md) · [Licence MIT](LICENSE)
 
 ## Pour quels lieux ?
@@ -57,7 +59,7 @@ La borne est conçue pour le tactile et l’administration s’adapte aux petits
    [Synology](docs/installation-synology.md), [Linux](docs/installation-linux.md),
    [Raspberry Pi 64 bits](docs/installation-raspberry-pi.md) ou
    [Windows avec environnement Linux](docs/installation-windows.md).
-2. Téléchargez `OpenFabLab-2.23.zip`, vérifiez son SHA-256 et suivez le
+2. Téléchargez `OpenFabLab-2.27.zip`, vérifiez son SHA-256 et suivez le
    [démarrage sur un stockage neuf](docs/installation.md).
 3. Créez le premier PIN sur le réseau autorisé, suivez l’assistant, puis
    [configurez la borne et ouvrez les modules utiles](docs/prise-en-main-2.16.md).
@@ -67,10 +69,10 @@ et choisissez [la procédure de mise à jour](docs/upgrade.md). Le kit
 d’activation est séparé ; [l’agent](docs/update-agent.md) est facultatif et le
 service web n’accède pas au socket Docker.
 
-La **2.23** utilise SQLite **30**. Le trajet OTA 2.21 → 2.23 a été validé en
-production ; le trajet public **2.18 → 2.23** a été vérifié sur un banc
-isolé avec le ZIP exact et l’agent 1.2. Le [guide WordPress](docs/wordpress.md)
-décrit les quatre shortcodes de Reservations 2.20.
+La **2.27** utilise SQLite **31**. Les mises à jour depuis les stables
+**2.23** et **2.18** ont été qualifiées sur un banc isolé avec le ZIP exact
+et l’agent 1.2. Le [guide WordPress](docs/wordpress.md) décrit les quatre
+shortcodes de Reservations 2.27.
 
 ## Participer
 

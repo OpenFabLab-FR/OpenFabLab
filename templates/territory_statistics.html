@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Rayonnement territorial · OpenFabLab{% endblock %}
+{% block body_class %}admin-page statistics-page territory-page operations-page{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='territories.css') }}"><script defer src="{{ url_for('static',filename='territories.js') }}"></script>{% endblock %}
+{% block content %}
+<section class="content-heading">
+  <p class="eyebrow">Fréquentation</p><h1>Rayonnement territorial</h1>
+  <p>Comprenez d’où viennent les publics du FabLab, par commune et par intercommunalité.</p>
+</section>
+{% include "_admin_nav.html" %}{% include "_frequency_nav.html" %}
+<section class="admin-section">
+  <div class="section-heading">
+    <h2>Filtres</h2>
+    <div class="form-actions">
+      <a class="admin-button secondary compact" href="{{ url_for('admin_territory_configuration') }}">Configurer les territoires</a>
+      <a class="admin-button secondary compact" href="{{ url_for('admin_territory_unmatched') }}">Communes à vérifier</a>
+      {% if data and data.geo %}<a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics_svg',debut=start,fin=end,categorie=category,indicateur=indicator,mode=mode,territoire=scope) }}">Exporter la carte (SVG)</a>{% endif %}
+    </div>
+  </div>
+  <form class="operations-filter" method="get" action="{{ url_for('admin_territory_statistics') }}">
+    <label class="form-field"><span>Du</span><input type="date" name="debut" value="{{ start }}" required></label>
+    <label class="form-field"><span>Au</span><input type="date" name="fin" value="{{ end }}" required></label>
+    <label class="form-field"><span>Indicateur</span><select name="indicateur">{% for key,label in indicators.items() %}<option value="{{ key }}"{% if key==indicator %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>
+    <label class="form-field"><span>Catégorie</span><select name="categorie"><option value="">Toutes</option>{% for item in categories %}<option value="{{ item[0] }}"{% if category==item[0] %} selected{% endif %}>{{ item[1] }}</option>{% endfor %}</select></label>
+    <label class="form-field"><span>Représentation</span><select name="mode"><option value="commune">Par commune</option><option value="epci"{% if mode=='epci' %} selected{% endif %}>Par intercommunalité</option></select></label>
+    <label class="form-field"><span>Carte</span><select name="territoire"><option value="">Tous les territoires</option><option value="main"{% if scope=='main' %} selected{% endif %}>Territoire principal</option><option value="partners"{% if scope=='partners' %} selected{% endif %}>Territoires partenaires</option></select></label>
+    <button class="admin-button primary compact" type="submit">Afficher</button>
+  </form>
+</section>
+{% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% endif %}
+{% if data %}
+<section class="admin-section">
+  <div class="section-heading">
+    <div><p class="eyebrow">{{ _(indicators[indicator]) }}</p><h2>Carte des territoires</h2></div>
+    {% if data.geo %}<div class="form-actions" data-map-actions aria-label="Zoom sur la carte">
+      <button type="button" class="admin-button secondary compact" data-map-zoom="in" aria-label="Agrandir">+</button>
+      <button type="button" class="admin-button secondary compact" data-map-zoom="out" aria-label="Réduire">−</button>
+      <button type="button" class="admin-button secondary compact" data-map-zoom="reset">Recentrer</button>
+    </div>{% endif %}
+  </div>
+  {% if data.geo %}
+    <div class="ofl-territory-map">
+      {% set every=data.geo[mode] %}
+      {% set items=(every|selectattr('main')|list if scope=='main' else every|rejectattr('main')|list if scope=='partners' else every) %}
+      {% set maximum=[every|map(attribute='count')|max|default(1),1]|max %}
+      <svg viewBox="0 0 900 530" data-territory-svg{% if mode=='epci' %} data-epci-map{% endif %} role="group" aria-label="Carte interactive des territoires sélectionnés">
+        {% for item in items %}
+        <path d="{{ item.path }}" class="district{% if item.main %} main{% endif %}" fill-rule="evenodd" style="--intensity:{{ [0.12,item.count/maximum]|max if item.count else 0 }}"
+              tabindex="0" role="button" data-territory-item data-name="{{ item.name }}" data-parent="{{ item.parent }}" data-count="{{ item.count }}" data-share="{{ item.share|stats_number if item.share is not none else '—' }}"
+              aria-label="{{ item.name }} : {{ item.count }}"><title>{{ item.name }} · {{ item.count }}</title></path>
+        {% endfor %}
+        {% if mode=='commune' %}{% for item in data.geo.epci if not scope or (scope=='main')==item.main %}<path d="{{ item.path }}" class="boundary{% if item.main %} main{% endif %}"/>{% endfor %}{% endif %}
+        {% for item in items if item.map_label %}<text x="{{ item.x }}" y="{{ item.y }}" text-anchor="middle">{{ item.map_label }}</text>{% endfor %}
+      </svg>
+      <p class="map-selection" aria-live="polite" data-map-selection data-denominator="{{ data.total }}">Choisissez une zone pour voir son résultat. Vous pouvez déplacer la carte après avoir zoomé.</p>
+    </div>
+    <div class="territory-legend"><span>0</span><span class="territory-ramp"></span><span>{{ maximum if items|sum(attribute='count') else 0 }}</span><span>· Échelle commune aux territoires affichés</span></div>
+    <p class="form-help">{% for item in data.geo.epci %}{% if not loop.first %} · {% endif %}<strong>{{ item.name }}</strong> ({{ _('principal') if item.main else _('partenaire') }}){% endfor %}</p>
+  {% else %}<p class="form-help">Configurez les territoires puis actualisez les contours pour afficher la carte.</p>{% endif %}
+  {% if data.missing_contours %}<p class="form-help">Certains territoires n’ont pas encore de contours locaux.</p>{% endif %}
+  <p class="form-help">{{ attribution }}{% if data.dates %} · {{ data.dates|unique|join(', ') }}{% endif %}. <a href="{{ source }}" rel="noopener noreferrer">Source des contours</a></p>
+</section>
+<section class="admin-section">
+  <h2>Synthèse territoriale</h2>
+  <div class="annual-summary-grid">
+    <article><strong>{{ data.total }}</strong><span>Total de la période</span></article>
+    <article><strong>{{ data.referenced }}</strong><span>Communes identifiées</span></article>
+    <article><strong>{% if data.filled_percent is not none %}{{ data.filled_percent|stats_number }} %{% else %}—{% endif %}</strong><span>Communes renseignées (même non identifiées)</span></article>
+  </div>
+  <div class="table-scroll"><table><thead><tr><th>Territoire</th><th>Valeur</th><th>Part du total ({{ data.total }})</th></tr></thead><tbody>
+    {% for item in data.territories %}<tr><th scope="row">{{ _(item.name) }}</th><td>{{ item.count }}</td><td>{% if data.total %}{{ (100*item.count/data.total)|round(1)|stats_number }} %<span class="operations-bar"><span style="width:{{ 100*item.count/data.total }}%"></span></span>{% else %}—{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="form-help">La part est calculée sur le total filtré, y compris les communes manquantes ou non identifiées. La carte ne représente que les territoires choisis.</p>
+  <details class="operations-disclosure">
+    <summary>Classement par commune ({{ data.referenced }})</summary>
+    <div class="table-scroll"><table><thead><tr><th>Code INSEE</th><th>Commune</th><th>Valeur</th></tr></thead><tbody>
+    {% for item in data.communes %}<tr><td>{{ item.code }}</td><th scope="row">{{ item.name }}</th><td>{{ item.count }}</td></tr>{% else %}<tr><td colspan="3">Aucune commune identifiée pour ces filtres.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+  <div class="form-actions">
+    {% for key,label in [('commune','CSV des communes'),('epci','CSV des intercommunalités')] %}
+      <a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics_csv',debut=start,fin=end,categorie=category,indicateur=indicator,mode=key) }}">{{ _(label) }}</a>
+    {% endfor %}
+  </div>
+  <p class="form-help">Les CSV de diffusion masquent les effectifs inférieurs à cinq et regroupent les autres valeurs par tranches. Le détail à l’écran est réservé à l’administration.</p>
+</section>
+{% endif %}
+{% endblock %}

@@ -24,6 +24,7 @@
  if(language==='en')Object.assign(translations,window.OpenFabLabEnglish||{},catalogs.en||{});
  else {for(const key of Object.keys(translations))delete translations[key];Object.assign(translations,catalogs[language]||{});}
  Object.assign(translations,cfg.experience?.[language]||{});
+ Object.assign(translations,cfg.booking?.[language]||{});
  const patterns=Object.entries(translations).filter(([key])=>/\{\d+\}/.test(key)).map(([key,value])=>{
   const fields=[...key.matchAll(/\{(\d+)\}/g)].map(match=>match[1]);
   const source=key.split(/\{\d+\}/).map(piece=>piece.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('([\\s\\S]*?)');
@@ -183,7 +184,21 @@
   }
   render();
  }
- window.OpenFabLabPublicI18n={t,get language(){return language;},extend:map=>{if(language==='en')Object.assign(translations,map);},ready,
+ function bookingState(item,waitlist=item.waitlist_enabled){
+   return item.availability_state||(item.available>0?'available':waitlist?'waiting':'full');
+ }
+ function bookingMode(animation,slotId,count){
+   const slot=animation.booking_mode==='slots'?animation.slots?.find(s=>s.slot_uuid===slotId):animation;
+   if(!slot)return 'choose';
+   if(!count)return 'choose';
+   const state=bookingState(slot,animation.waitlist_enabled);
+   if(state==='available'&&slot.available>=count)return 'reservation';
+   if((state==='available'||state==='waiting')&&animation.waitlist_enabled&&
+       (!Number.isInteger(slot.waiting_limit)||slot.waiting_limit-(slot.waiting||0)>=count))return 'waiting';
+   return 'closed';
+ }
+ const bookingLabel=mode=>mode==='waiting'?'Confirmer mon inscription en liste d’attente':'Confirmer ma réservation';
+ window.OpenFabLabPublicI18n={t,get language(){return language;},extend:map=>{if(language==='en')Object.assign(translations,map);},ready,bookingState,bookingMode,bookingLabel,
   selector:(root)=>{const header=node('div',undefined,'ofl-module-toolbar');header.append(node('h2',t('Réservations des animations')));root.prepend(header);ready(root,header);return header;}};
  window.OpenFabLabPublicI18n.calendar=(root,value)=>{
   if(!value?.ics||typeof value.ics!=='string'||value.ics.length>100000||!value.ics.startsWith('BEGIN:VCALENDAR'))return;

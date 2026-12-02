@@ -1,10 +1,13 @@
 # Sauvegarder et restaurer OpenFabLab
 
-Pour la stable **2.23**, suivez le [guide de mise à jour et de retour arrière](upgrade-2.23.md#revenir-en-arrière).
-Gardez une sauvegarde complète indépendante. Conservez ensemble la **PRE**,
-le runtime et les réglages de la version de départ : la 2.18 ne doit jamais
-ouvrir la base migrée au schéma 30. La **POST** sert à restaurer la 2.23.
-Préservez les écritures reçues après la PRE avant de décider d’une restauration.
+Pour la [mise à jour vers 2.27](upgrade.md), la sauvegarde **PRE** contient
+le schéma de départ : **29** en 2.18, **30** en 2.23, **31** en 2.24 à 2.26.
+La **POST** correspond à la 2.27 au schéma **31**. Conservez aussi une copie
+complète indépendante. Ne restaurez jamais la PRE avec le runtime 2.27
+pour revenir à l’ancienne version : remettez le lot de départ correspondant.
+Sauvegardez l’état courant et protégez les écritures postérieures à la PRE
+avant toute décision de restauration. N’ouvrez pas une base migrée avec
+l’ancien runtime.
 
 ## Référence historique : OpenFabLab 2.16.0
 

@@ -127,7 +127,7 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
             else:
                 schedule_item(row['title'],row['service_date']+('T'+row['start_time'] if row['start_time'] else ''),'Animation',link)
             animation_count+=int(len(upcoming)>before)
-        cards.append(dict(title='Animations à venir',icon='▤',count=animation_count,url=url_for('admin_services')))
+        cards.append(dict(title='Animations à venir',icon='▤',count=animation_count,detail=native('14 prochains jours'),url=url_for('admin_services')))
     if modules['frequency'] and schedule:
         from openlab_openings import day_schedule
         week={i:row for i,row in enumerate(schedule)}

@@ -1,0 +1,55 @@
+.operations-filter{display:flex;flex-wrap:wrap;align-items:end;gap:.8rem;margin:.8rem 0}
+.operations-filter fieldset{border:none;margin:0;padding:0;min-width:0}
+.operations-filter legend{font-weight:750;padding:0;margin:.4rem 0}
+.operations-filter .form-field{min-width:8.5rem;max-width:100%;flex:1}
+.operations-filter input,.operations-filter select{min-height:2.65rem;color:var(--text,#213139);background:#fff;border:1px solid #cbd9de;border-radius:.6rem;padding:.55rem .65rem;font:inherit;width:100%}
+.operations-disclosure{border-top:1px solid #dce6e8;margin:1rem 0;padding:.8rem 0 0}
+.operations-disclosure summary{cursor:pointer;font-weight:750}
+.operations-bar{display:block;width:100%;max-width:11rem;height:.35rem;background:#e9eff0;border-radius:1rem;margin-top:.35rem;overflow:hidden}
+.operations-bar span{display:block;height:100%;background:#247995}
+.operations-bar.reference span{background:#6e8c8e}
+.ofl-territory-map{margin:.6rem 0;background:#f4f8f9;border:1px solid #d7e3e7;border-radius:.95rem;overflow:hidden}
+.ofl-territory-map svg{display:block;width:100%;max-height:38rem;min-height:12rem;touch-action:pan-y}
+.ofl-territory-map .district{fill:color-mix(in srgb,#226d87 calc(var(--intensity)*100%),#edf4f3);stroke:#6d8c96;stroke-width:1;vector-effect:non-scaling-stroke;cursor:pointer}
+.ofl-territory-map [data-epci-map] .district.main,.ofl-territory-map .boundary.main{stroke:#224b69;stroke-width:2.1;stroke-dasharray:none}
+.ofl-territory-map .district:hover,.ofl-territory-map .district:focus-visible,.ofl-territory-map .district[aria-pressed=true]{stroke:#824516;stroke-width:2.8;outline:none}
+.ofl-territory-map .boundary{fill:none;stroke:#58847d;stroke-width:1.8;stroke-dasharray:4 2;vector-effect:non-scaling-stroke;pointer-events:none}
+.ofl-territory-map text{font-size:14px;font-weight:700;fill:#243946;paint-order:stroke;stroke:#f5fbfc;stroke-width:3;stroke-linejoin:round;pointer-events:none}
+.map-selection{padding:.75rem 1rem;margin:0;border-top:1px solid #d7e3e7;min-height:3rem;background:#fff}
+.territory-legend{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;color:#445965;font-size:.9rem}
+.territory-ramp{width:7rem;height:.65rem;border:1px solid #aec3ca;border-radius:1rem;background:linear-gradient(90deg,#edf4f3,#226d87)}
+.ofl-reservation-list{padding:0;margin:.4rem 0 0;list-style:none}
+.ofl-reservation-list-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) max-content;gap:.55rem 1rem;align-items:center;padding:.8rem 0;border-top:1px solid #e1eaec}
+.ofl-reservation-list-row h3{margin:0;font-size:1.04rem;overflow-wrap:anywhere}
+.ofl-reservation-list-row :is(.form-help,p){margin:.18rem 0}
+.ofl-reservation-load .operations-bar{margin:.28rem 0}
+.ofl-reservation-state{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:.45rem}
+.ofl-reservation-state span{white-space:normal;max-width:15rem;text-align:center}
+.ofl-reservation-list-row[data-registration-state=not_open] .service-type{background:#f0f3f5;color:#43535b}
+@media(max-width:48rem){
+  .ofl-reservation-list-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .ofl-reservation-state{grid-column:1/-1;justify-content:space-between}
+}
+@media(max-width:26rem){
+  .ofl-reservation-list-row{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:39rem){
+  .operations-filter fieldset,.operations-filter .form-field{flex-basis:45%}
+  .ofl-territory-map svg{min-height:13rem}
+  .ofl-territory-map text{font-size:19px}
+  .ofl-territory-map [data-epci-map] text{font-size:32px;stroke-width:6px}
+}
+@media(max-width:57rem){
+  .operations-page :is(.admin-tabs,.admin-subtabs){flex-wrap:wrap;justify-content:flex-start}
+  .operations-page :is(.admin-tab,.admin-subtab){flex:0 0 auto}
+}
+@media(max-width:32rem){
+  .operations-page .admin-section{min-width:0;max-width:100%}
+  .operations-page .operations-filter fieldset{flex:1 1 100%;max-width:100%}
+  .operations-page .operations-filter fieldset .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .operations-page .operations-filter fieldset .form-field{min-width:0}
+  .operations-page .table-scroll{overflow-x:auto;max-width:100%;margin-inline:0}
+  .operations-page .annual-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .operations-page .annual-summary-grid article{min-width:0;overflow-wrap:anywhere}
+}
+@media print{.territory-page .operations-filter,.territory-page [data-map-actions],.territory-page nav{display:none}.ofl-territory-map{print-color-adjust:exact}}

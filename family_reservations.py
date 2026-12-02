@@ -158,6 +158,9 @@ def _store(db, owner_id, people, details, service, slot_uuid, environment, reque
         from waitlist_limits import require_room
         require_room(db,service,len(people),slot_uuid,environment)
     group=str(uuid4());now=family.timestamp()
+    if environment=='production':
+        from booking_milestones import before_first
+        before_first(db,service['service_id'])
     for person in people:
         guest=source=='guest_wordpress'
         db.execute('''INSERT INTO animation_bookings(external_uuid,service_id,environment,first_name,last_name,birth_year,email,phone,status,link_status,public_id,user_id,group_uuid,source,is_present,created_at,updated_at,slot_uuid,guest_birth_date)
@@ -166,6 +169,9 @@ def _store(db, owner_id, people, details, service, slot_uuid, environment, reque
              'visitor' if guest else 'registered',person['public_id'],person['id'],group,'family_'+source,None,now,now,slot_uuid or None,person['birth_date'] if guest else None))
     db.execute('INSERT INTO family_booking_requests VALUES(?,?,?,?,?,?)',(request_key,fingerprint,owner_id,group,source,now))
     waiting.create_group(db,group,owner_id,service['service_id'],slot_uuid,environment,state,details)
+    if environment=='production':
+        from booking_milestones import observe
+        observe(db,service['service_id'],now,state=='confirmed')
     return result(db,group)
 
 

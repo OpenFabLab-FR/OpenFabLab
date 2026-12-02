@@ -1,0 +1,115 @@
+{% from '_statistics_226.html' import number, duration, rate, stage, facts_rows %}
+{% set a=result.current %}{% set b=result.reference %}
+{% set common=dict(debut=current[0],fin=current[1],reference_debut=reference[0],reference_fin=reference[1],categorie=category,seuil=regular) %}
+{% macro metric(key,label) %}
+{% set change=result.deltas[key] %}
+<article><h3>{{ _(label) }}</h3><strong>{{ duration(a[key]) if key=='presence_minutes' else number(a[key]) }}</strong>
+<small>{% if change.percent is not none %}{{ '+' if change.percent>0 else '' }}{{ rate(change.percent) }} · {% elif change.difference is not none and change.difference %}{{ '+' if change.difference>0 else '' }}{{ duration(change.difference) if key=='presence_minutes' else number(change.difference) }} · {% endif %}{{ _('Référence : {0}',duration(b[key]) if key=='presence_minutes' else number(b[key])) }}</small></article>
+{% endmacro %}
+{% macro comparison(keys,title) %}
+<section class="admin-section"><h2>{{ _(title) }}</h2>
+<ul class="ofl-stat-comparison">
+{% for key in keys %}
+  {% set change=result.deltas[key] %}
+  <li><strong>{{ _(metrics[key] if key!='presence_minutes' else 'Temps de présence') }}</strong>
+  <dl><div><dt>Période analysée</dt><dd>{{ duration(a[key]) if key=='presence_minutes' else number(a[key]) }}</dd></div>
+  <div><dt>Référence</dt><dd>{{ duration(b[key]) if key=='presence_minutes' else number(b[key]) }}</dd></div>
+  <div><dt>Écart</dt><dd>{% if change.difference is not none and change.difference>0 %}+{% endif %}{{ duration(change.difference) if key=='presence_minutes' else number(change.difference) }}</dd></div>
+  <div><dt>Évolution</dt><dd>{{ '+' if change.percent is not none and change.percent>0 else '' }}{{ rate(change.percent) }}</dd></div></dl></li>
+{% endfor %}
+</ul></section>
+{% endmacro %}
+
+<nav class="ofl-stat-nav" aria-label="Vues des bilans">
+{% for key,label in [('synthese','Synthèse'),('fidelisation','Fidélisation'),('animations','Animations')] %}
+<a class="admin-button {{ 'primary' if view==key else 'secondary' }} compact" href="{{ url_for('admin_statistical_periods',vue=key,**common) }}"{% if view==key %} aria-current="page"{% endif %}>{{ _(label) }}</a>
+{% endfor %}
+</nav>
+
+{% if view=='synthese' %}
+<div class="ofl-stat-metrics" aria-label="Indicateurs principaux">
+{{ metric('total_visits','Passages totaux') }}{{ metric('people','Usagers uniques identifiés') }}
+{{ metric('new_accounts','Nouveaux comptes') }}{{ metric('presence_minutes','Temps de présence') }}
+</div>
+<div class="ofl-stat-grid">
+<section class="admin-section"><h2>Fréquentation comparée</h2>
+{% set max_visits=[a.total_visits,b.total_visits,1]|max %}
+{% for label,totals in [(current_label,a),(reference_label,b)] %}
+  <div class="ofl-stat-bar-row"><strong>{{ label }}</strong><strong>{{ number(totals.total_visits) }}</strong></div>
+  <div class="ofl-stat-bar" aria-hidden="true"><span style="width:{{ 100*totals.identified/max_visits }}%"></span><span class="ofl-stat-bar-guest" style="width:{{ 100*(totals.anonymous or 0)/max_visits }}%"></span></div>
+  <p class="form-help">{{ _('Passages identifiés') }} : {{ number(totals.identified) }}{% if not category %} · {{ _('Visites anonymes') }} : {{ number(totals.anonymous) }}{% endif %}</p>
+{% endfor %}
+{% if category %}<p class="form-help">Les visites anonymes n’ont pas de catégorie.</p>{% endif %}
+</section>
+<section class="admin-section"><h2>Les comptes aujourd’hui</h2><p class="form-help">Situation actuelle, hors comparaison.</p>
+{{ facts_rows([('Comptes inscrits',number(a.registered)),('Comptes actifs',number(a.active))]) }}
+</section></div>
+{{ comparison(['identified','anonymous','people','new_accounts','presence_minutes','animation_attendance'],'Comparaison détaillée') }}
+<details class="admin-section ofl-stat-method"><summary>Comprendre les indicateurs</summary>
+<p>Les passages totaux réunissent les passages identifiés et les visites anonymes à la borne. Une participation à une animation ne crée aucun passage supplémentaire.</p>
+<p>Le temps de présence provient des sessions terminées. Une référence à zéro ne permet pas de calculer une évolution relative.</p></details>
+
+{% elif view=='fidelisation' %}
+<div class="ofl-stat-metrics" aria-label="Indicateurs de fidélisation">
+{{ metric('people','Usagers uniques identifiés') }}{{ metric('first_visits','Premières fréquentations enregistrées') }}
+{{ metric('returning','Usagers déjà venus') }}{{ metric('regular','Usagers réguliers') }}
+</div>
+<section class="admin-section"><h2>Les retours au FabLab</h2><p class="form-help">{{ _('Base : {0} usagers identifiés sur la période analysée.',number(a.people)) }}</p>
+{% for key in ('returning','regular','first_visits') %}
+{% set share=(100*a[key]/a.people)|round(1) if a.people else none %}
+<div class="ofl-stat-bar-row"><strong>{{ _(metrics[key]) }}</strong><span>{{ number(a[key]) }} / {{ number(a.people) }} · {{ rate(share) }}</span></div>
+<div class="ofl-stat-bar" aria-hidden="true"><span style="width:{{ share or 0 }}%"></span></div>
+{% endfor %}
+<p class="form-help">Ces groupes peuvent se recouper : ne les additionnez pas.</p></section>
+{{ comparison(['first_visits','returning','regular','visits_per_person'],'Comparer la fidélisation') }}
+<details class="admin-section ofl-stat-method"><summary>Comprendre les indicateurs</summary>
+<p>Un usager est compté comme revenu s’il est déjà venu avant la période ou s’il a effectué au moins deux passages pendant celle-ci. Une première fréquentation est le premier passage enregistré.</p>
+<p>{{ _('Seuil de fréquentation régulière : {0} passages.',regular) }}</p></details>
+
+{% else %}
+{% set s=popularity.summary %}{% set previous=animation_reference.summary %}
+<p class="ofl-stat-notice">Animations · Toutes catégories. Le filtre d’usagers ne s’applique pas à cette vue.</p>
+<h2>Comparaison des animations</h2>
+<p class="form-help">{{ current_label }} · {{ reference_label }}</p>
+<div class="ofl-stat-metrics" aria-label="Indicateurs des animations">
+{% for key,label in [('animations','Animations'),('confirmed','Réservations confirmées'),('present','Présents au total'),('occupation','Occupation réelle')] %}
+{% set percent=key=='occupation' %}{% set current_value=s[key] %}{% set previous_value=previous[key] %}
+<article><h3>{{ _(label) }}</h3><strong>{{ rate(current_value) if percent else number(current_value) }}</strong>
+<small>{{ reference_label }} : {{ rate(previous_value) if percent else number(previous_value) }}
+{% if current_value is not none and previous_value is not none %}{% set change=(current_value-previous_value)|round(1) %}
+ · {{ '+' if change>0 else '' }}{{ _('{0} points',number(change)) if percent else number(change) }}{% endif %}</small></article>{% endfor %}
+</div>
+<div class="ofl-stat-grid">
+<section class="admin-section"><h2>Réservations</h2>
+{{ facts_rows([('Places proposées',number(s.capacity)),('Annulations',number(s.cancelled)),('En attente',number(s.waiting)),('Limites d’attente atteintes',number(s.limit_reached)),('Taux de réservation',rate(s.fill))]) }}
+</section>
+<section class="admin-section"><h2>Présences</h2>
+{{ facts_rows([('Présents sur inscription',number(s.registered_present)),('Présents non inscrits',number(s.anonymous)),('Absences constatées',number(s.absent)),('Présences à renseigner',number(s.expected)),('Occupation réelle',rate(s.occupation)),('Présence parmi les statuts renseignés',rate(s.attendance))]) }}
+{% if s.historical_present %}<p>{{ _('Présences historiques sans détail : {0}.',s.historical_present) }}</p>{% endif %}
+{% if s.provisional %}<p class="ofl-stat-notice">Participation provisoire : seules les présences constatées sont comptées.</p>{% endif %}
+</section>
+</div>
+<section class="admin-section"><h2>Détail des animations</h2>
+<div class="ofl-stat-events">
+{% for row in popularity.rows %}{% set p=row.participation %}
+<details class="ofl-stat-event">
+  <summary><span class="ofl-stat-event-title"><strong>{{ row.title }}</strong><small>{{ row.service_date|date_fr }}{% if row.start_time and row.end_time %} · {{ row.start_time }}–{{ row.end_time }}{% endif %}</small></span>
+  <span class="ofl-stat-event-value"><small>Réservations</small><strong>{{ number(row.confirmed) }} / {{ number(p.capacity) }}</strong></span>
+  <span class="ofl-stat-event-value"><small>Présents au total</small><strong>{{ number(row.present if p.stage in ('ended','ongoing') else none) }}</strong></span>{{ stage(p) }}</summary>
+  <div class="ofl-stat-event-body">
+  {{ facts_rows([('Présents sur inscription',number(row.registered_present)),('Présents non inscrits',number(row.anonymous)),
+    ('Absences constatées',number(row.absent)),('Présences à renseigner',number(row.expected)),('Liste d’attente',number(row.waiting)),
+    ('Taux de réservation',rate(row.fill)),('Occupation réelle',rate(p.occupation)),
+    ('Première réservation',duration(row.first_booking_minutes) if row.first_booking_minutes is not none else _('Données insuffisantes')),
+    ('Premier remplissage complet',duration(row.first_full_minutes) if row.first_full_minutes is not none else _('Données insuffisantes'))]) }}
+  {% if p.historical_present %}<p>{{ _('Présences historiques sans détail : {0}.',p.historical_present) }}</p>{% endif %}
+  {% if p.stage in ('ended','ongoing') and (p.provisional or p.stage=='ongoing') %}<p class="form-help">Participation provisoire : seules les présences constatées sont comptées.</p>{% endif %}
+  <a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings',service_id=row.id) }}">Ouvrir le suivi</a>
+  </div>
+</details>
+{% else %}<p>Aucune animation sur la période.</p>{% endfor %}
+</div></section>
+<details class="admin-section ofl-stat-method"><summary>Comprendre les indicateurs</summary>
+<p>L’occupation réelle compare les présences constatées à la capacité des animations terminées dont la capacité est connue. Le taux de présence ne compare que les réservations dont le statut de présence est renseigné.</p>
+<p>Les délais commencent à l’ouverture programmée des inscriptions. Le premier remplissage inclut les places temporairement retenues. Sans jalon enregistré, aucun délai n’est estimé.</p></details>
+{% endif %}

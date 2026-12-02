@@ -127,10 +127,16 @@
     <form method="post" class="admin-form mcp-permissions">
       <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="client_id" value="{{ client.id }}">
       <div class="mcp-permission-grid">
-        {% for prefix,title in [('animations','Animations et calendrier'),('resources','Ressources'),('administration','Administration')] %}
+        {% for group,title in [
+          ('program','Animations et calendrier'),('team','Organisation interne'),
+          ('machines','Ressources et maintenance'),('reports','Administration et statistiques')] %}
         <fieldset>
           <legend>{{ _(title) }}</legend>
-          {% for scope,label in permissions.items() if scope.startswith(prefix+'.') or (prefix=='administration' and scope in ('summary.read','tasks.read')) %}
+          {% for scope,label in permissions.items() if
+            (group=='program' and (scope=='calendar.read' or (scope.startswith('animations.') and not scope.startswith(('animations.notes.','animations.speakers.'))))) or
+            (group=='team' and scope.startswith(('animations.notes.','animations.speakers.'))) or
+            (group=='machines' and scope.startswith(('resources.','maintenance.'))) or
+            (group=='reports' and (scope.startswith('statistics.') or scope in ('summary.read','tasks.read'))) %}
           <label class="checkbox-field"><input name="permissions" type="checkbox" value="{{ scope }}" {{ 'checked' if scope in client.permissions }}><span>{{ _(label) }}</span></label>
           {% endfor %}
         </fieldset>
@@ -140,6 +146,7 @@
         <legend>{{ _('Approbations administratives') }}</legend>
         <p class="form-help">{{ _('Ces réglages ne donnent aucun droit supplémentaire. Les protections des inscriptions restent actives.') }}</p>
         <input type="hidden" name="approvals_present" value="1">
+        <input type="hidden" name="approval_resources_present" value="1">
         {% for key,(title,help) in approval_labels.items() %}
         <label class="checkbox-field mcp-approval-option">
           <input name="{{ 'require_approval' if key=='drafts' else 'approve_'+key }}" type="checkbox" value="1" {{ 'checked' if client.approvals[key] }}>

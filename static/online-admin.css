@@ -77,12 +77,27 @@
 
 .online-request-section .section-heading { margin-bottom: .65rem; }
 .online-request-card { padding: .9rem 0; border-top: 1px solid var(--border); }
-.online-request-title { display: flex; align-items: flex-start; gap: .65rem; margin-bottom: .7rem; overflow-wrap: anywhere; }
+.online-request-title { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:.45rem .65rem;margin-bottom:.7rem;overflow-wrap:anywhere; }
 .online-request-title h3 { margin: 0 0 .15rem; }
 .online-request-form { display: grid; gap: .65rem; }
 .online-request-form p { margin: 0; overflow-wrap: anywhere; }
 .online-request-form .form-field { width: min(100%, 30rem); }
+.online-request-form .form-field select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:.55rem .75rem;border:1px solid var(--border);border-radius:.65rem;background-color:var(--surface,#fff);color:var(--text);font:inherit}
 .online-request-actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+.ofl-online-badge{display:inline-flex;align-items:center;width:fit-content;padding:.2rem .55rem;border-radius:1rem;background:#fff0d6;color:#745019;font-size:.81rem;font-weight:700;line-height:1.35}
+.ofl-online-badge.is-active{background:#e8f4ec;color:#275b41}
+.online-request-title .ofl-online-badge{margin-inline-start:auto;flex:none}
+.ofl-online-reason{margin:.65rem 0;padding:.65rem .85rem;border-radius:.65rem;background:var(--primary-soft,#e9f4f6)}
+.ofl-online-reason p{margin:.2rem 0 0}
+.ofl-directory-online{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem}
+.ofl-online-history{list-style:none;padding:0}
+.ofl-online-history li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.3rem 1rem;padding:.65rem 0;border-bottom:1px solid var(--border)}
+.ofl-online-history li span{color:var(--muted)}
+.ofl-online-profile .section-heading{display:flex;align-items:center;justify-content:space-between;gap:.65rem}
+.ofl-online-profile .section-heading h2{margin:0}
+.ofl-territory-pair>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;border-bottom:1px solid var(--border);padding:.5rem 0}
+.ofl-territory-pair dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+@media(max-width:34rem){.online-request-title{grid-template-columns:auto minmax(0,1fr)}.online-request-title .ofl-online-badge{grid-column:2;margin-inline-start:0}}
 .online-access-search { display: flex; gap: .6rem; align-items: flex-end; }
 .online-access-search .form-field { flex: 1 1 24rem; max-width: 30rem; min-width: 0; margin: 0; }
 .online-access-results { margin-top: .55rem; }
@@ -158,4 +173,8 @@
     .directory-heading { grid-template-columns: 1fr; justify-items: start; }
     .directory-heading > .directory-requests { grid-area: auto; justify-self: start; }
     .online-access-search { flex-wrap: wrap; }
+}
+@media (max-width: 56rem) {
+  .collection-settings-page .admin-tabs {flex-wrap:wrap;justify-content:flex-start}
+  .collection-settings-page .admin-tabs .admin-tab {flex:0 0 auto}
 }

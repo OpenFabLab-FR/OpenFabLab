@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const __oflT_65ea7041=text=>window.OpenFabLabPublicI18n?.t(text)||text;
+  const booking=window.OpenFabLabPublicI18n;
   const config = window.OpenFabLabReservations;
   if (!config || !config.api) return;
   function node(tag, className, text) {
@@ -70,14 +71,15 @@
       const waiting=states.filter(state=>state.state==='waiting').length;
       const closed=states.length-available-waiting;
       const seats=animation.slots.reduce((total,slot,index)=>total+(states[index].state==='available'?slot.available:0),0);
-      return {state:available?'available':waiting?'waiting':'closed',disabled:!available&&!waiting,
+      const full=states.some(state=>state.state==='waiting_full');
+      return {state:available?'available':waiting?'waiting':full?'waiting_full':'closed',disabled:!available&&!waiting,
         tone:available?'available':waiting?'waiting':'closed',button:available?__oflT_65ea7041("Réserver"):waiting?__oflT_65ea7041("Rejoindre la liste d’attente"):__oflT_65ea7041("Inscriptions closes"),
-        title:available?seats+' '+(seats===1?__oflT_65ea7041("place disponible"):__oflT_65ea7041("places disponibles"))+__oflT_65ea7041(" sur ")+available+' '+(available===1?__oflT_65ea7041("créneau"):__oflT_65ea7041("créneaux")):waiting?__oflT_65ea7041("Liste d’attente ouverte"):__oflT_65ea7041("Inscriptions closes"),
+        title:available?available+' '+__oflT_65ea7041(available===1?'créneau avec des places':'créneaux avec des places'):waiting?__oflT_65ea7041("Liste d’attente ouverte"):full?__oflT_65ea7041("Liste d’attente complète"):__oflT_65ea7041("Inscriptions closes"),
         detail:[waiting?waiting+' '+__oflT_65ea7041(waiting===1?'créneau avec liste d’attente ouverte':'créneaux avec liste d’attente ouverte'):'',closed?closed+' '+__oflT_65ea7041(closed===1?'créneau fermé aux inscriptions':'créneaux fermés aux inscriptions'):''].filter(Boolean).join(' · ')};
     }
     // New state is an authoritative snapshot from OpenFabLab. Legacy fallback
     // displays the old catalogue only; it does not allocate or promise seats.
-    const state = animation.availability_state || (animation.available > 0 ? 'available' : animation.waitlist_enabled ? 'waiting' : 'full');
+    const state = booking.bookingState(animation);
     const result = {state, button:__oflT_65ea7041("Réserver"),disabled:false,tone:'available'};
     if(state==='available') result.title=animation.available+' '+(animation.available===1?__oflT_65ea7041("place disponible"):__oflT_65ea7041("places disponibles"));
     else if(state==='waiting') {
@@ -101,14 +103,9 @@
     return option;
   }
   function requestType(animation, slotId, count) {
-    const slot=animation.booking_mode==='slots'?animation.slots.find(slot=>slot.slot_uuid===slotId):animation;
-    if(!slot)return 'choose';
-    const state=availability({...slot,waitlist_enabled:animation.waitlist_enabled});
-    if(state.disabled)return 'closed';
-    if(state.state==='available' && slot.available>=count)return 'reservation';
-    if(animation.waitlist_enabled && (!Number.isInteger(slot.waiting_limit) || slot.waiting_limit-slot.waiting>=count))return 'waiting';
-    return 'closed';
+    return booking.bookingMode(animation,slotId,count);
   }
+  const cardLabel=state=>__oflT_65ea7041(state==='available'?'Réserver ma place':state==='waiting'?'Rejoindre la liste d’attente':state==='not_open'?'En savoir plus':'Voir les détails');
   const initialized=new WeakSet();
   function init(root) {
     if(initialized.has(root)||!root.querySelector('.openfablab-animation-list'))return;
@@ -141,43 +138,59 @@
           if(animation.description)card.appendChild(node('p','openfablab-description',animation.description));
           if(animation.information_url){
             try{const url=new URL(animation.information_url);if(['http:','https:'].includes(url.protocol)){
-              const link=node('a','openfablab-information',__oflT_65ea7041("En savoir plus sur cette animation"));link.href=url.href;link.rel='noopener noreferrer';card.append(link);
+              const link=node('a','openfablab-information',__oflT_65ea7041("Informations sur l’animation"));link.href=url.href;link.rel='noopener noreferrer';card.append(link);
             }}catch(_error){}
           }
           const footer=node('div','openfablab-card-footer');
-          const button = node('button', 'openfablab-button openfablab-reserve-button', state.button); button.type = 'button';button.disabled=state.disabled;
-          button.addEventListener('click', () => choose(animation));
+          const button = node('button', (state.disabled?'openfablab-secondary':'openfablab-button')+' openfablab-reserve-button', cardLabel(state.state)); button.type = 'button';
+          button.addEventListener('click', () => {choose(animation);host.scrollIntoView({block:'nearest'});});
           footer.appendChild(button);card.appendChild(footer);list.appendChild(card);
         });
         markSelection();
         const linked=Number(new URLSearchParams(location.search).get('ofl_animation'));
         if(linked&&!active.has(environment)){
           const target=result.animations.find(item=>item.service_id===linked);
-          if(target&&!availability(target).disabled){choose(target);host.scrollIntoView({block:'nearest'});}
+          if(target){choose(target);host.scrollIntoView({block:'nearest'});}
         }
       } catch (error) {status.textContent = __oflT_65ea7041(error.message);}
     }
-    function form(title) {
+    function form(title, outcome='') {
       if (scanner) {scanner.destroy();scanner = null;}
       host.replaceChildren();
-      const value = node('form', 'openfablab-booking-form');
+      const value = node(outcome?'section':'form', 'openfablab-booking-form');
       const animation = active.get(environment);
-      if (animation) value.appendChild(node('p', 'openfablab-selected-summary', __oflT_65ea7041("Réservation pour : ") + animation.title + ' · ' + animation.date + ' · ' + animation.hours));
       const heading = node('h3', '', __oflT_65ea7041(title)); heading.tabIndex = -1;
-      value.appendChild(heading);
-      if (animation && root.dataset.account && new URL(root.dataset.account,location.href).origin===location.origin) {
+      if(outcome)value.appendChild(heading);
+      if (animation) value.appendChild(node('p', 'openfablab-selected-summary', __oflT_65ea7041(outcome?'Animation : ':'Réservation pour : ') + animation.title + ' · ' + animation.date + ' · ' + animation.hours));
+      if(!outcome)value.appendChild(heading);
+      if (!outcome && animation && root.dataset.account && new URL(root.dataset.account,location.href).origin===location.origin) {
         const label=config.accountLabels?.[window.OpenFabLabPublicI18n?.language] || 'Mon compte · Créer un compte · Identifiant oublié ?';
         const link=node('a','openfablab-information',label);
         const url=new URL(root.dataset.account,location.href);url.searchParams.set('ofl_animation',animation.service_id);
         link.href=url.href;value.appendChild(link);
       }
       const feedback = node('p', 'openfablab-verification'); feedback.setAttribute('role', 'status');
-      value.appendChild(feedback);host.appendChild(value);heading.focus();
+      if(!outcome)value.appendChild(feedback);
+      host.appendChild(value);heading.focus();
       return [value, feedback];
     }
     function choose(animation) {
       active.set(environment, animation);
       markSelection();
+      const state=availability(animation);
+      if(state.disabled){
+        if(scanner){scanner.destroy();scanner=null;}
+        const detail=node('section','openfablab-booking-form');
+        const heading=node('h3','',animation.title);heading.tabIndex=-1;
+        detail.append(heading,node('p','openfablab-date',animation.date+' · '+animation.hours),
+          node('p','openfablab-availability-badge is-'+state.tone,state.title));
+        if(state.detail)detail.append(node('p','openfablab-waiting-detail',state.detail));
+        if(animation.description)detail.append(node('p','openfablab-description',animation.description));
+        const back=node('button','openfablab-secondary',__oflT_65ea7041('Retour aux animations'));back.type='button';
+        back.addEventListener('click',()=>{active.delete(environment);markSelection();host.replaceChildren();
+          list.querySelector('[data-service-id="'+animation.service_id+'"] button')?.focus();});
+        detail.append(back);host.replaceChildren(detail);heading.focus();return;
+      }
       if (animation.account_required !== false) {identify(animation);return;}
       const [value] = form(__oflT_65ea7041("Comment souhaitez-vous réserver ?"));
       const choices = node('div', 'openfablab-entry-choices');
@@ -257,10 +270,10 @@
       const consent = node('label','openfablab-family-person');const box = node('input');box.type = 'checkbox';box.required = true;
       consent.appendChild(box);consent.appendChild(node('span','',__oflT_65ea7041("J’accepte l’utilisation de ces informations pour gérer la réservation.")));value.appendChild(consent);
       const back = node('button','openfablab-secondary',__oflT_65ea7041("Modifier"));back.type = 'button';back.addEventListener('click',() => guest(animation,data));value.appendChild(back);
-      const submit = node('button','openfablab-button',mode==='waiting'?__oflT_65ea7041("Valider l’inscription en liste d’attente"):__oflT_65ea7041("Valider la réservation"));submit.disabled=!['reservation','waiting'].includes(mode);value.appendChild(submit);
+      const submit = node('button','openfablab-button',__oflT_65ea7041(booking.bookingLabel(mode)));submit.disabled=!['reservation','waiting'].includes(mode);value.appendChild(submit);
       const key = randomKey();
       value.addEventListener('submit',async event => {
-        event.preventDefault();if (!value.reportValidity()) return;submit.disabled = true;back.disabled = true;feedback.textContent = __oflT_65ea7041("Votre demande est transmise. Vérification en cours…");
+        event.preventDefault();if(submit.disabled||!value.reportValidity())return;submit.disabled = true;back.disabled = true;feedback.textContent = __oflT_65ea7041("Votre demande est transmise. Vérification en cours…");
         try {receipt(await call('guest',{...data,environment,service_id:animation.service_id,request_key:key,consent:true}));await refresh();}
         catch (error) {feedback.textContent = __oflT_65ea7041(error.message);submit.disabled = false;back.disabled = false;}
       });
@@ -346,11 +359,11 @@
       const checkbox = node('input');checkbox.type = 'checkbox';checkbox.required = true;
       consent.appendChild(checkbox);consent.appendChild(node('span', '', __oflT_65ea7041("J’accepte l’utilisation de ces informations pour gérer la réservation.")));value.appendChild(consent);
       const back = node('button', 'openfablab-secondary', __oflT_65ea7041("Modifier"));back.type = 'button';back.addEventListener('click', () => select(animation, identity, selected, slot));value.appendChild(back);
-      const submit = node('button', 'openfablab-button', mode==='waiting'?__oflT_65ea7041("Valider l’inscription en liste d’attente"):__oflT_65ea7041("Valider la réservation"));submit.disabled=!['reservation','waiting'].includes(mode);value.appendChild(submit);
+      const submit = node('button', 'openfablab-button', __oflT_65ea7041(booking.bookingLabel(mode)));submit.disabled=!['reservation','waiting'].includes(mode);value.appendChild(submit);
       // Reuse this key after timeout. A lost response must never duplicate seats.
       const requestKey = Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
       value.addEventListener('submit', async event => {
-        event.preventDefault();submit.disabled = true;back.disabled = true;
+        event.preventDefault();if(submit.disabled||!value.reportValidity())return;submit.disabled = true;back.disabled = true;
         feedback.textContent = __oflT_65ea7041("Vérification en cours…");
         try {
           const result = await call('reserve', {environment, service_id: animation.service_id, token: identity.token,
@@ -361,9 +374,11 @@
       });
     }
     function receipt(result) {
+      if(!['confirmed','waitlisted'].includes(result.status))throw Error(__oflT_65ea7041('Vérifiez le résultat de votre demande.'));
       const single = result.count === 1;
-      const [value] = form(result.status === 'confirmed' ? __oflT_65ea7041("Réservation confirmée") : single ? __oflT_65ea7041("Inscription en liste d’attente") : __oflT_65ea7041("Groupe en liste d’attente"));
-      value.appendChild(node('p', '', result.count + (single ? __oflT_65ea7041(" place demandée. ") : __oflT_65ea7041(" participants. ")) + (result.status === 'confirmed' ? single ? __oflT_65ea7041("Votre inscription est confirmée.") : __oflT_65ea7041("Tous sont inscrits ensemble.") : single ? __oflT_65ea7041("Vous recevrez une proposition par e-mail lorsqu’une place sera disponible.") : __oflT_65ea7041("Aucune place n’est encore confirmée. Une proposition sera envoyée par e-mail si tout le groupe peut être accueilli."))));
+      const [value] = form(result.status === 'confirmed' ? __oflT_65ea7041("Réservation confirmée") : __oflT_65ea7041("Inscription en liste d’attente confirmée"),result.status);
+      value.classList.add('openfablab-receipt','is-'+result.status);
+      value.appendChild(node('p', '', result.count + (single ? __oflT_65ea7041(" place demandée. ") : __oflT_65ea7041(" participants. ")) + (result.status === 'confirmed' ? single ? __oflT_65ea7041("Votre inscription est confirmée.") : __oflT_65ea7041("Tous sont inscrits ensemble.") : __oflT_65ea7041("Aucune place n’est encore confirmée. Une proposition sera envoyée par e-mail si tout le groupe peut être accueilli."))));
       if(result.status==='confirmed'&&result.calendar)window.OpenFabLabPublicI18n?.calendar(value,result.calendar);
     }
     async function resume() {

@@ -531,6 +531,14 @@ def create_app(test_config=None):
     register_mcp(application, globals())
     from animation_program import register as register_program
     register_program(application, globals())
+    from data_collection import register as register_collection
+    register_collection(application, globals())
+    from reservation_overview import register as register_overview
+    register_overview(application, globals())
+    from activity_metrics import register as register_metrics
+    register_metrics(application, globals())
+    from territory_statistics import register as register_territory
+    register_territory(application, globals())
     register_error_handlers(application)
 
     from runtime_policy import storage_guard
@@ -2067,7 +2075,7 @@ def next_available_public_id(database):
     raise RuntimeError("Aucun identifiant public à quatre chiffres disponible")
 
 
-def validate_user_form(form, database, current_user_id=None, public_enrollment=False, *, online_guardian=None):
+def validate_user_form(form, database, current_user_id=None, public_enrollment=False, *, online_guardian=None, role=None):
     """Nettoie et valide les données saisies dans une fiche usager."""
     data = {
         "public_id": form.get("public_id", "").strip(),
@@ -2115,20 +2123,34 @@ def validate_user_form(form, database, current_user_id=None, public_enrollment=F
             data["birth_year"] = birth_year
         except ValueError:
             errors.append("L'année de naissance n'est pas valide.")
+            data["birth_year"] = None
     else:
         data["birth_year"] = None
+
+    from data_collection import FIELDS as collection_fields, configured_adult_contact, field_modes
+    modes = field_modes(database, public=public_enrollment)
+    historical=None
+    if current_user_id:
+        historical=database.execute('SELECT * FROM users WHERE id=?',(current_user_id,)).fetchone()
+    for key,mode in modes.items():
+        if mode == 'hidden':
+            # Do not validate or echo a stale form's input.
+            data[key] = ''
+        elif historical and key not in form:
+            data[key]=historical[key] or ''
+        elif (mode=='required' and not data[key] and (not historical or historical[key])
+              and not (key=='city' and historical and read_setting(database,'collection_city')!='required')):
+            # Keep the native field name in this validation message so the
+            # enrollment feedback can map it to the correct input.
+            errors.append(collection_fields[key]+' : ce champ est obligatoire.')
 
     if data["gender"] not in ALLOWED_GENDERS and data["gender"]:
         errors.append("La valeur choisie pour le genre n'est pas valide.")
     if not data["gender"]:
         data["gender"] = None
 
-    if current_user_id is None and not public_enrollment:
-        for key, label in (("birth_year", "L'année de naissance"),
-                           ("city", "La commune"),
-                           ("nationality", "La nationalité")):
-            if not data[key]:
-                errors.append(f"{label} est obligatoire pour un nouvel usager.")
+    if current_user_id is None and (not public_enrollment or configured_adult_contact(database)) and not data['birth_year']:
+        errors.append("L'année de naissance est obligatoire pour un nouvel usager.")
 
     category_row = database.execute('SELECT active FROM user_categories WHERE category_key=?', (data['category'],)).fetchone()
     existing_category = database.execute('SELECT category FROM users WHERE id=?', (current_user_id,)).fetchone() if current_user_id else None
@@ -2168,9 +2190,21 @@ def validate_user_form(form, database, current_user_id=None, public_enrollment=F
     data["city_normalized"] = normalize_text_key(data["city"])
     data["nationality"] = canonical_country_name(data["nationality"])
     data["nationality_normalized"] = normalize_nationality(data["nationality"])
+    if historical:
+        for key,mode in modes.items():
+            if mode=='hidden':
+                data[key]=historical[key]
+                if key in ('city','nationality'):
+                    data[key+'_normalized']=historical[key+'_normalized']
 
     from family_model import validate_form as validate_family_form
-    validate_family_form(database, form, data, errors, current_user_id, public_enrollment, online_guardian=online_guardian)
+    validate_family_form(database, form, data, errors, current_user_id, public_enrollment, online_guardian=online_guardian, role=role)
+    if historical and configured_adult_contact(database):
+        from data_collection import contact_losses
+        from family_model import responsibles
+        missing = contact_losses(database,historical,data,[row['id'] for row in responsibles(database,current_user_id)])
+        if missing:
+            errors.append('Coordonnées obligatoires : '+', '.join(missing)+'.')
     if not public_enrollment and ('affiliation_name' in form or 'affiliation_client_id' in form):
         from usability import validate_affiliation
         try:
@@ -2818,15 +2852,21 @@ def distribution_rows(items, labels=None, order=None, unknown_label="Inconnu"):
     return rows
 
 
-def limited_distribution_rows(rows, maximum=10):
+def limited_distribution_rows(rows, maximum=10, keep=()):
     """Limite une répartition aux valeurs principales puis regroupe le reste."""
     if len(rows) <= maximum:
         return rows, {row["key"] for row in rows}
 
     visible_rows = rows[:maximum]
     visible_keys = {row["key"] for row in visible_rows}
-    other_count = sum(row["count"] for row in rows[maximum:])
+    for row in rows[maximum:]:
+        if row['key'] in keep:
+            visible_rows.append(row)
+            visible_keys.add(row['key'])
+    other_count = sum(row["count"] for row in rows if row["key"] not in visible_keys)
     total = sum(row["count"] for row in rows)
+    if not other_count:
+        return visible_rows, visible_keys
     return (
         visible_rows
         + [
@@ -3153,6 +3193,7 @@ def load_statistics(database, selected_year):
                COALESCE(users.first_name, 'Ancien') AS first_name,
                COALESCE(users.last_name, 'usager') AS last_name,
                sessions.statistical_category AS category,
+               users.postal_code AS postal_code,
                CASE WHEN users.id IS NOT NULL
                     THEN users.birth_year ELSE sessions.statistical_birth_year END AS birth_year,
                CASE WHEN users.id IS NOT NULL
@@ -3269,10 +3310,10 @@ def load_statistics(database, selected_year):
         else 0,
     }
 
-    genders = [user["gender"] for user in visited_users.values()]
+    genders = [user['gender'] if user['gender'] in ALLOWED_GENDERS else None for user in visited_users.values()]
     gender_rows = distribution_rows(
         genders,
-        labels=GENDER_LABELS,
+        labels=GENDER_LABELS | {None: 'Non renseigné'},
         order=["female", "male", "non_binary", None],
     )
 
@@ -3334,16 +3375,26 @@ def load_statistics(database, selected_year):
         )
 
     city_rows, city_labels = grouped_user_distribution(
-        "city_normalized", "city", "Commune inconnue"
+        "city_normalized", "city", "Non renseignée"
     )
     nationality_rows, nationality_labels = grouped_user_distribution(
-        "nationality_normalized", "nationality", "Nationalité inconnue"
+        "nationality_normalized", "nationality", "Non renseignée"
     )
+    population = len(visited_users)
+    def completeness(known):
+        return {'known':known, 'unknown':population-known, 'total':population,
+                'percent':round(100*known/population,1) if population else None}
+    demographic_completeness = {
+        'Genre': completeness(sum(value is not None for value in genders)),
+        'Commune': completeness(sum(bool(user['city_normalized']) for user in visited_users.values())),
+        'Nationalité': completeness(sum(bool(user['nationality_normalized']) for user in visited_users.values())),
+        'Code postal': completeness(sum(bool((user['postal_code'] or '').strip()) for user in visited_users.values())),
+    }
     city_export_rows = city_rows
     nationality_export_rows = nationality_rows
-    city_rows, visible_city_keys = limited_distribution_rows(city_rows)
+    city_rows, visible_city_keys = limited_distribution_rows(city_rows, keep=('unknown',))
     nationality_rows, visible_nationality_keys = limited_distribution_rows(
-        nationality_rows
+        nationality_rows, keep=('unknown',)
     )
 
     demographic_users = []
@@ -3378,13 +3429,13 @@ def load_statistics(database, selected_year):
                 "age": age,
                 "city": displayed_city_key,
                 "city_label": (
-                    city_labels.get(city_key, "Commune inconnue")
+                    city_labels.get(city_key, "Non renseignée")
                     if displayed_city_key != "__other__"
                     else "Autres"
                 ),
                 "nationality": displayed_nationality_key,
                 "nationality_label": (
-                    nationality_labels.get(nationality_key, "Nationalité inconnue")
+                    nationality_labels.get(nationality_key, "Non renseignée")
                     if displayed_nationality_key != "__other__"
                     else "Autres"
                 ),
@@ -3794,6 +3845,7 @@ def load_statistics(database, selected_year):
         "available_years": available_years,
         "current_periods": current_periods,
         "selected_summary": selected_summary,
+        "demographic_completeness": demographic_completeness,
         "gender_rows": gender_rows,
         "age_rows": age_rows,
         "mean_age": mean_age,
@@ -3957,6 +4009,7 @@ def log_security_event(database, event_type, details=None, now=None):
         "admin_recovery_requested": set(),
         "admin_recovery_success": set(),
         "admin_recovery_expired": set(),
+        "collection_contact_exception": {"role"},
     }
     if event_type not in allowed or set(details or {}) - allowed[event_type]:
         raise ValueError("Événement de sécurité non autorisé")
@@ -6163,6 +6216,9 @@ def refresh_animation_attendance(database,user_id=None):
 def register_template_helpers(application):
     """Ajoute les petits outils de présentation utilisés par les pages."""
 
+    from localized_formats import statistical_number
+    application.add_template_filter(statistical_number,'stats_number')
+
     @application.template_filter("paris_datetime")
     def paris_datetime(value):
         if not value:
@@ -6221,18 +6277,13 @@ def register_template_helpers(application):
     @application.template_filter("duration_seconds")
     def duration_seconds(value):
         total_minutes = max(0, int((value or 0) // 60))
-        hours, minutes = divmod(total_minutes, 60)
-        if hours:
-            return f"{hours} h {minutes:02d} min"
-        return f"{minutes} min"
+        from localized_formats import minutes_label
+        return minutes_label(total_minutes)
 
     @application.template_filter("duration_minutes")
     def duration_minutes(value):
-        total_minutes = max(0, int(value or 0))
-        hours, minutes = divmod(total_minutes, 60)
-        if hours:
-            return f"{hours} h {minutes:02d} min"
-        return f"{minutes} min"
+        from localized_formats import minutes_label
+        return minutes_label(value)
 
     @application.template_filter("gender_label")
     def gender_label(value):
@@ -6244,8 +6295,8 @@ def register_admin_protection(application):
 
     moderator_endpoints = {
         "admin", "admin_logout", "admin_users_directory", "admin_add_user",
-        "admin_user_qr", "admin_user_badge", "admin_statistics",
-        "admin_frequency_day", "admin_services", "admin_services_legacy",
+        "admin_user_qr", "admin_user_badge", "admin_statistics", "admin_statistical_periods",
+        "admin_frequency_day", "admin_services", "admin_services_legacy", "admin_reservation_overview",
         "admin_service_calendar", "admin_service_calendar_legacy",
         "admin_statistics_legacy", "admin_communes_api",
         "admin_moderator_themes",
@@ -6268,7 +6319,9 @@ def register_admin_protection(application):
         'authorizations': {'evolution.authorizations'},
         "frequency": {
             'attendance_analysis.page', 'attendance_analysis.search', 'attendance_analysis.data',
-            "admin_frequency_day", "admin_statistics", "admin_statistics_legacy",
+            "admin_frequency_day", "admin_statistics", "admin_statistics_legacy", "admin_statistical_periods",
+            "admin_territory_statistics", "admin_territory_settings",
+            "admin_statistical_periods_csv", "admin_territory_statistics_csv", "admin_territory_statistics_svg",
             "admin_frequency_exports", "admin_add_historical_session",
             "admin_add_historical_visitor", "admin_edit_historical_session",
             "admin_delete_historical_session", "admin_delete_historical_visitor",
@@ -6278,14 +6331,14 @@ def register_admin_protection(application):
         },
         "users": {
             "admin_users_directory", "admin_add_user", "admin_edit_user", "admin_delete_user",
-            "admin_user_qr", "admin_user_badge", "admin_communes_api",
+            "admin_user_qr", "admin_user_badge", "admin_communes_api", "admin_territory_user",
             'evolution.resend_welcome', 'family.unlink',
         },
         "activities": {
             'v211.walkins', 'v211.settings',
             'admin_animation_bookings', 'admin_animation_bookings_csv', 'admin_animation_bookings_pdf',
             'admin_animation_booking_action',
-            "admin_services", "admin_services_legacy", "admin_service_form",
+            "admin_services", "admin_services_legacy", "admin_service_form", "admin_reservation_overview", "admin_animation_speakers",
             "admin_service_form_legacy_new", "admin_service_form_legacy_edit",
             "admin_delete_service", "admin_service_calendar", "admin_service_calendar_legacy",
             "admin_export_animations", "admin_export_paid_services",
@@ -7125,9 +7178,14 @@ def register_routes(application):
             ORDER BY {sort_orders[sort_key]}
             """
         ).fetchall()
-        return render_template(
-            "admin_users.html", users=all_users, selected_sort=sort_key
-        )
+        online_pending,online_count={},0
+        if session.get('access_role')=='admin':
+            from online_admin import pending_access
+            now=int(time.time())
+            online_pending=pending_access(database,now)
+            online_count=database.execute("SELECT COUNT(*) FROM online_requests WHERE state='review' AND expires>?",(now,)).fetchone()[0]
+        return render_template("admin_users.html", users=all_users, selected_sort=sort_key,
+                               online_pending=online_pending,online_count=online_count)
 
     @application.get("/admin/usagers/<int:user_id>/qr.<string:image_format>")
     def admin_user_qr(user_id, image_format):
@@ -8480,11 +8538,29 @@ def register_routes(application):
     def admin_service_form_legacy_edit(service_id):
         return redirect(url_for("admin_service_form", service_id=service_id))
 
+    @application.get('/admin/animations/intervenants/recherche')
+    def admin_animation_speakers():
+        from animation_organization import speaker_choice
+        from evolution_routes import require_team
+        from participant_search import directory_matches
+        require_team(admin=True)
+        query=request.args.get('q','').strip()
+        rows=directory_matches(get_database(),query,include_inactive=True,limit=20) if 2<=len(query)<=80 else []
+        response=jsonify([speaker_choice(row) for row in rows])
+        response.headers.update({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'})
+        return response
+
     @application.route("/admin/animations/nouveau", methods=["GET", "POST"])
     @application.route("/admin/animations/<int:service_id>/modifier", methods=["GET", "POST"])
     def admin_service_form(service_id=None):
         """Crée ou modifie uniquement une animation locale."""
         database = get_database()
+        import animation_organization as organization
+
+        def editor(values, **extras):
+            return render_template('service_form.html',values=values,service=service,
+                speaker_choices=organization.current_choices(database,values.get('internal_codes','')),**extras)
+
         service = None
         previous_config = None
         if service_id is not None:
@@ -8526,7 +8602,8 @@ def register_routes(application):
             if previous_config and previous_config['capacity']:
                 # Display the existing booking authority if old fields diverge.
                 values['expected_participants']=previous_config['capacity']
-            return render_template("service_form.html", values=values, service=service,
+            values.update(organization.form(database,service_id))
+            return editor(values,
                                    online_config=online_config,
                                    slot_capacities=slots_summary(database,service_id,read_setting(database,'structure_timezone','Europe/Paris')) if service_id else [])
 
@@ -8538,24 +8615,35 @@ def register_routes(application):
                 "error",
             )
             submitted_values["service_type"] = "animation"
-            return render_template(
-                "service_form.html", values=submitted_values, service=service
-            ), 400
+            return editor(submitted_values,online_config=online_config), 400
+        private_fields=submitted_values.get('organization_form')=='1'
+        if private_fields:
+            from evolution_routes import require_csrf
+            require_csrf()
         database.execute("BEGIN IMMEDIATE")
         try:
-            save_animation_form(database, submitted_values, service_id)
+            if private_fields:
+                note=organization.notes(submitted_values.get('internal_notes',''))
+                people=organization.speakers(database,submitted_values.get('internal_codes',''),submitted_values.get('internal_external',''))
+            identifier=save_animation_form(database, submitted_values, service_id)
+            if private_fields:
+                organization.save(database,identifier,note,people,submitted_values.get('internal_revision',''))
         except AnimationFormError as error:
             database.rollback()
             for message in error.errors:
                 flash(message, "error")
-            return render_template(
-                "service_form.html", values=submitted_values, service=service,
+            return editor(submitted_values,
                 online_config=error.online_config,
                 slot_capacities=slots_summary(database,service_id,read_setting(database,'structure_timezone','Europe/Paris')) if service_id else []
             ), 400
         except LookupError:
             database.rollback()
             abort(404)
+        except ValueError as error:
+            database.rollback()
+            flash(str(error),'error')
+            return editor(submitted_values,online_config=online_config,
+                slot_capacities=slots_summary(database,service_id,read_setting(database,'structure_timezone','Europe/Paris')) if service_id else []),400
         message = "L'enregistrement a été ajouté." if service is None else "L'enregistrement a été mis à jour."
         database.commit()
         flash(message, "success")
@@ -8616,15 +8704,6 @@ def register_routes(application):
         ).fetchone()
         return service, config
 
-    def update_booking_presence_total(database, service_id):
-        database.execute(
-            "UPDATE fablab_services SET actual_participants = "
-            "COALESCE((SELECT walkin_count FROM animation_reservation_config WHERE service_id = ?), 0) + "
-            "(SELECT COUNT(*) FROM animation_bookings WHERE service_id = ? "
-            "AND status IN ('confirmed', 'present') AND is_present = 1) WHERE id = ?",
-            (service_id, service_id, service_id),
-        )
-
     @application.get("/admin/animations/<int:service_id>/inscriptions")
     def admin_animation_bookings(service_id):
         database = get_database()
@@ -8644,8 +8723,10 @@ def register_routes(application):
             (service_id,),
         ).fetchall()
         counts = booking_counts(bookings)
-        from animation_attendance import summary
-        attendance_summary=summary(database,service_id,bookings)
+        from animation_attendance import observations, presentation, capacity_for
+        # The individual sheet lists all bookings including archived channels.
+        facts=observations(database,[service],environment=None)[service_id]
+        attendance_summary=presentation(database,service,facts,capacity_for(database,service,config))
         zone = read_setting(database, "structure_timezone", "Europe/Paris")
         bookings = [dict(demographics(row,service['service_date'],zone), slot_label=slot_label(row, zone)) for row in bookings]
         active = booking_capacity_used(database, service_id)
@@ -8691,19 +8772,31 @@ def register_routes(application):
                 for booking_id in payload.get("members") or [row["entity_key"]]:
                     confirmation_errors[booking_id] = row["last_error"]
         booking_sections,active_offers=sections(bookings,booking_reservation_status)
+        slot_details=slots_summary(database, service_id, zone)
+        remaining=(sum(slot['available'] for slot in slot_details) if slot_details
+                   else max(0,(attendance_summary['capacity'] or 0)-active))
+        reservation_state=None
+        if attendance_summary['stage']=='future' and config is not None and attendance_summary['capacity']:
+            from reservation_overview import ORDER, STATES
+            from waitlist_limits import availability
+            state_service=dict(service)|dict(config)
+            units=[(slot['slot_uuid'],slot['capacity']) for slot in slot_details] if config['booking_mode']=='slots' else [(None,config['capacity'])]
+            states={availability(database,state_service|{'capacity':cap},slot,config['environment'])['state'] for slot,cap in units}
+            reservation_state=STATES[next((key for key in ORDER if key in states),'closed')]
         return render_template(
             "animation_bookings.html", service=service, booking_config=config,
             booking_sections=booking_sections,active_offers=active_offers,
             tablet_requests=__import__('tablet_reservations').requests_for(database,service_id),
             bookings=bookings, counts=counts, users=users,
             attendance_summary=attendance_summary,
-            remaining=max(0, (config["capacity"] if config else 0) - active),
+            reservation_state=reservation_state,
+            remaining=remaining,
             booking_reservation_status=booking_reservation_status,
             booking_presence=booking_presence,
             pending_confirmations=pending, confirmable_ids=confirmable,
             confirmation_errors=confirmation_errors,
             csrf_token=pin_csrf_token(),
-            slots=slots_summary(database, service_id, zone),
+            slots=slot_details,
         )
 
     @application.get("/admin/animations/<int:service_id>/inscriptions.csv")
@@ -8751,8 +8844,11 @@ def register_routes(application):
         ).fetchall()
         bookings = [dict(demographics(export_contact(database,row),service['service_date'],zone), slot_label=slot_label(row, zone)) for row in bookings]
         structure, institution, main, _signature = document_brand_assets(database)
+        from animation_attendance import observations, presentation, capacity_for
+        facts=observations(database,[service],environment=None)[service_id]
+        attendance=presentation(database,service,facts,capacity_for(database,service,config))
         content = generate_animation_bookings_pdf(service, config, bookings, structure,
-                                                  {r['category_key']:r['name'] for r in categories(database,True)}, main, institution)
+            {r['category_key']:r['name'] for r in categories(database,True)}, main, institution, attendance=attendance)
         filename = f"{service['service_date'].replace('-', '')}_Inscriptions_{safe_filename_part(service['title'])}.pdf"
         return Response(content, mimetype="application/pdf", headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
@@ -8880,7 +8976,6 @@ def register_routes(application):
             "INSERT INTO reservation_actions (booking_uuid, action, actor_role, created_at) VALUES (?, ?, ?, ?)",
             (booking_uuid, action, role, now),
         )
-        update_booking_presence_total(database, service_id)
         database.commit()
         flash("Confirmation en attente de synchronisation ; les places nécessaires sont réservées localement."
               if action == "confirm" and remote else
@@ -10416,6 +10511,9 @@ def register_routes(application):
             ),
             (period_section, "Animations passées", statistics["service_statistics"]["animations"]),
             (period_section, "Participations renseignées aux animations passées", statistics["service_statistics"]["animation_participants"]),
+            (period_section, "Présents sur inscription", statistics["service_statistics"]["animation_registered_present"]),
+            (period_section, "Présents non inscrits", statistics["service_statistics"]["animation_anonymous"]),
+            (period_section, "Présences historiques sans détail", statistics["service_statistics"]["animation_historical_present"]),
             (period_section, "Créneaux réservables", statistics["service_statistics"]["reservations"]),
             (period_section, "Participants aux réservations", statistics["service_statistics"]["reservation_participants"]),
             (period_section, "Locations de machines", statistics["service_statistics"]["rentals"]),
@@ -10440,6 +10538,11 @@ def register_routes(application):
                         f"{row['count']} ({str(row['percentage']).replace('.', ',')} %)"
                     )
                 )
+        for label, level in statistics['demographic_completeness'].items():
+            section = 'Taux de renseignement — '+label
+            rows.extend(((section, 'Usagers uniques de la période',level['total']),
+                         (section, 'Renseignés',level['known']),(section, 'Non renseignés',level['unknown']),
+                         (section, 'Pourcentage', '' if level['percent'] is None else str(level['percent']).replace('.',','))))
         for row in statistics["category_rows"]:
             rows.append(
                 (
@@ -10512,9 +10615,10 @@ def register_routes(application):
             "" if selected_year == "total" else "AND substr(service_date, 1, 4) = ?"
         )
         parameters = () if selected_year == "total" else (str(selected_year),)
-        rows = get_database().execute(
+        database=get_database()
+        rows = database.execute(
             f"""
-            SELECT title, service_date, start_time, end_time, duration_minutes,
+            SELECT id, title, service_date, start_time, end_time, duration_minutes,
                    minimum_age, description, expected_participants, actual_participants
             FROM fablab_services
             WHERE service_type = 'animation' {year_clause}
@@ -10522,9 +10626,13 @@ def register_routes(application):
             """,
             parameters,
         ).fetchall()
+        from animation_attendance import observations
+        attendance=observations(database,rows,environment=None)
         return csv_download(
             f"animations-{selected_year}.csv",
-            ("Titre", "Date", "Début", "Fin", "Durée (minutes)", "Âge minimum", "Description", "Places maximum", "Usagers présents"),
+            ("Titre", "Date", "Début", "Fin", "Durée (minutes)", "Âge minimum", "Description", "Places maximum",
+             "Présents au total", "Présents sur inscription", "Présents non inscrits", "Présences historiques sans détail",
+             "Absences constatées", "Présences à renseigner"),
             [
                 (
                     row["title"],
@@ -10533,7 +10641,7 @@ def register_routes(application):
                     row["duration_minutes"] or "", row["minimum_age"],
                     row["description"] or "",
                     row["expected_participants"],
-                    row["actual_participants"],
+                    *(attendance[row['id']][key] for key in ('actual','registered_present','anonymous','historical_present','absent','expected')),
                 )
                 for row in rows
             ],
@@ -10616,7 +10724,12 @@ def register_routes(application):
                 country_names=COUNTRY_NAMES,
             )
 
-        user_data, errors = validate_user_form(request.form, database)
+        role=session.get('access_role')
+        from data_collection import may_override
+        if request.form.get('collection_contact_override')=='1' and may_override(database,role):
+            from evolution_routes import require_csrf
+            require_csrf()
+        user_data, errors = validate_user_form(request.form, database, role=role)
         if errors:
             return render_template(
                 "user_form.html",
@@ -10671,6 +10784,8 @@ def register_routes(application):
             database.execute('UPDATE users SET created_source=?,created_by_role=? WHERE id=?', (source,source,cursor.lastrowid))
             from family_model import apply_details
             apply_details(database,cursor.lastrowid,user_data)
+            if user_data.get('collection_contact_exception'):
+                log_security_event(database,'collection_contact_exception',{'role':source})
             if read_setting(database,'discord_new_user_enabled','0')!='1':
                 from online_accounts import record_creation
                 record_creation(database,'created_admin',source,int(time.time()))
@@ -10705,6 +10820,8 @@ def register_routes(application):
         ).fetchone()
         if user is None:
             abort(404)
+        from online_admin import access_status
+        online_access=access_status(database,user,int(time.time())) if session.get('access_role')=='admin' else None
 
         if request.method == "GET":
             age_year = datetime.now(PARIS_TIMEZONE).year if session.get("access_role") == "admin" else None
@@ -10716,6 +10833,7 @@ def register_routes(application):
                 age_year=age_year,
                 age_in_year=(age_year - user["birth_year"]) if age_year and user["birth_year"] else None,
                 country_names=COUNTRY_NAMES,
+                online_access=online_access,
             )
 
         user_data, errors = validate_user_form(request.form, database, user_id)
@@ -10730,6 +10848,7 @@ def register_routes(application):
                 age_year=age_year,
                 age_in_year=(age_year - user_data["birth_year"]) if age_year and isinstance(user_data["birth_year"], int) else None,
                 country_names=COUNTRY_NAMES,
+                online_access=online_access,
             ), 400
 
         try:

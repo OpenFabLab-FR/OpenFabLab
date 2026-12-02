@@ -1,8 +1,19 @@
 # Mettre à jour OpenFabLab
 
-La version stable est **2.23**. La [mise à jour depuis 2.18](upgrade-2.23.md)
-est directe avec l’agent 1.2 et migre SQLite 29 vers 30. Depuis 2.16.1 /
-SQLite 28, suivez d’abord le [guide historique 2.18](upgrade-2.18.md).
+Avec l’agent **1.2**, recherchez la stable **2.27** dans **Mises à jour** ou
+choisissez **Importer un ZIP** après avoir [vérifié l’archive](installation.md).
+Depuis la 2.26, 2.25 ou 2.24, SQLite reste au schéma 31. Depuis la 2.23 ou
+la 2.18, le schéma migre respectivement de 30 ou 29 à 31. Pour les sites
+utilisant WordPress, mettez d’abord à jour l’application puis remplacez
+l’extension par Reservations 2.27, sans la désinstaller. Conservez les
+sauvegardes PRE et POST ; après de nouvelles écritures, ne restaurez pas
+la PRE sans décision explicite et sans copie de l’état courant.
+
+Depuis 2.16.1 / SQLite 28, suivez d’abord le [guide historique 2.18](upgrade-2.18.md).
+Avant de confirmer, vérifiez la version et le schéma annoncés, et gardez une
+sauvegarde complète indépendante. En fin d’opération, vérifiez `UPDATE_SUCCESS`,
+les sauvegardes PRE et POST, l’affichage V2.27 et la santé du catalogue.
+Pour revenir en arrière, [préservez d’abord les écritures postérieures à la PRE](backup-restore.md).
 
 ## Archives des procédures
 

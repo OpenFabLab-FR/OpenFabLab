@@ -60,7 +60,7 @@
   {% endif %}
   {% for op in batch['items'] %}
   {% set proposed_labels={'animations.create':'Création proposée','animations.duplicate':'Duplication proposée','animations.edit':'Modification proposée','animations.publish':'Publication proposée','animations.unpublish':'Retrait de publication proposé','resources.edit':'Modification proposée'} %}
-  {% set entry=('↶',undo_labels[op.action],'edit') if op.status=='undone' else ((actions[op.action][0],proposed_labels[op.action],actions[op.action][2]) if op.status!='applied' else actions[op.action]) %}
+  {% set entry=('↶',undo_labels[op.action],'edit') if op.status=='undone' else ((actions[op.action][0],proposed_labels.get(op.action,'Modification proposée'),actions[op.action][2]) if op.status!='applied' else actions[op.action]) %}
   <details class="settings-disclosure mcp-operation">
     <summary class="mcp-operation-row">
       <span class="mcp-operation-icon" data-type="{{ entry[2] }}" aria-hidden="true">{{ entry[0] }}</span>
@@ -78,7 +78,13 @@
       </dd></div>
     {% endmacro %}
     <dl class="mcp-differences">
-      {% if op.resource %}{{ difference('Disponibilité',op.before.resource.status,op.after.resource.status if op.after else op.proposed.status) }}
+      {% if op.action=='animations.notes.edit' %}{{ difference('Notes internes',op.before.organization.notes,op.after.organization.notes if op.after else op.proposed.notes) }}
+      {% elif op.action=='animations.speakers.edit' %}{{ difference('Intervenants (nombre)',op.before.organization.speakers|length,op.after.organization.speakers|length if op.after else _('Se reporter à la proposition')) }}
+        {% if not op.after %}<p class="form-help">{{ op.proposed.external_speakers }}</p>{% endif %}
+      {% elif op.action=='maintenance.intervention.edit' %}{{ difference('Intervention',op.before.record.description if op.before.record else none,op.after.record.description if op.after else op.proposed.description) }}
+      {% elif op.action=='maintenance.plan.edit' %}{{ difference('Créneau de maintenance',op.before.record.title if op.before.record else none,op.after.record.title if op.after else op.proposed.title) }}
+        {{ difference('Date',op.before.record.starts_on if op.before.record else none,op.after.record.starts_on if op.after else op.proposed.starts_on) }}
+      {% elif op.resource %}{{ difference('Disponibilité',op.before.resource.status,op.after.resource.status if op.after else op.proposed.status) }}
       {% elif op.action in ('animations.publish','animations.unpublish') %}{{ difference('Publication WordPress',_('Non publiée') if not op.before.online or not op.before.online.enabled else _('Publiée'),_('Publiée') if op.action=='animations.publish' else _('Non publiée')) }}
       {% else %}
       {% for key,field in labels.items() %}

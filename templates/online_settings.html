@@ -14,6 +14,18 @@
 
 <form method="post" class="admin-form online-settings">
     <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <section class="form-section" aria-labelledby="access-title">
+        <div class="form-section-heading"><h2 id="access-title">Activation d’un accès existant</h2></div>
+        <label class="checkbox-field">
+            <input name="online_claim_auto" type="checkbox" value="1" {% if options.online_claim_auto=='1' %}checked{% endif %}>
+            <span><strong>Activation automatique des accès existants</strong><small>Après confirmation de l’e-mail, pour une seule fiche adulte active et éligible.</small></span>
+        </label>
+        <p class="form-help">Les demandes déjà reçues restent à examiner. Ce réglage ne s’applique pas aux créations de comptes.</p>
+        <details><summary>Quand une vérification reste-t-elle nécessaire ?</summary>
+            <p class="form-help">Une adresse partagée, une fiche récente ou une situation familiale incertaine peuvent nécessiter une décision de l’équipe.</p>
+            <a class="admin-button secondary compact" href="{{ url_for('admin_notifications',_anchor='discord-comptes-familles') }}">Notifications des comptes</a>
+        </details>
+    </section>
     <div class="online-settings-grid">
         <section class="form-section" aria-labelledby="portal-title">
             <div class="form-section-heading">

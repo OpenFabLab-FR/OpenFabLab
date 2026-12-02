@@ -1,4 +1,7 @@
-# WordPress avec OpenFabLab 2.23
+# WordPress avec OpenFabLab 2.27
+
+Voir [les nouveautés de l’accès usager et de la réservation](autonomie-2.27.md)
+et [les formulaires Mon compte](ergonomie-2.25.md).
 
 WordPress et **Mon compte** sont facultatifs. OpenFabLab demeure le seul
 gestionnaire des fiches, familles, places et listes d’attente. Le relais
@@ -7,9 +10,8 @@ sur le serveur OpenFabLab n’est requis.
 
 ## Installer ou remplacer le plugin
 
-Téléchargez [Reservations 2.20](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.23/openfablab-reservations-2.20.zip)
-et vérifiez son [SHA-256](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.23/SHA256SUMS).
-Si le plugin 2.20 est déjà installé, conservez-le sans le réinstaller.
+Téléchargez [Reservations 2.27](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.27/openfablab-reservations-2.27.zip)
+et vérifiez son [SHA-256](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.27/SHA256SUMS).
 Mettez **l’application à jour d’abord**. Sauvegardez votre WordPress, puis
 remplacez le ZIP dans **Extensions → Téléverser** sans désinstaller
 l’extension ni régénérer le secret. Les réglages, les pages et le menu

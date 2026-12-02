@@ -70,6 +70,18 @@
 .ofl-account .ofl-account-data {display:grid;grid-template-columns:minmax(6rem,.35fr) minmax(0,1fr);gap:.45rem .8rem}
 .ofl-account .ofl-account-data dt {font-weight:650;color:var(--ofl-text)}
 .ofl-account .ofl-account-data dd {margin:0;overflow-wrap:anywhere}
+.ofl-account .ofl-account-privacy {
+  background:var(--ofl-muted-bg);border:1px solid var(--ofl-border);border-radius:.75rem;
+  padding:.8rem .95rem;min-width:0;
+}
+.ofl-account .ofl-account-privacy summary {cursor:pointer;color:var(--ofl-text);font-weight:650}
+.ofl-account .ofl-account-privacy summary:focus-visible {outline:2px solid var(--ofl-focus);outline-offset:3px}
+.ofl-account .ofl-account-privacy :is(p,dl,.ofl-account-actions) {margin:.65rem 0 0}
+.ofl-account .ofl-account-privacy dd {white-space:pre-line}
+@media (max-width:32rem) {
+  .ofl-account .ofl-account-privacy .ofl-account-data {grid-template-columns:minmax(0,1fr);gap:.14rem}
+  .ofl-account .ofl-account-privacy dd:not(:last-child) {margin-bottom:.35rem}
+}
 .ofl-account .ofl-account-qr {display:flex;align-items:flex-start;flex-wrap:wrap;gap:.75rem}
 .ofl-account .ofl-account-qr img {width:9rem;height:9rem;background:#fff;border:1px solid var(--ofl-border);border-radius:.6rem}
 .ofl-account .ofl-account-bookings {display:grid;gap:.65rem;list-style:none;margin:0;padding:0}
@@ -92,3 +104,23 @@
 .ofl-account .ofl-account-booking-history{border:1px solid #d8e1e2;border-radius:.55rem;padding:.6rem .75rem;margin:.6rem 0}
 .ofl-account .ofl-account-booking-history>summary{cursor:pointer;font-weight:650}
 .ofl-account .ofl-account-booking-history>summary:focus-visible{outline:2px solid #17728a;outline-offset:2px}
+.ofl-account .ofl-account-signup,.ofl-account .ofl-account-signup-result{max-width:45rem;width:100%;margin-inline:auto}
+.ofl-account .ofl-account-form-part{min-width:0;display:grid;gap:.65rem;border-top:1px solid var(--ofl-border);padding-top:.85rem}
+.ofl-account :is(.ofl-account-form-part h4,.ofl-account-privacy h4){display:flex;align-items:center;gap:.5rem}
+.ofl-account :is(.ofl-account-form-part,.ofl-account-privacy,.ofl-account-note,.ofl-account-signup-result) svg{width:1.15rem;height:1.15rem;fill:none;stroke:var(--ofl-accent);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ofl-account .ofl-account-note{display:flex;align-items:flex-start;gap:.55rem;background:var(--ofl-muted-bg);padding:.75rem .9rem;border-radius:.65rem}
+.ofl-account .ofl-account-note svg{margin-top:.18rem}
+.ofl-account .ofl-account-privacy .ofl-account-booking-link{gap:.35rem;background:#fff}
+.ofl-account .ofl-account-privacy details{margin-top:.65rem}
+.ofl-account .ofl-account-signup .ofl-account-field{align-content:space-between}
+.ofl-account .ofl-account-signup .ofl-account-grid>.ofl-account-field:only-child{grid-column:1/-1}
+.ofl-account .ofl-account-phone .ofl-account-field{align-content:end}
+.ofl-account .ofl-account-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ofl-account .ofl-account-signup-result{max-width:34rem;text-align:center;justify-items:center;gap:1rem}
+.ofl-account .ofl-account-signup-result ol,.ofl-account .ofl-account-signup-result .ofl-account-note{text-align:start}
+.ofl-account .ofl-account-signup-result ol{padding-inline-start:1.4rem;margin:0}
+.ofl-account .ofl-account-mail-emblem{background:var(--ofl-muted-bg);padding:.85rem;border-radius:50%;display:grid;place-items:center}
+.ofl-account .ofl-account-mail-emblem svg{width:1.65rem;height:1.65rem}
+@media (min-width:25rem) {
+  .ofl-account .ofl-account-signup .ofl-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

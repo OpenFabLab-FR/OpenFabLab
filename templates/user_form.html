@@ -1,5 +1,12 @@
 {% extends "base.html" %}
+{% from '_summary_icons.html' import icon %}
 {% set enrollment_field_errors=enrollment_field_errors|default({}) %}
+{% set creating = form_mode=='create' %}
+{% set form_year_required = creating and (not kiosk or collection_adult_contact) %}
+{% set exact_required = request.form.get('is_minor')=='1' or (user.birth_date and (user|family_age) is not none and (user|family_age)<18) %}
+{% macro collection_label(key, label) -%}
+    {{ _(label) }}{% if collection_modes[key]=='required' and (creating or user[key]) %} <span aria-hidden="true">*</span>{% endif %}
+{%- endmacro %}
 
 {% if form_mode == 'create' %}
     {% set page_title = 'Ajouter un usager' %}
@@ -9,7 +16,7 @@
 
 {% block title %}{{ page_title }} · OpenFabLab{% endblock %}
 {% block body_class %}admin-page{% endblock %}
-{% block page_scripts %}{% if kiosk %}<script src="{{ url_for('static',filename='public-enrollment.js') }}" defer></script>{% endif %}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='registration-225.css') }}">{% if kiosk %}<script src="{{ url_for('static',filename='public-enrollment.js') }}" defer></script>{% elif form_mode=='edit' %}<script src="{{ url_for('static',filename='name-picker.js') }}" defer></script>{% endif %}{% endblock %}
 
 {% block header_action %}
 <a class="header-link" href="{{ url_for('index') if kiosk else url_for('admin') }}">{{ '← Accueil' if kiosk else '← Administration' }}</a>
@@ -19,7 +26,6 @@
 <section class="content-heading">
     {% if not kiosk %}<p class="eyebrow">Administration des usagers</p>{% endif %}
     <h1>{{ 'Créer mon compte' if kiosk else page_title }}</h1>
-    <p>{% if form_mode == 'create' %}Un compte par personne. Les coordonnées requises peuvent être différentes pour un enfant.{% else %}Une ancienne fiche peut rester incomplète et être complétée progressivement.{% endif %}</p>
 </section>
 
 {% if kiosk or errors %}
@@ -42,18 +48,18 @@
     </div>
 {% endif %}
 
-<form method="post" class="admin-form user-account-form" novalidate {% if kiosk %}autocomplete="off" data-public-enrollment data-enrollment-seconds="{{ enrollment_seconds }}" data-enrollment-home="{{ url_for('index') }}" data-enrollment-fresh="{{ '1' if request.method=='GET' else '0' }}" data-enrollment-state="{{ url_for('evolution.enrollment_state') }}" data-enrollment-cancel="{{ url_for('evolution.enrollment_cancel') }}" data-enrollment-start="{{ url_for('evolution.enroll') }}"{% endif %}>
+<form method="post" class="admin-form user-account-form ofl-225-form" novalidate data-collection-contact="{{ collection_contact_rules|tojson|forceescape }}" data-collection-create="{{ '1' if creating else '0' }}" {% if kiosk %}autocomplete="off" data-public-enrollment data-enrollment-seconds="{{ enrollment_seconds }}" data-enrollment-home="{{ url_for('index') }}" data-enrollment-fresh="{{ '1' if request.method=='GET' else '0' }}" data-enrollment-state="{{ url_for('evolution.enrollment_state') }}" data-enrollment-cancel="{{ url_for('evolution.enrollment_cancel') }}" data-enrollment-start="{{ url_for('evolution.enroll') }}"{% endif %}>
     <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
     <section class="form-section" aria-labelledby="identity-title">
-        <div class="form-section-heading">
-            <p class="eyebrow">Obligatoire</p>
-            <h2 id="identity-title">Identité et accès</h2>
+        <h2 id="identity-title">{{ icon('people') }} <span>Identité</span></h2>
+        <div class="form-grid ofl-identity-pair">
+            <label class="form-field"><span>Prénom <span aria-hidden="true">*</span></span><input id="first-name" name="first_name" type="text" maxlength="80" value="{{ user.first_name }}" autocomplete="given-name" required></label>
+            <label class="form-field"><span>Nom <span aria-hidden="true">*</span></span><input id="last-name" name="last_name" type="text" maxlength="80" value="{{ (user.last_name or '')|upper }}" autocomplete="family-name" autocapitalize="characters" required></label>
         </div>
-
-        <div class="form-grid user-identity-grid">
+        <div class="form-grid ofl-225-birth">
             {% if kiosk and enrollment_mode != 'automatic_discreet' %}
             <div class="form-field form-field-wide public-identifier-proposal">
-                <label for="public-id">{{ 'Votre identifiant proposé' if enrollment_mode == 'automatic_visible' else 'Votre identifiant à quatre chiffres' }}</label>
+                <label for="public-id">{{ 'Identifiant proposé' if enrollment_mode == 'automatic_visible' else 'Identifiant à quatre chiffres' }}{% if enrollment_mode!='automatic_visible' %} <span aria-hidden="true">*</span>{% endif %}</label>
                 <input id="public-id" name="public_id" type="text" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" value="{{ user.public_id }}" required aria-describedby="identifier-help{% if enrollment_field_errors.public_id %} public-id-error{% endif %}" {% if enrollment_field_errors.public_id %}aria-invalid="true"{% endif %} {% if enrollment_mode == 'automatic_visible' %}readonly{% endif %}>
                 <small id="public-id-error" class="enrollment-field-error" data-enrollment-error-for="public_id" {% if not enrollment_field_errors.public_id %}hidden{% endif %}>{{ _(enrollment_field_errors.public_id) if enrollment_field_errors.public_id else '' }}</small>
                 {% if enrollment_mode == 'automatic_visible' %}
@@ -74,51 +80,16 @@
                     value="{{ user.public_id }}"
                     required
                 >
-                <small>Proposé automatiquement, mais modifiable. Les zéros initiaux sont conservés. Ce numéro n’est pas un mot de passe.{% if form_mode == 'edit' %} Un changement nécessite de rééditer le badge et le QR Code.{% endif %}</small>
+                {% if not creating %}<small>Si l’identifiant change, rééditez le badge et le QR Code.</small>{% endif %}
             </div>
             {% endif %}
-            <div class="form-field identity-last-name">
-                <label for="last-name">Nom <span aria-hidden="true">*</span></label>
-                <input id="last-name" name="last_name" type="text" maxlength="80" value="{{ (user.last_name or '')|upper }}" autocomplete="family-name" autocapitalize="characters" required>
-            </div>
-            <div class="form-field identity-first-name">
-                <label for="first-name">Prénom <span aria-hidden="true">*</span></label>
-                <input id="first-name" name="first_name" type="text" maxlength="80" value="{{ user.first_name }}" autocomplete="given-name" required>
-            </div>
-            {% if not kiosk %}<div class="form-field form-field-wide identity-category">
-                <label for="category">Catégorie <span aria-hidden="true">*</span></label>
-                <select id="category" name="category" required>
-                    {% for item in user_categories if item.active or item.category_key==user.category %}<option value="{{ item.category_key }}" {% if user.category==item.category_key %}selected{% endif %}>{{ item.name }}{% if not item.active %} (masquée){% endif %}</option>{% endfor %}
-                </select>
-                {% if admin_access_role=='admin' %}<small><a href="{{ url_for('evolution.users_settings') }}">＋ Créer une catégorie</a></small>{% endif %}
-            </div>{% endif %}
-        </div>
-
-        {% if not kiosk %}<label class="checkbox-field">
-            <input name="active" type="checkbox" value="1" {% if user.active %}checked{% endif %}>
-            <span>
-                <strong>Usager actif</strong>
-                <small>Un usager inactif conserve son historique mais ne peut plus enregistrer sa présence.</small>
-            </span>
-        </label>{% endif %}
-    </section>
-
-    <section class="form-section" aria-labelledby="optional-title">
-        <div class="form-section-heading">
-            <p class="eyebrow">{% if form_mode == 'create' %}Coordonnées et profil{% else %}Informations complémentaires{% endif %}</p>
-            <h2 id="optional-title">Informations complémentaires</h2>
-        </div>
-
-        {% if not kiosk %}<p class="data-guidance">{% if form_mode == 'create' %}Ces informations servent aussi à vérifier les réservations en ligne. Le genre et le code postal restent facultatifs.{% else %}Les anciennes fiches incomplètes restent actives. Complétez les informations disponibles avec l’accord de l’usager.{% endif %}</p>{% endif %}
-
-        <label class="checkbox-field compact-check"><input name="is_minor" type="checkbox" value="1" data-minor-toggle {% if request.form.get('is_minor')=='1' or (user.birth_date and (user|family_age) is not none and (user|family_age)<18) %}checked{% endif %}><span>Je suis mineur<small>Une date exacte permet d’appliquer les seuils le bon jour.</small></span></label>
-        <div class="form-grid">
-            <label class="form-field" data-birth-date><span>Date de naissance (mineur)</span><input name="birth_date" type="date" value="{{ user.birth_date|default('') or '' }}"><small>Obligatoire lorsque « Je suis mineur » est coché. Cette date reste privée.</small></label>
             <div class="form-field" data-birth-year>
-                <label for="birth-year">Année de naissance{% if form_mode == 'create' and not kiosk %} *{% endif %}</label>
-                <input id="birth-year" name="birth_year" type="number" inputmode="numeric" min="1900" max="2100" value="{{ user.birth_year or '' }}" placeholder="1985" {% if form_mode == 'create' and not kiosk %}required{% endif %}>
-                <small>L'année suffit pour établir des tranches d'âge.</small>
+                <label for="birth-year">Année de naissance <span data-year-mark aria-hidden="true"{% if not form_year_required or exact_required %} hidden{% endif %}>*</span></label>
+                <input id="birth-year" name="birth_year" type="number" inputmode="numeric" min="1900" max="{{ collection_contact_rules.today[:4] }}" value="{{ user.birth_year or '' }}" placeholder="AAAA" {% if form_year_required %}required{% endif %}>
             </div>
+            <label class="form-field" data-birth-date><span>Date de naissance <span data-date-mark aria-hidden="true"{% if not exact_required %} hidden{% endif %}>*</span></span>
+                <span class="ofl-birth-input" data-empty="{{ '0' if user.birth_date else '1' }}"><input name="birth_date" type="date" value="{{ user.birth_date|default('') or '' }}" max="{{ collection_contact_rules.today }}" {% if exact_required %}required{% endif %}><span aria-hidden="true">{{ _('JJ/MM/AAAA') }}</span></span>
+            </label>
             {% if form_mode == 'edit' and admin_access_role == 'admin' %}
             <div class="form-field age-summary">
                 {% set displayed_age = user|family_age %}
@@ -127,74 +98,124 @@
                 <small>{{ 'Calculé à partir de la date exacte, anniversaire pris en compte.' if user.birth_date else 'Âge atteint dans l’année, calculé à partir de l’année de naissance.' }}</small>
             </div>
             {% endif %}
-
+        </div>
+        <label class="checkbox-field compact-check"><input name="is_minor" type="checkbox" value="1" data-minor-toggle data-keep-date {% if exact_required %}checked{% endif %}><span>{{ _('Je suis mineur') if kiosk else _('Usager mineur') }}</span></label>
+        <p class="form-help">Pour les mineurs, indiquez la date de naissance complète.</p>
+    </section>
+    <section class="form-section" aria-labelledby="contact-title">
+        <h2 id="contact-title">{{ icon('mail') }} <span>Coordonnées</span></h2>
+        <div class="ofl-contact-fields">
+            <label class="form-field"><span>Adresse e-mail <span data-contact-mark="email" aria-hidden="true" hidden>*</span></span><input id="email" name="email" type="email" maxlength="254" value="{{ user.email or '' }}" autocomplete="email"></label>
             <div class="form-field">
-                <label for="gender">Genre</label>
-                <select id="gender" name="gender">
-                    <option value="" {% if not user.gender %}selected{% endif %}>Inconnu</option>
+                <label for="phone">Téléphone <span data-contact-mark="phone" aria-hidden="true" hidden>*</span></label>
+                <div class="ofl-phone-fields" data-phone-fields>
+                    <input id="phone-country-code" name="phone_country_code" type="tel" maxlength="7" value="{{ user.phone_country_code or '+33' }}" aria-label="Indicatif" autocomplete="tel-country-code" inputmode="tel" data-phone-country-code>
+                    <input id="phone" name="phone" type="tel" maxlength="30" value="{{ user.phone or '' }}" autocomplete="tel-national" inputmode="tel" data-phone-number>
+                </div>
+            </div>
+            <p class="form-help" data-contact-either hidden>Renseignez un e-mail ou un téléphone.</p>
+        </div>
+        {% if creating and not kiosk and admin_access_role=='admin' and collection_contact_override %}
+        <label class="checkbox-field"><input type="checkbox" name="collection_contact_override" value="1" {% if request.form.get('collection_contact_override')=='1' %}checked{% endif %}><span>Confirmer une dérogation aux coordonnées exigées<small>Cette décision est journalisée.</small></span></label>
+        {% endif %}
+    </section>
+    {% if collection_modes.values()|reject('equalto','hidden')|list %}
+    <section class="form-section" aria-labelledby="statistics-fields-title">
+        <h2 id="statistics-fields-title">{{ icon('bars') }} <span>Informations complémentaires</span></h2>
+        <div class="form-grid ofl-identity-pair">
+            {% if collection_modes.postal_code!='hidden' %}
+            <div class="form-field">
+                <label for="postal-code">{{ collection_label('postal_code','Code postal') }}</label>
+                <input id="postal-code" name="postal_code" type="text" maxlength="12" value="{{ user.postal_code or '' }}" autocomplete="postal-code" inputmode="numeric" data-postal-code data-communes-url="{{ url_for('evolution.public_communes') if kiosk else url_for('admin_communes_api') }}" {% if form_mode=='create' and collection_modes.postal_code=='required' %}required{% endif %}>
+            </div>
+            {% endif %}
+            {% if collection_modes.city!='hidden' %}
+            <div class="form-field">
+                <label for="city">{{ collection_label('city','Commune de domicile') }}</label>
+                <input id="city" name="city" type="text" maxlength="100" value="{{ user.city or '' }}" autocomplete="address-level2" list="city-suggestions" aria-describedby="city-suggestion-status" data-city-input {% if form_mode=='create' and collection_modes.city=='required' %}required{% endif %}>
+                <datalist id="city-suggestions" data-city-suggestions></datalist>
+            </div>
+            <small id="city-suggestion-status" class="ofl-city-suggestion-status" aria-live="polite" data-city-suggestion-status></small>
+            {% endif %}
+            {% if collection_modes.nationality!='hidden' %}
+            <div class="form-field">
+                <label for="nationality">{{ collection_label('nationality','Nationalité') }}</label>
+                <input id="nationality" name="nationality" type="text" maxlength="80" value="{{ user.nationality or '' }}" placeholder="{{ _('Non renseignée') }}" autocomplete="country-name" list="country-suggestions" {% if form_mode=='create' and collection_modes.nationality=='required' %}required{% endif %}>
+                <datalist id="country-suggestions">
+                    {% for country_name in country_names %}<option value="{{ country_name }}"></option>{% endfor %}
+                    <option value="Apatride"></option>
+                </datalist>
+            </div>
+            {% endif %}
+            {% if collection_modes.gender!='hidden' %}
+            <div class="form-field">
+                <label for="gender">{{ collection_label('gender','Genre') }}</label>
+                <select id="gender" name="gender" {% if creating and collection_modes.gender=='required' %}required{% endif %}>
+                    <option value="" {% if not user.gender %}selected{% endif %}>Non renseigné</option>
                     <option value="female" {% if user.gender == 'female' %}selected{% endif %}>Femme</option>
                     <option value="male" {% if user.gender == 'male' %}selected{% endif %}>Homme</option>
                     <option value="non_binary" {% if user.gender == 'non_binary' %}selected{% endif %}>Non-binaire</option>
                 </select>
             </div>
-
-            <div class="form-field">
-                <label for="postal-code">Code postal</label>
-                <input id="postal-code" name="postal_code" type="text" maxlength="12" value="{{ user.postal_code or '' }}" autocomplete="postal-code" inputmode="numeric" data-postal-code data-communes-url="{{ url_for('evolution.public_communes') if kiosk else url_for('admin_communes_api') }}">
-            </div>
-
-            <div class="form-field">
-                <label for="city">Commune de domicile{% if form_mode == 'create' and not kiosk %} *{% endif %}</label>
-                <input id="city" name="city" type="text" maxlength="100" value="{{ user.city or '' }}" autocomplete="address-level2" list="city-suggestions" aria-describedby="city-suggestion-status" data-city-input {% if form_mode == 'create' and not kiosk %}required{% endif %}>
-                <datalist id="city-suggestions" data-city-suggestions></datalist>
-                <small id="city-suggestion-status" aria-live="polite" data-city-suggestion-status>Saisissez un code postal français pour obtenir les communes officielles. La saisie manuelle reste possible.</small>
-            </div>
-
-            <div class="form-field form-field-wide">
-                <label for="nationality">Nationalité{% if form_mode == 'create' and not kiosk %} *{% endif %}</label>
-                <input id="nationality" name="nationality" type="text" maxlength="80" value="{{ user.nationality or '' }}" autocomplete="country-name" list="country-suggestions" {% if form_mode == 'create' and not kiosk %}required{% endif %}>
-                <datalist id="country-suggestions">
-                    {% for country_name in country_names %}<option value="{{ country_name }}"></option>{% endfor %}
-                </datalist>
-                <small>Saisissez ou sélectionnez le pays correspondant à la nationalité. Les variantes connues, comme « Belge » et « Belgique », sont regroupées automatiquement.</small>
-            </div>
-
-            <div class="form-field">
-                <label for="email">Adresse e-mail</label>
-                <input id="email" name="email" type="email" maxlength="254" value="{{ user.email or '' }}" autocomplete="email">
-                <small>Utilisée pour la vérification des réservations et les messages utiles aux activités.</small>
-            </div>
-
-            <div class="form-field">
-                <label for="phone">Numéro de téléphone</label>
-                <div class="phone-field-row" data-phone-fields>
-                    <label class="phone-country-code" for="phone-country-code">
-                        <span>Indicatif</span>
-                        <input id="phone-country-code" name="phone_country_code" type="tel" maxlength="7" value="{{ user.phone_country_code or '+33' }}" autocomplete="tel-country-code" inputmode="tel" data-phone-country-code>
-                    </label>
-                    <label class="phone-national-number" for="phone">
-                        <span>Numéro</span>
-                        <input id="phone" name="phone" type="tel" maxlength="30" value="{{ user.phone or '' }}" autocomplete="tel-national" inputmode="tel" placeholder="06 10 10 10 10" data-phone-number>
-                    </label>
-                </div>
-                <small>L'indicatif français +33 est proposé par défaut. Le numéro est automatiquement présenté par paires.</small>
-            </div>
+            {% endif %}
         </div>
     </section>
+    {% endif %}
 
     {% include '_family_fields.html' %}
-    {% if not kiosk %}{% include '_affiliation_fields.html' %}{% endif %}
+    {% if not kiosk %}
+    <section class="form-section">
+        <h2>Administration</h2>
+        <div class="form-grid ofl-identity-pair">
+            <label class="form-field"><span>Catégorie <span aria-hidden="true">*</span></span>
+                <select id="category" name="category" required>
+                    {% for item in user_categories if item.active or item.category_key==user.category %}<option value="{{ item.category_key }}" {% if user.category==item.category_key %}selected{% endif %}>{{ item.name }}{% if not item.active %} (masquée){% endif %}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="checkbox-field"><input name="active" type="checkbox" value="1" {% if user.active %}checked{% endif %}><span>Usager actif</span></label>
+        </div>
+        {% include '_affiliation_fields.html' %}
+    </section>
+    {% endif %}
+    {% if creating %}
+    <section class="form-section">
+        <h2>{{ icon('shield') }} <span>Protection des données</span></h2>
+        <p class="form-help">Découvrez comment vos données sont utilisées et comment exercer vos droits.</p>
+        <div class="form-actions">
+            <a class="admin-button secondary compact" href="{{ url_for('data_management') }}" target="_blank" rel="noopener noreferrer">Consulter la notice</a>
+            {% if data_notice.charter_url %}<a class="admin-button secondary compact" href="{{ data_notice.charter_url }}" target="_blank" rel="noopener noreferrer">Consulter la charte {{ icon('link') }}</a>{% endif %}
+        </div>
+    </section>
+    {% endif %}
     {% if form_mode=='create' %}<label class="checkbox-field"><input type="checkbox" name="send_welcome" value="1" data-welcome-email data-smtp-ready="{{ '1' if smtp_ready else '0' }}" data-welcome-default="{{ '1' if (request.form.get('send_welcome')=='1' if kiosk and request.method=='POST' else welcome_default) else '0' }}" {% if kiosk and request.method=='POST' %}data-user-chosen="1" {% if request.form.get('send_welcome')=='1' %}checked{% endif %}{% endif %} disabled><span>Envoyer l’e-mail de bienvenue et le QR Code<small>Cet envoi vous permet de recevoir votre identifiant.</small></span></label>{% endif %}
-    <div class="form-actions">
-        <button class="admin-button primary" type="submit">
-            {% if form_mode == 'create' and duplicate_users %}Créer quand même{% elif form_mode == 'create' %}Créer l'usager{% else %}Enregistrer les modifications{% endif %}
-        </button>
+    <div class="form-actions ofl-enrollment-actions">
+        <small>* Champs obligatoires.</small>
         {% if form_mode == 'create' and duplicate_users %}<input type="hidden" name="confirm_duplicates" value="1">{% endif %}
         <a class="admin-button secondary" href="{{ url_for('index') if kiosk else url_for('admin') }}">Annuler</a>
+        <button class="admin-button primary" type="submit">
+            {% if creating and duplicate_users %}Créer quand même{% elif creating %}{{ _('Créer mon compte') if kiosk else _("Créer l'usager") }}{% else %}Enregistrer les modifications{% endif %}
+        </button>
     </div>
 </form>
 
 {% if form_mode == 'edit' %}
+    {% if online_access %}
+    <section class="admin-section ofl-online-profile" aria-labelledby="online-access-title">
+        <div class="section-heading"><h2 id="online-access-title">Accès en ligne</h2><span class="ofl-online-badge{% if online_access.verified %} is-active{% endif %}">{{ _(online_access.state) }}</span></div>
+        {% if online_access.date %}
+            <p class="form-help">{{ _('Date d’activation') }} : {{ online_access.date|paris_datetime }}{% if online_access.mode %} · {{ _('Automatique' if online_access.mode=='automatic' else 'Administratif') }}{% endif %}</p>
+            {% if online_access.verified %}<p class="form-help">Adresse e-mail confirmée</p>{% endif %}
+        {% endif %}
+        {% if online_access.pending %}
+            <p class="form-help">Adresse e-mail confirmée</p>
+            <p class="form-help">{{ _('Demande reçue') }} : {{ online_access.pending_date|paris_datetime }}</p>
+            <a class="admin-button secondary compact" href="{{ url_for('online_admin.queue',demande=online_access.pending.id) }}">Examiner la demande</a>
+        {% elif online_access.verified %}
+            <a class="admin-button secondary compact" href="{{ url_for('online_admin.queue',revoke=user.id,_anchor='revocation') }}">Gérer cet accès</a>
+        {% endif %}
+    </section>
+    {% endif %}
+    {% if territorial_status is defined %}{% include '_user_territory.html' %}{% endif %}
     {% if not kiosk %}{% set followup=user_followup(user.id) %}{% include '_user_followup.html' %}{% endif %}
     <section class="admin-section family-panel"><h2>Liens familiaux</h2>
     {% for people,role in [(family_responsibles,'Responsable'),(family_members,'Enfant ou membre rattaché')] %}

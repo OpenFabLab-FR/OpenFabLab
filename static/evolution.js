@@ -47,6 +47,21 @@ document.querySelectorAll('[data-minor-toggle]').forEach(box => {
   const form = box.form, exact = form.querySelector('[name="birth_date"]'), year = form.querySelector('[name="birth_year"]');
   if (!exact || !year) return;
   const update = () => {
+    if (box.hasAttribute('data-keep-date')) {
+      const current = form.querySelector('[data-collection-contact]') || form;
+      const rules = JSON.parse(current.dataset.collectionContact);
+      const entered = Number(year.value);
+      const inferred = entered >= 1900 && Number(rules.today.slice(0,4))-entered < 18;
+      const needsDate = box.checked || (inferred && current.dataset.collectionCreate === '1');
+      exact.required = needsDate;
+      exact.parentElement.dataset.empty = exact.value ? '0' : '1';
+      year.readOnly = Boolean(exact.value);
+      if (exact.value) year.value = exact.value.slice(0,4);
+      year.required = !needsDate && !exact.value && year.dataset.originalRequired === '1';
+      form.querySelector('[data-year-mark]').hidden = !year.required;
+      form.querySelector('[data-date-mark]').hidden = !needsDate;
+      return;
+    }
     const showDate = box.checked || exact.value !== '';
     exact.closest('[data-birth-date]').hidden = !showDate;
     exact.required = box.checked;
@@ -54,7 +69,40 @@ document.querySelectorAll('[data-minor-toggle]').forEach(box => {
     year.required = !box.checked && year.dataset.originalRequired === '1';
   };
   year.dataset.originalRequired = year.required ? '1' : '0';
-  box.addEventListener('change', update); update();
+  box.addEventListener('change', update);
+  if(box.hasAttribute('data-keep-date')){
+    exact.addEventListener('input',update);
+    year.addEventListener('input',update);
+  }
+  update();
+});
+document.querySelectorAll('form[data-collection-contact]').forEach(form => {
+  const rules=JSON.parse(form.dataset.collectionContact), fields=form.elements;
+  const creating=form.dataset.collectionCreate==='1';
+  const initial={email:fields.email.value,phone:fields.phone.value};
+  const update=()=>{
+    const date=fields.birth_date.value, year=Number(date.slice(0,4)||fields.birth_year.value);
+    const years=year>=1900 ? Number(rules.today.slice(0,4))-year-(date&&date.slice(5)>rules.today.slice(5)?1:0) : null;
+    const group=years===null?'unknown':years<rules.autonomy?'dependent':years<rules.responsible_age?'autonomous':'responsible';
+    const confirmedGuardian=years!==null&&years<18&&Boolean(form.querySelector('[name="responsible_ids"]:checked'));
+    const hasOverride=fields.collection_contact_override?.checked;
+    // When birth details are required but not yet entered, preview the explicit
+    // adult choice rather than marking both contacts from the unknown-age fallback.
+    const pendingAge=creating&&years===null&&fields.birth_year.dataset.originalRequired==='1';
+    const mode=hasOverride||confirmedGuardian||(!creating&&!rules.adult) ? 'none' :
+               pendingAge ? (rules.adult||'none') :
+               years!==null&&years>=18&&rules.adult ? rules.adult : rules[group];
+    for (const key of ['email','phone']) {
+      const required=(creating||initial[key])&&(mode==='both'||mode===key);
+      form.querySelector('[data-contact-mark="'+key+'"]').hidden=!required;
+      if(required)fields[key].setAttribute('aria-required','true');
+      else fields[key].removeAttribute('aria-required');
+    }
+    form.querySelector('[data-contact-either]').hidden=mode!=='either'||(!creating&&!initial.email&&!initial.phone);
+  };
+  form.addEventListener('input',update);
+  form.addEventListener('change',update);
+  update();
 });
 document.querySelectorAll('[data-character-count]').forEach(input => {
   const status = input.parentElement.querySelector('[data-character-status]');

@@ -8,7 +8,7 @@
 {% block content %}
 <section class="content-heading{% if admin_access_role=='admin' %} directory-heading{% endif %}">
     <h1>Répertoire des usagers</h1>
-    {% if admin_access_role=='admin' %}<a class="admin-button secondary compact directory-requests" href="{{ url_for('online_admin.queue') }}">{{ icon('people') }} {{ _('Demandes de comptes') }}</a>{% endif %}
+    {% if admin_access_role=='admin' %}<a class="admin-button secondary compact directory-requests" href="{{ url_for('online_admin.queue') }}">{{ icon('people') }} {{ _('Demandes de comptes') }}{% if online_count %}<span class="ofl-online-badge">{{ online_count }}</span>{% endif %}</a>{% endif %}
     <p>Recherchez un usager et classez le répertoire selon l'information utile.</p>
 </section>
 {% include "_admin_nav.html" %}
@@ -85,7 +85,8 @@
                         <td data-label="Dernier passage">{{ user.last_check_in|last_visit }}</td>
                         <td data-label="Passages">{{ user.visit_count }}</td>
                         <td data-label="Durée cumulée">{{ user.total_duration_seconds|duration_seconds }}</td>
-                        {% if admin_access_role == 'admin' %}<td data-label="Action"><a class="table-action" href="{{ url_for('admin_edit_user', user_id=user.id) }}">Modifier</a></td>{% endif %}
+                        {% if admin_access_role == 'admin' %}<td data-label="Action"><div class="ofl-directory-online"><a class="table-action" href="{{ url_for('admin_edit_user', user_id=user.id) }}">Modifier</a>
+                        {% if user.id in online_pending %}<span class="ofl-online-badge">Accès en ligne en attente</span><a class="admin-button secondary compact" href="{{ url_for('online_admin.queue',demande=online_pending[user.id].id) }}">Examiner la demande</a>{% endif %}</div></td>{% endif %}
                     </tr>
                 {% else %}
                     <tr><td colspan="{{ 10 if admin_access_role == 'admin' else 9 }}" class="table-empty">Aucun usager enregistré.</td></tr>
