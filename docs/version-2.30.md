@@ -1,4 +1,4 @@
-# OpenFabLab 2.30 — candidate privée
+# OpenFabLab 2.30 — version stable
 
 - Résumé plus compact, raccourcis Accompagnements, calendrier hebdomadaire
   et détail des animations par groupes de trois. Les calculs et les exports
@@ -30,4 +30,4 @@
   et le fonctionnement des sauvegardes complètes restent inchangés.
 
 Application et plugin **2.30**. SQLite **33**, agent **1.3**, protocole
-local **1**. Le ZIP applicatif de la candidate n’est pas publié sur GitHub.
+local **1**. [Distribution officielle](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.30) · [Guide de mise à jour](upgrade.md).

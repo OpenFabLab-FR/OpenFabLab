@@ -1,6 +1,6 @@
 # Historique des versions
 
-## 2.30 — candidate privée
+## 2.30 — stable
 
 - Résumé compact, calendrier hebdomadaire, Accompagnements et Bilans réorganisés.
 - Rayonnement par comptes inscrits ou fréquentation ; exports protégés à partir de trois.

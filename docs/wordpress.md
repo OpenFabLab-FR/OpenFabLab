@@ -1,4 +1,4 @@
-# WordPress avec OpenFabLab 2.29
+# WordPress avec OpenFabLab 2.30
 
 Voir [les nouveautés de l’accès usager et de la réservation](autonomie-2.27.md)
 et [les formulaires Mon compte](ergonomie-2.25.md).
@@ -10,12 +10,14 @@ sur le serveur OpenFabLab n’est requis.
 
 ## Installer ou remplacer le plugin
 
-Téléchargez [Reservations 2.29](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.29/openfablab-reservations-2.29.zip)
-et vérifiez son [SHA-256](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.29/SHA256SUMS).
+Téléchargez [Reservations 2.30](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.30/openfablab-reservations-2.30.zip)
+et vérifiez son [SHA-256](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.30/SHA256SUMS).
 Mettez **l’application à jour d’abord**. Sauvegardez votre WordPress, puis
 remplacez le ZIP dans **Extensions → Téléverser** sans désinstaller
 l’extension ni régénérer le secret. Les réglages, les pages et le menu
-restent en place. Vérifiez les connexions Normal et Test.
+restent en place. Vérifiez les connexions Normal et Test. Si ce ZIP 2.30
+est déjà installé, ne remplacez pas l’extension. Le [mode maintenance](#disponibilité-des-services--plugin-230)
+est propre aux services OpenFabLab, pas à l’ensemble de WordPress.
 
 ## Les quatre shortcodes
 

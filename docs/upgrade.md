@@ -1,24 +1,33 @@
 # Mettre à jour OpenFabLab
 
-## Candidate 2.30
+## Stable 2.30 depuis la 2.29
 
-L’import OTA de la candidate vérifie **SQLite 33** comme schéma source et
-cible. Depuis une candidate privée 2.29 ou la stable publique 2.29, l’agent
-local **1.3** et son protocole **1** sont conservés. Le moteur ne doit pas
-annoncer de migration. Ne remplacez pas d’abord la candidate par la 2.29
-publique. Faites une sauvegarde indépendante, importez le ZIP 2.30 de
-qualification et vérifiez PRE, POST et `UPDATE_SUCCESS` avant d’installer
-le plugin 2.30 sans désinstallation. La V2.29 reste la stable publique.
+La 2.30 vérifie **SQLite 33** comme schéma source et cible. Depuis la
+2.29 publique ou une 2.29 privée qualifiée, l’agent **1.3**, protocole
+local **1**, reste inchangé. Faites d’abord une sauvegarde indépendante.
+Dans **Système et mises à jour**, choisissez **Version officielle GitHub**,
+vérifiez les versions et préparez la 2.30 ; ou importez
+[`OpenFabLab-2.30.zip`](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.30)
+après contrôle de son SHA-256. Aucune migration n’est attendue. Confirmez
+l’installation et vérifiez PRE, POST, `UPDATE_SUCCESS`, l’accès au service
+et, si configuré, le relais WordPress Normal/Test. Remplacez ensuite le
+plugin par la 2.30, sans désinstallation, seulement s’il est plus ancien.
+
+Une installation déjà en **2.30** avec les octets de la distribution
+stable ne requiert aucune réinstallation. L’OTA ne propose pas de
+réinstaller une version de même numéro.
 
 Depuis un schéma antérieur, suivez le parcours historique vers la 2.29,
-puis utilisez l’import ZIP 2.30. Aucun saut direct depuis SQLite 32 ou
+puis suivez la procédure ci-dessus. Aucun saut direct depuis SQLite 32 ou
 antérieur n’est admis par le manifeste de la candidate.
 
 ## Choisir le parcours vers la 2.29
 
 - **2.27 publique / SQLite 31** : vérifiez la sauvegarde, installez d’abord
-  l’[agent 1.3](update-agent.md#229--agent-13-et-protocole-local-1), puis préparez la 2.29 depuis
-  **Mises à jour**. Vérifiez la migration annoncée **31 → 33** avant de confirmer.
+  l’[agent 1.3](update-agent.md#agent-13-et-protocole-local-1), puis utilisez
+  **Importer un ZIP** avec l’[archive historique 2.29 vérifiée](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.29).
+  « Version officielle GitHub » désigne maintenant la dernière stable et ne
+  sélectionne pas une étape intermédiaire. Vérifiez **31 → 33** avant de confirmer.
 - **2.18 et 2.23 publiques** : passez d’abord par la 2.27 avec le parcours
   historique ci-dessous ; poursuivez ensuite depuis 2.27. SQLite 28 ou
   inférieur doit suivre la chaîne historique documentée.
@@ -38,8 +47,8 @@ n’est pas déjà en 2.29 ; n’effectuez pas de désinstallation. En cas d’�
 
 ## Parcours historique vers la 2.27
 
-Avec l’agent **1.2**, recherchez la stable **2.27** dans **Mises à jour** ou
-choisissez **Importer un ZIP** après avoir [vérifié l’archive](installation.md).
+Avec l’agent **1.2**, choisissez **Importer un ZIP** après avoir vérifié
+l’[archive 2.27 et son empreinte](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.27).
 Depuis la 2.26, 2.25 ou 2.24, SQLite reste au schéma 31. Depuis la 2.23 ou
 la 2.18, le schéma migre respectivement de 30 ou 29 à 31. Pour les sites
 utilisant WordPress, mettez d’abord à jour l’application puis remplacez

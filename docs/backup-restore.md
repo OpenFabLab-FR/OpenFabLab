@@ -1,5 +1,22 @@
 # Sauvegarder et restaurer OpenFabLab
 
+## 2.30 : quelle copie utiliser ?
+
+- **SQLite** : instantané des données métier et des réglages dans la base.
+  Il ne comprend pas les fichiers persistants associés à l’installation.
+- **Sauvegarde complète privée** : base et fichiers persistants, à
+  compléter par le runtime et les réglages du serveur pour une reprise
+  complète. Depuis 2.29, l’OTA vérifie ses copies PRE et POST au schéma 33.
+- **Copie privée pour test** : intégrations neutralisées et clé de session
+  renouvelée. Les données restent nominatives ; ne la publiez pas et ne la
+  restaurez que sur une instance isolée.
+- **Diagnostic technique expurgé** : synthèse non destructive, notamment
+  via l’[outil autonome hors service](diagnostic-2.30.md). Il ne contient pas
+  de base et ne permet pas de restaurer un serveur.
+
+Même si le schéma ne change pas, ne restaurez pas la PRE sans avoir
+préservé et évalué les écritures postérieures à la réouverture.
+
 Pour la [mise à jour vers 2.27](upgrade.md), la sauvegarde **PRE** contient
 le schéma de départ : **29** en 2.18, **30** en 2.23, **31** en 2.24 à 2.26.
 La **POST** correspond à la 2.27 au schéma **31**. Conservez aussi une copie

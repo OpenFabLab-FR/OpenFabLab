@@ -4,8 +4,10 @@ Si l’application répond, connectez-vous comme administrateur et ouvrez
 **Réglages → Système et sauvegardes → Santé, sauvegardes et données**.
 Choisissez **Exporter un diagnostic**. Ce ZIP n’est pas une sauvegarde.
 
-Sur l’hôte, copiez le fichier `technical_diagnostic.py` de la distribution
-dans un dossier privé. Avec Python 3 disponible localement, exécutez :
+Sur l’hôte, copiez `technical_diagnostic.py` depuis le ZIP applicatif ou
+[téléchargez-le seul](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.30/technical_diagnostic.py).
+Vérifiez son SHA-256 dans les empreintes de la release puis conservez-le dans
+un dossier privé. Avec Python 3 disponible localement, exécutez :
 
 ```sh
 python3 -B ./technical_diagnostic.py --database /chemin/prive/openfablab.db \

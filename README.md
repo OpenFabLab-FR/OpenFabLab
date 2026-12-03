@@ -1,8 +1,8 @@
 # OpenFabLab
 
-**Candidate privée 2.30** · SQLite **33** · plugin WordPress facultatif **2.30** · agent facultatif **1.3**.
+**Version stable 2.30** · SQLite **33** · plugin WordPress facultatif **2.30** · agent facultatif **1.3**.
 
-Les [nouveautés de la 2.30](docs/version-2.30.md) comprennent le Résumé compact, les rapports et la maintenance WordPress. La [stable publique](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.29) reste en 2.29. Suivre le [parcours de mise à jour](docs/upgrade.md).
+Les [nouveautés de la 2.30](docs/version-2.30.md) comprennent le Résumé compact, le rayonnement territorial, les rapports et la maintenance WordPress. Suivre le [parcours de mise à jour](docs/upgrade.md).
 
 **Le logiciel qui facilite l’accueil, l’organisation et le suivi de votre FabLab.**
 
@@ -57,7 +57,7 @@ La borne est conçue pour le tactile et l’administration s’adapte aux petits
    [Synology](docs/installation-synology.md), [Linux](docs/installation-linux.md),
    [Raspberry Pi 64 bits](docs/installation-raspberry-pi.md) ou
    [Windows avec environnement Linux](docs/installation-windows.md).
-2. Téléchargez `OpenFabLab-2.29.zip`, vérifiez son SHA-256 et suivez le
+2. Téléchargez `OpenFabLab-2.30.zip`, vérifiez son SHA-256 et suivez le
    [démarrage sur un stockage neuf](docs/installation.md).
 3. Créez le premier PIN sur le réseau autorisé, suivez l’assistant, puis
    [configurez la borne et ouvrez les modules utiles](docs/prise-en-main-2.16.md).
@@ -67,8 +67,9 @@ et choisissez [la procédure de mise à jour](docs/upgrade.md). Le kit
 d’activation est séparé ; [l’agent](docs/update-agent.md) est facultatif et le
 service web n’accède pas au socket Docker.
 
-La **2.30** utilise SQLite **33** et l’agent **1.3**. Pour la candidate,
-utiliser le ZIP privé et le parcours depuis une 2.29 au schéma 33.
+Depuis la **2.29** au schéma 33, l’OTA vers la **2.30** ne rejoue aucune
+migration et conserve l’agent 1.3 déjà opérationnel. Sans agent, installez
+directement la 2.30 et suivez le parcours manuel de mise à jour.
 Le [guide WordPress](docs/wordpress.md) décrit les quatre shortcodes de
 Reservations.
 

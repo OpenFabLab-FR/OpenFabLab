@@ -6,6 +6,9 @@
 - Attendre les retours sur le signalement QR des problèmes de machines avant d’envisager des retouches ergonomiques.
 - Étudier une action MCP dédiée au mode maintenance WordPress, avec permissions explicites.
 - Faire évoluer le rapport annuel seulement à partir des retours d’usage.
+- Simplifier à terme le diagnostic hors service, les procédures de
+  récupération et le nombre d’interventions de maintenance. Étudier
+  la coordination entre assistants sans élargir les permissions par défaut.
 
 ## 2.24 — Développement privé
 
