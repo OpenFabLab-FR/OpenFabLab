@@ -3235,10 +3235,12 @@ class OpenFabLabTestCase(unittest.TestCase):
         self.assertNotIn('name="openlab_attendance_show_decimals"', page)
         self.assertNotIn('name="wake_lock_start"', page)
         self.assertNotIn('name="normal_hourly"', page)
+        with self.client.session_transaction() as state:
+            csrf=state['evolution_csrf']
 
         saved = self.client.post(
             "/admin/themes",
-            data={"home_theme": "summer"},
+            data={"home_theme": "summer", "evolution_csrf":csrf},
             follow_redirects=True,
         ).get_data(as_text=True)
         self.assertIn("Les options ont été enregistrées", saved)

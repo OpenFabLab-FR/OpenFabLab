@@ -1,4 +1,4 @@
-"""Small internal aggregates, no disclosure thresholds, fictional data only."""
+"""Exact internal distributions except geography, with fictional data only."""
 import io,json,sqlite3,unittest
 from unittest import mock
 from tests.test_consolidation_212 import ConsolidationTests,pdf_text
@@ -65,16 +65,18 @@ class InternalPDFTests(ConsolidationTests):
         self.assertEqual([r['percentage'] for r in rows],[r['percentage'] for r in statistics['gender_rows'] if r['count']])
         self.assertEqual(sum(r['count'] for r in rows),3)
 
-    def test_large_city_and_nationality_lists_use_twenty_not_screen_ten(self):
+    def test_large_nationality_list_uses_twenty_and_exact_cities_stay_private(self):
         self.records(47);statistics=self.stats();projection=public_summary(statistics,{})
         self.assertTrue(any(r['key']=='__other__' for r in statistics['city_rows']))
-        for dimension,key in [(projection['distributions'][3],'city_export_rows'),(projection['distributions'][4],'nationality_export_rows')]:
-            self.assertEqual(len(dimension['rows']),22)
-            self.assertEqual([r['count'] for r in dimension['rows'][:20]],[1]*20)
-            other=next(r for r in dimension['rows'] if r['label']=='Autres')
-            self.assertEqual(other,dict(label='Autres',count=26,percentage=55.3))
-            self.assertEqual(dimension['rows'][-1]['label'],'Non renseigné')
-            self.assertEqual(sum(r['count'] for r in dimension['rows']),47)
+        self.assertNotIn('Communes',{d['title'] for d in projection['distributions']})
+        self.assertNotIn('Commune fictive',json.dumps(projection))
+        dimension=next(d for d in projection['distributions'] if d['title']=='Nationalités')
+        self.assertEqual(len(dimension['rows']),22)
+        self.assertEqual([r['count'] for r in dimension['rows'][:20]],[1]*20)
+        other=next(r for r in dimension['rows'] if r['label']=='Autres')
+        self.assertEqual(other,dict(label='Autres',count=26,percentage=55.3))
+        self.assertEqual(dimension['rows'][-1]['label'],'Non renseigné')
+        self.assertEqual(sum(r['count'] for r in dimension['rows']),47)
 
     def test_top_twenty_boundary_ranking_and_combined_percentage(self):
         self.records(1);statistics=self.stats()
@@ -83,7 +85,7 @@ class InternalPDFTests(ConsolidationTests):
             total=sum(r['count'] for r in source)+2
             source.append(dict(key='unknown',label='Inconnue',count=2,percentage=round(200/total,1)))
             for row in source:row['percentage']=round(row['count']/total*100,1)
-            for key,index in [('city_export_rows',3),('nationality_export_rows',4)]:
+            for key,index in [('nationality_export_rows',3)]:
                 statistics[key]=source
                 rows=public_summary(statistics,{})['distributions'][index]['rows']
                 self.assertEqual(len(rows),min(size,20)+1+(size>20))
@@ -146,7 +148,7 @@ class InternalPDFTests(ConsolidationTests):
         for dimension in projection['distributions'][3:]:
             for row in dimension['rows']:self.assertIn(row['label'],text)
         for value in ('Autres','Non renseigné','55,3 %','20 valeurs'):self.assertIn(value,text)
-        for value in ('Commune fictive 046','Nationalité fictive 046'):self.assertNotIn(value,text)
+        for value in ('Commune fictive','Nationalité fictive 046'):self.assertNotIn(value,text)
 
     def test_zero_period_has_no_invented_unknown_user(self):
         statistics=self.stats(2020);data=public_summary(statistics,{})
@@ -159,7 +161,7 @@ class InternalPDFTests(ConsolidationTests):
         schema=self.db.execute('PRAGMA user_version').fetchone()[0]
         for _ in range(2):generate_visual_report(statistics,{'name':'Atelier fictif'})
         self.assertEqual(repr(statistics),before);self.assertEqual(self.db.total_changes,writes)
-        self.assertEqual(schema,22);self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],22)
+        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],schema)
 
 def load_tests(loader,suite,pattern):
     return unittest.TestSuite(InternalPDFTests(n) for n in InternalPDFTests.__dict__ if n.startswith('test_'))
