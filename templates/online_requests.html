@@ -3,10 +3,10 @@
 {% block title %}Demandes de comptes · OpenFabLab{% endblock %}
 {% block body_class %}admin-page{% endblock %}
 {% block content %}
-<section class="content-heading directory-heading">
+<section class="content-heading directory-heading online-requests-heading">
     <h1>{{ _('Demandes de comptes') }}</h1>
     <a class="admin-button secondary compact directory-requests" href="{{ url_for('admin_users_directory') }}"><span aria-hidden="true">←</span> {{ _('Répertoire des usagers') }}</a>
-    <p>{{ _('Examinez les demandes de création de comptes et de rattachement familial avant de donner un accès en ligne.') }}</p>
+    <p>{{ _('Validez les demandes de comptes et de rattachement familial.') }}</p>
 </section>
 {% if failures %}<div class="form-errors" role="alert">{{ _('Des messages n’ont pas pu être envoyés. Vérifiez la configuration SMTP.') }}</div>{% endif %}
 <section class="admin-section online-request-section" aria-labelledby="pending-title">

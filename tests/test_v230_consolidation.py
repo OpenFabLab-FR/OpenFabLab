@@ -1,9 +1,11 @@
 import csv
 import io
+from datetime import date
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 from zipfile import ZipFile
 
 from app import write_setting
@@ -50,6 +52,52 @@ class Consolidation(unittest.TestCase):
         self.assertEqual(aggregate(self.db,'people',*interval)['total'],0)
         self.assertIn('value="2025-02-01"',self.client.get(path+'?debut=2025-02-01&fin=2025-02-02').text)
 
+    def test_registered_counts_include_all_origins_but_not_undated_in_a_fixed_period(self):
+        from activity_metrics import figures
+        from territory_statistics import aggregate
+        polygon=[[[[-1,48],[0,48],[0,49],[-1,48]]]]
+        epci='200072452'
+        towns=[dict(code='35001',name='Val fictif',polygons=polygon),dict(code='35002',name='Bois fictif',polygons=polygon)]
+        people=self.state.people
+        self.assertEqual(len(people),7)
+        with self.db:
+            self.db.execute('DELETE FROM users WHERE id NOT IN (?,?,?,?,?,?,?)',people)
+            write_setting(self.db,'territory_epci_codes',epci)
+            cache_reference(self.db,{epci:dict(name='Territoire fictif',polygons=polygon,towns=towns),
+                'catalogue':[[x['code'],x['name'],['35001'],epci] for x in towns]},'2025-12-01')
+            for key,source,stamp,city,category,active in zip(people,
+                ['historical','historical','admin','kiosk','online','import','historical'],
+                ['2024-12-21','','2025-11-01T10:00:00+00:00','2025-11-02T10:00:00+00:00','2025-11-03T10:00:00+00:00','2025-11-04','2025-11-04'],
+                ['Val fictif','Val fictif','Val fictif','Bois fictif','Nom introuvable','','Val fictif'],
+                ['volunteer','volunteer','user','user','user','user','user'],[0,1,1,1,1,1,1]):
+                self.db.execute('UPDATE users SET created_source=?,created_at=?,city=?,category=?,active=? WHERE id=?',(source,stamp,city,category,active,key))
+            gone=people[-1]
+            self.db.execute("INSERT INTO sessions(user_id,check_in,entry_method) VALUES(?,'2025-11-08T10:00:00+00:00','manual')",(gone,))
+            self.db.execute('DELETE FROM users WHERE id=?',(gone,))
+        self.assertEqual(default_periods(self.db)['tout'][0],'2024-12-21')
+        interval=('2025-01-01','2025-12-31')
+        self.assertEqual(figures(self.db,*interval)['new_accounts'],3)
+        self.assertEqual(aggregate(self.db,'created',*interval)['total'],4)
+        data=aggregate(self.db,'created',*interval,with_geometry=True,all_accounts=True)
+        self.assertEqual((data['total'],data['referenced'],data['filled_percent']),(6,2,83.3))
+        self.assertEqual({r['code']:r['count'] for r in data['territories']},{epci:4,'other':0,'unresolved':1,'blank':1})
+        self.assertEqual({r['name']:r['count'] for r in data['communes']},{'Val fictif':3,'Bois fictif':1})
+        self.assertEqual({r['name']:r['share'] for r in data['geo']['commune']},{'Val fictif':50.0,'Bois fictif':16.7})
+        self.assertEqual(aggregate(self.db,'created',*interval,'volunteer')['total'],0)
+        self.assertEqual(aggregate(self.db,'created',*interval,'volunteer',all_accounts=True)['total'],2)
+        self.assertEqual(aggregate(self.db,'created','2024-12-21','2024-12-21')['total'],1)
+        path='/admin/statistiques/rayonnement'
+        html=self.client.get(path).text
+        self.assertIn('rayonnement.csv?',html)
+        self.assertIn('periode=tout',html)
+        csv_export=self.client.get(path+'.csv?periode=tout').text
+        self.assertIn('Val fictif;3–4',csv_export)
+        self.assertNotIn('Bois fictif',csv_export)
+        self.assertNotIn('Val fictif',self.client.get(path+'.csv?debut=2025-01-01&fin=2025-12-31').text)
+        svg=self.client.get(path+'.svg?periode=tout')
+        self.assertEqual(svg.mimetype,'image/svg+xml')
+        self.assertIn('Tout le répertoire',svg.text)
+
     def test_three_then_six_without_truncating_csv_and_legacy_view(self):
         with self.db:
             for i in range(1,8):
@@ -94,7 +142,7 @@ class Consolidation(unittest.TestCase):
             'report_section':'billing','introduction':'Contenu modifié par l’équipe'}).status_code,302)
         note=self.db.execute('SELECT additional_notes FROM annual_activity_reports WHERE year=2025').fetchone()[0]
         self.assertEqual(note,'Note conservée')
-        exports=self.client.get('/admin/frequentation/exports')
+        exports=self.client.get('/admin/frequentation/exports?year=2025')
         self.assertIn('/admin/frequentation/exports/rapport/2025/modifier',exports.text)
         self.assertTrue(self.client.get('/admin/rapport-activite/2025.pdf').data.startswith(b'%PDF'))
         with ZipFile(io.BytesIO(self.client.get('/admin/rapport-activite/2025.docx').data)) as z:
@@ -114,8 +162,34 @@ class Consolidation(unittest.TestCase):
         area=protected_map(self.db,dict(selected_first='2025-11-09',selected_last='2025-11-09',period='Fictif'),2025)
         self.assertEqual(area['shapes'][0]['band'],0)
         self.assertEqual(set(area['shapes'][0]),{'name','path','main','band'})
+        self.assertEqual([p['name'] for p in area['labels']],['Commune fictive'])
+        self.assertTrue(all(set(label)=={'name','x','y'} for label in area['labels']))
+        with self.db:
+            self.db.execute("DELETE FROM sessions WHERE user_id=?",(self.state.a,))
+        no_visits=protected_map(self.db,dict(selected_first='2025-11-09',selected_last='2025-11-09',period='Fictif'),2025)
+        self.assertEqual(no_visits['labels'],area['labels'])
+        self.assertEqual(no_visits['shapes'],area['shapes'])
         self.assertGreater(len(vector_map(area,450).contents),1)
         self.assertEqual(docx_map(area).read(8),b'\x89PNG\r\n\x1a\n')
+
+    def test_unsaved_annual_report_download_names_and_saved_options(self):
+        from annual_sections import build
+        from app import load_statistics
+        year=2025
+        path='/admin/frequentation/exports/rapport/2025'
+        page=self.client.get('/admin/frequentation/exports?year=2025').text
+        for suffix in ('/modifier','.pdf','.docx'):self.assertIn(path+suffix,page)
+        self.assertNotIn(path+'.pdf',self.client.get('/admin/frequentation/exports?year=total').text)
+        with mock.patch('family_model.local_day',return_value=date(2026,12,3)):
+            for ext in ('pdf','docx'):
+                response=self.client.get(path+'.'+ext)
+                self.assertEqual(response.status_code,200)
+                self.assertIn('20261203_RapportActivite2025.'+ext,response.headers['Content-Disposition'])
+        self.assertIsNone(self.db.execute('SELECT 1 FROM annual_activity_reports WHERE year=?',(year,)).fetchone())
+        with mock.patch('activity_metrics.figures',return_value=dict(identified=20,anonymous=10,total_visits=30,people=6,new_accounts=5,presence_minutes=66486)):
+            section=build(self.db,load_statistics(self.db,year),year,{'frequency':True,'support':True})
+            self.assertEqual(section['sections']['frequency'][-1],('Temps de présence','1\u00a0108 h 06 min'))
+            self.assertEqual(section['sections']['support'][0][1],None)
 
     def test_diagnostic_no_personal_or_runtime_values_leak(self):
         marker='secret-fixture@example.invalid'

@@ -31,6 +31,13 @@ for code,catalog in CATALOGS.items():
 CATALOG=CATALOGS['en'];PATTERNS=PATTERNS_BY_LANGUAGE['en']
 
 def language():return getattr(g,'ui_language','fr') if has_request_context() else 'fr'
+
+def report_number(value, decimals=0):
+    """Local grouping and decimal marks, without a process-global locale."""
+    formatted=f'{value:,.{decimals}f}' if decimals else f'{int(value):,}'
+    grouping,decimal={'en':(',', '.'),'de':('.', ','),'es':('.', ',')}.get(language(), ('\u00a0', ','))
+    return formatted.translate(str.maketrans({',':grouping,'.':decimal}))
+
 def t(message,*args,**kwargs):
     code=language()
     text=CATALOGS.get(code,{}).get(str(message),str(message))

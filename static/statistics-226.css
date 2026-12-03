@@ -60,8 +60,18 @@
 }
 .ofl-annual-form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:.85rem;align-items:start}
 .ofl-annual-form > section{min-width:0;margin:0;padding:1rem}
-.ofl-annual-metrics{grid-column:1/-1}
+.ofl-annual-metrics{grid-column:1/-1;container:annual-metrics / inline-size}
+.ofl-annual-metrics .annual-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ofl-annual-metrics article{min-width:0;min-height:0;padding:.85rem;overflow-wrap:anywhere}
+.ofl-annual-metrics article strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+@container annual-metrics (min-width:42rem){.ofl-annual-metrics .annual-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container annual-metrics (max-width:15rem){.ofl-annual-metrics .annual-summary-grid{grid-template-columns:1fr}}
+.ofl-annual-downloads{display:flex;flex-wrap:wrap;gap:.45rem;margin:0}
+.ofl-annual-downloads .admin-button{width:auto;gap:.3rem;white-space:nowrap}
+.ofl-annual-downloads svg{width:1rem;height:1rem;flex:none}
+.ofl-annual-export-card .ofl-annual-downloads{margin-top:.25rem}
 .ofl-annual-writing .form-field + .form-field{margin-top:.8rem}
 .ofl-annual-writing textarea{display:block;width:100%;max-width:100%;min-height:4rem;resize:vertical}
 .ofl-annual-options .checkbox-field{display:flex;align-items:center;gap:.5rem;min-height:2.4rem}
+.ofl-annual-options .form-actions{margin-top:1rem}
 @media(max-width:50rem){.ofl-annual-form{grid-template-columns:minmax(0,1fr)}}

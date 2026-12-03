@@ -2174,7 +2174,7 @@ class OpenFabLabTestCase(unittest.TestCase):
         )
         self.assertEqual(facdepot_pdf.status_code, 200)
         self.assertTrue(facdepot_pdf.data.startswith(b"%PDF"))
-        annual_export_prefix = datetime.now().strftime("%m%d%Y")
+        annual_export_prefix = datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y%m%d")
         self.assertIn(
             f"{annual_export_prefix}_BilanFacturation{current_year}.pdf",
             facdepot_pdf.headers.get("Content-Disposition", ""),
@@ -3058,7 +3058,7 @@ class OpenFabLabTestCase(unittest.TestCase):
         docx = self.client.get("/admin/rapport-activite/2026.docx")
         self.assertTrue(pdf.data.startswith(b"%PDF"))
         self.assertTrue(docx.data.startswith(b"PK"))
-        export_prefix = datetime.now(ZoneInfo("Europe/Paris")).strftime("%m%d%Y")
+        export_prefix = datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y%m%d")
         self.assertIn(
             f'{export_prefix}_RapportActivite2026.pdf',
             pdf.headers["Content-Disposition"],

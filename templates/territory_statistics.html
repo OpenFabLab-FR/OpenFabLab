@@ -14,12 +14,12 @@
     <div class="form-actions">
       <a class="admin-button secondary compact" href="{{ url_for('admin_territory_configuration') }}">Configurer les territoires</a>
       <a class="admin-button secondary compact" href="{{ url_for('admin_territory_unmatched') }}">Communes à vérifier</a>
-      {% if data and data.geo %}<a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics_svg',debut=start,fin=end,categorie=category,indicateur=indicator,mode=mode,territoire=scope) }}">Exporter la carte (SVG)</a>{% endif %}
+      {% if data and data.geo %}<a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics_svg',categorie=category,indicateur=indicator,mode=mode,territoire=scope,**export_period) }}">Exporter la carte (SVG)</a>{% endif %}
     </div>
   </div>
   <nav class="territory-presets" aria-label="{{ _('Périodes') }}">
     {% for key,label in [('tout','Tout'),('annee','Cette année'),('annee-precedente','Année précédente')] %}
-    <a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics',periode=key,categorie=category,indicateur=indicator,mode=mode,territoire=scope) }}"{% if periods[key]==(start,end) %} aria-current="true"{% endif %}>{{ _(label) }}</a>
+    <a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics',periode=key,categorie=category,indicateur=indicator,mode=mode,territoire=scope) }}"{% if (key=='tout' and full_directory) or (key!='tout' and not full_directory and periods[key]==(start,end)) %} aria-current="true"{% endif %}>{{ _(label) }}</a>
     {% endfor %}
   </nav>
   <form class="operations-filter" method="get" action="{{ url_for('admin_territory_statistics') }}">
@@ -31,7 +31,7 @@
     <label class="form-field territory-scope"><span>Carte</span><select name="territoire"><option value="">{{ _('Tous les territoires') }}</option><option value="main"{% if scope=='main' %} selected{% endif %}>Territoire principal</option><option value="partners"{% if scope=='partners' %} selected{% endif %}>Territoires partenaires</option></select></label>
     <button class="admin-button primary compact" type="submit">Afficher</button>
   </form>
-  {% if indicator=='created' %}<p class="form-help">{{ _('Comptes créés pendant la période et encore présents dans le répertoire, actifs ou non. La commune est celle de la fiche actuelle ; un passage au FabLab n’est pas requis.') }}</p>{% endif %}
+  {% if indicator=='created' %}<p class="form-help">{{ _('Comptes du répertoire, actifs ou non, quelle que soit leur origine. La commune est celle de la fiche actuelle. Le raccourci Tout inclut les comptes sans date d’inscription connue.') }}</p>{% endif %}
 </section>
 {% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% endif %}
 {% if data %}
@@ -84,7 +84,7 @@
   </details>
   <div class="form-actions">
     {% for key,label in [('commune','CSV des communes'),('epci','CSV des intercommunalités')] %}
-      <a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics_csv',debut=start,fin=end,categorie=category,indicateur=indicator,mode=key) }}">{{ _(label) }}</a>
+      <a class="admin-button secondary compact" href="{{ url_for('admin_territory_statistics_csv',categorie=category,indicateur=indicator,mode=key,**export_period) }}">{{ _(label) }}</a>
     {% endfor %}
   </div>
   <p class="form-help">{{ _('Les exports de diffusion masquent les effectifs inférieurs à trois et regroupent les autres valeurs par tranches.') }}</p>

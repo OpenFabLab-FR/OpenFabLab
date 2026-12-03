@@ -31,11 +31,14 @@ def build(db, statistics, year, active):
     if first>last:return result
     start,end=first.isoformat(),last.isoformat()
     if active.get('frequency'):
+        from i18n import report_number, t
         values=figures(db,start,end)
+        hours, minutes = divmod(values['presence_minutes'], 60)
+        duration=t('{0} h {1} min',report_number(hours),f'{minutes:02d}') if hours else t('{0} min',report_number(minutes))
         result['sections']['frequency']=[
             ('Passages identifiés',values['identified']),('Visiteurs anonymes',values['anonymous']),
             ('Passages totaux',values['total_visits']),('Usagers uniques',values['people']),
-            ('Nouveaux comptes',values['new_accounts']),('Durée de présence enregistrée (min)',values['presence_minutes'])]
+            ('Nouveaux comptes',values['new_accounts']),('Temps de présence',duration)]
     if active.get('animations'):
         ended=[row for row in period_observations(db,start,end,with_capacity=True).values() if row['stage']=='ended']
         known=[row for row in ended if row['capacity'] and (row['actual'] or not row['provisional'])]
@@ -55,6 +58,8 @@ def build(db, statistics, year, active):
             result['sections']['support']=[(label,data[key]) for key,label in (
                 ('structures','Structures accompagnées'),('businesses','Entreprises accompagnées'),
                 ('received','Sollicitations reçues'),('helped','Projets accompagnés'))]
+        else:
+            result['sections']['support']=[('Aucune donnée d’accompagnement renseignée sur cette période.',None)]
     if active.get('billing'):
         row=db.execute("""SELECT count(*),coalesce(sum(amount_cents),0),
             coalesce(sum(CASE WHEN date(paid_at)<=? THEN amount_cents ELSE 0 END),0)

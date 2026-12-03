@@ -1,5 +1,12 @@
 # OpenFabLab — Roadmap
 
+## Après stabilisation de la V2.30 — à étudier
+
+- Harmoniser les thèmes illustrés (notamment Summer) : intégrer l’en-tête et le pied de page dans le paysage, harmoniser les commandes et vérifier le contraste des logos et les performances sur tablette.
+- Attendre les retours sur le signalement QR des problèmes de machines avant d’envisager des retouches ergonomiques.
+- Étudier une action MCP dédiée au mode maintenance WordPress, avec permissions explicites.
+- Faire évoluer le rapport annuel seulement à partir des retours d’usage.
+
 ## 2.24 — Développement privé
 
 - Priorité : collecte configurable, nationalité facultative, notice propre à la structure et qualification de WordPress.

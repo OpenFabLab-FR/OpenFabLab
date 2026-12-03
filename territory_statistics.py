@@ -38,11 +38,20 @@ def default_periods(db):
     from statistics_quality import local_zone
     today=local_day(db)
     year=date(today.year,1,1)
-    first=db.execute("SELECT created_at FROM users WHERE julianday(created_at) IS NOT NULL ORDER BY julianday(created_at) LIMIT 1").fetchone()
     start=today
-    if first:
-        stamp=datetime.fromisoformat(first[0])
-        start=min(today,(stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).astimezone(local_zone(db)).date())
+    # Use the configured timezone, not SQLite's host timezone. A date-only
+    # historical value already denotes a local calendar day.
+    zone=local_zone(db)
+    historical,stamp=db.execute("""SELECT
+        min(CASE WHEN length(created_at)=10 AND date(created_at,'+0 days')=created_at AND
+                 created_at BETWEEN '0001-01-02' AND '9999-12-30' THEN created_at END),
+        min(CASE WHEN length(created_at)>10 AND date(created_at) BETWEEN '0001-01-02' AND '9999-12-30'
+                 THEN unixepoch(created_at) END) FROM users""").fetchone()
+    if historical:start=min(start,date.fromisoformat(historical))
+    if stamp is not None:
+        # Convert the earliest actual instant from UTC; do not treat a
+        # historical date without a time as a UTC timestamp.
+        start=min(start,datetime.fromtimestamp(stamp,timezone.utc).astimezone(zone).date())
     return {key:(a.isoformat(),b.isoformat()) for key,a,b in (
         ('tout',start,today),('annee',year,today),('annee-precedente',date(today.year-1,1,1),year-timedelta(days=1)))}
 
@@ -246,7 +255,7 @@ def search_communes(towns, epcis, query, normalize):
     return [item[-1] for item in sorted(ranked)[:15]]
 
 
-def _recordset(db,indicator,start,end,category):
+def _recordset(db,indicator,start,end,category,*,all_accounts=False):
     lower,upper=window(db,start,end,max_days=None)
     if indicator in ('people','visits'):
         select="""SELECT u.id,u.city,u.postal_code,c.commune_code,c.declared_city,c.declared_postal,
@@ -259,8 +268,13 @@ def _recordset(db,indicator,start,end,category):
     elif indicator=='created':
         select="""SELECT u.id,u.city,u.postal_code,c.commune_code,c.declared_city,c.declared_postal,u.city AS declared,1 AS quantity
             FROM users u LEFT JOIN territory_user_corrections c ON c.user_id=u.id
-            WHERE u.created_at>=? AND u.created_at<? AND u.created_source IN ('admin','moderator','kiosk','online')
-            AND (?='' OR u.category=?)"""
+            WHERE (?='' OR u.category=?)"""
+        if all_accounts:return db.execute(select,(category,category))
+        # A retained account is counted regardless of its origin/state;
+        # only dated accounts can be assigned to a specific period.
+        return db.execute(select+""" AND CASE WHEN length(u.created_at)=10 THEN
+            date(u.created_at,'+0 days')=u.created_at AND u.created_at BETWEEN ? AND ? ELSE julianday(u.created_at)>=julianday(?) AND
+            julianday(u.created_at)<julianday(?) END""",(category,category,start,end,lower,upper))
     else:
         from animation_attendance import PRESENT_SQL
         select=f"""SELECT a.id AS animation_id,u.id,u.city,u.postal_code,c.commune_code,c.declared_city,c.declared_postal,u.city AS declared,count(*) AS quantity
@@ -273,7 +287,7 @@ def _recordset(db,indicator,start,end,category):
     return db.execute(select,(lower,upper,category,category))
 
 
-def aggregate(db,indicator,start,end,category='',with_geometry=False):
+def aggregate(db,indicator,start,end,category='',with_geometry=False,*,all_accounts=False):
     from app import normalize_text_key
     if indicator not in INDICATORS:raise ValueError('Indicateur territorial inconnu.')
     active=territory_codes(db)
@@ -294,7 +308,7 @@ def aggregate(db,indicator,start,end,category='',with_geometry=False):
         from animation_attendance import period_observations
         event_counts=period_observations(db,start,end,category)
         regions['blank']+=sum(r['anonymous']+r['historical_present'] for r in event_counts.values())
-    for row in _recordset(db,indicator,start,end,category):
+    for row in _recordset(db,indicator,start,end,category,all_accounts=all_accounts):
         if event_counts is not None and row['animation_id'] not in event_counts:continue
         declared=(row['declared'] or '').strip()
         postal=(row['postal_code'] or '').strip()
@@ -465,26 +479,29 @@ def register(app,api):
         db=api['get_database']()
         categories=category_list(db)
         periods=default_periods(db)
-        prior=periods.get(request.args.get('periode'),periods['tout'])
+        preset=request.args.get('periode','tout')
+        prior=periods.get(preset,periods['tout'])
         start,end=(request.args.get('debut',prior[0]),request.args.get('fin',prior[1]))
+        full_directory=preset=='tout' and 'debut' not in request.args and 'fin' not in request.args
+        export_period=dict(periode='tout') if full_directory else dict(debut=start,fin=end)
         category=request.args.get('categorie','')
         indicator=request.args.get('indicateur','created')
         mode='epci' if request.args.get('mode')=='epci' else 'commune'
         scope=request.args.get('territoire','')
         if scope not in ('','main','partners'):scope=''
         opts=dict(categories=categories,start=start,end=end,category=category,indicators=INDICATORS,indicator=indicator,mode=mode,
-                  periods=periods,legend=zip(PALETTE,SHARE_LABELS),palette=PALETTE,
+                  periods=periods,full_directory=full_directory,export_period=export_period,legend=zip(PALETTE,SHARE_LABELS),palette=PALETTE,
                   source=SOURCE,attribution=ATTRIBUTION,codes=' '.join(territory_codes(db)),status=setting(db,'territory_refresh_status'),scope=scope)
         opts['refreshing']=current_app.config['DATABASE'] in _refreshing
         try:
             if category and category not in {r[0] for r in categories}:raise ValueError('Catégorie inconnue.')
-            data=aggregate(db,indicator,start,end,category,with_geometry=export!='csv')
+            data=aggregate(db,indicator,start,end,category,with_geometry=export!='csv',all_accounts=full_directory)
         except (ValueError,OverflowError) as exc:
             return render_template('territory_statistics.html',**opts,error=str(exc)),400
         if export=='svg':
             if not data['geo']:abort(404)
             title=translate('Rayonnement territorial')+' · '+translate(INDICATORS[indicator])
-            period=start+' — '+end
+            period=translate('Tout le répertoire') if full_directory and indicator=='created' else start+' — '+end
             if category:period+=' · '+next(row[1] for row in categories if row[0]==category)
             return Response(diffusion_svg(data,mode,scope,title,period,translate),mimetype='image/svg+xml',
                 headers={'Content-Disposition':'attachment; filename="rayonnement.svg"','Cache-Control':'private, no-store',
@@ -492,7 +509,9 @@ def register(app,api):
         if export=='csv':
             buffer=io.StringIO(newline='')
             writer=csv.writer(buffer,delimiter=';')
-            writer.writerow(['Période',start,end,INDICATORS[indicator]])
+            title=INDICATORS[indicator]
+            if full_directory and indicator=='created':title+=' · '+translate('Tout le répertoire')
+            writer.writerow(['Période',start,end,title])
             writer.writerow(['Source des contours',ATTRIBUTION, ', '.join(sorted(set(data['dates'])))])
             writer.writerow(['Code','Territoire','Valeur diffusable groupée'])
             for item in data['territories' if mode=='epci' else 'communes']:

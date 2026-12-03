@@ -1254,11 +1254,11 @@ body.home-theme-christmas:is(.winter-full,.winter-light) :is(.theme-landmark,.th
 .home-theme-christmas.winter-full .home-intro { padding:.35rem .7rem; border-radius:.6rem; background:transparent; }
 .home-theme-christmas.winter-full .home-intro :is(.home-title,.live-clock) { color:#f4f8fc;text-shadow:0 1px 5px #0e2938; }
 .home-theme-christmas.winter-light { background:#edf3f4; }
-.home-theme-christmas.winter-full .site-header { background:linear-gradient(180deg,#1d3d54,#244b61);color:#f3f8fb;box-shadow:none;border-bottom:1px solid #8da7b540; }
+.home-theme-christmas.winter-full .site-header { background:radial-gradient(ellipse at 9% 5%,#628391 0%,transparent 42%),linear-gradient(180deg,#284a60,#244b61);color:#f3f8fb;box-shadow:none;border-bottom:1px solid #8da7b540; }
 .home-theme-christmas.winter-full .site-header::after,.home-theme-christmas.winter-light .site-header::after { background:none; }
 .home-theme-christmas.winter-full .site-header a { color:#f3f8fb; }
 .home-theme-christmas.winter-full .site-header .brand { background:transparent; }
-.home-theme-christmas.winter-full .brand-wordmark { filter:drop-shadow(0 1px 2px #e6f4f5c2); }
+.home-theme-christmas.winter-full .brand-wordmark { filter:drop-shadow(0 0 3px #f4fbffe6) drop-shadow(0 0 12px #e5f4ffa6); }
 .home-theme-christmas.winter-full .site-header :is(.weather-status,.header-button,.ui-language-menu>summary) {
     background:#203f53b3;color:#f5fafc;border:1px solid #aec5ce75;box-shadow:none;
 }

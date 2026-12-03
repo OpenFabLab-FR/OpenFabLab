@@ -10020,6 +10020,7 @@ def register_routes(application):
 
     @application.get("/admin/facturation/facdepot/<int:year>.<string:output_format>")
     def admin_billing_facdepot(year, output_format):
+        from family_model import local_day
         if year < 2000 or year > 2200 or output_format not in {"pdf", "xlsx"}:
             abort(404)
         rows = get_database().execute(
@@ -10037,7 +10038,7 @@ def register_routes(application):
             if output_format == "pdf"
             else generate_facdepot_xlsx(records, year, signature_path, structure)
         )
-        export_date = datetime.now(PARIS_TIMEZONE).strftime("%m%d%Y")
+        export_date = compact_french_date(local_day(get_database()))
         filename = f"{export_date}_BilanFacturation{year}.{output_format}"
         return Response(
             document_bytes,
@@ -10127,16 +10128,14 @@ def register_routes(application):
     @application.get("/admin/frequentation/exports/rapport/<int:year>.<string:output_format>")
     def admin_activity_report_document(year, output_format):
         from annual_sections import build as build_sections, options
+        from family_model import local_day
         if year < 2000 or year > 2200 or output_format not in {"pdf", "docx"}:
             abort(404)
         database = get_database()
         row = database.execute(
             "SELECT * FROM annual_activity_reports WHERE year = ?", (year,)
         ).fetchone()
-        if row is None:
-            flash("Enregistrez d'abord le contenu du rapport annuel.", "error")
-            return redirect(url_for("admin_activity_report_form", year=year))
-        report = dict(row)
+        report = dict(row) if row is not None else {"year": year}
         statistics = load_statistics(database, year)
         generator = (
             generate_activity_report_pdf if output_format == "pdf"
@@ -10144,7 +10143,7 @@ def register_routes(application):
         )
         automatic=build_sections(database,statistics,year,options(database,year,load_modules(database)))
         content = generator(report, statistics, structure=load_structure_settings(database), automatic=automatic)
-        export_date = datetime.now(PARIS_TIMEZONE).strftime("%m%d%Y")
+        export_date = compact_french_date(local_day(database))
         filename = f"{export_date}_RapportActivite{year}.{output_format}"
         return Response(
             content,
@@ -10387,14 +10386,13 @@ def register_routes(application):
         statistics = load_statistics(database, selected_year)
         from family_model import local_day
         saved_report_years={row[0] for row in database.execute("SELECT year FROM annual_activity_reports")}
-        report_years=saved_report_years|{local_day(database).year}|set(statistics['available_years'])
+        available_years=saved_report_years|{local_day(database).year}|set(statistics['available_years'])
         return render_template(
             "frequency_exports.html",
             selected_year=selected_year,
             selected_period_label=statistics["selected_period_label"],
-            available_years=statistics["available_years"],
+            available_years=sorted(available_years,reverse=True),
             is_total_period=statistics["is_total_period"],
-            report_years=sorted(report_years,reverse=True),saved_report_years=saved_report_years,
         )
 
     def export_users(category=None):

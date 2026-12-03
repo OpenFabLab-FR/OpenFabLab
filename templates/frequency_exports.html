@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% from "_summary_icons.html" import icon %}
 
 {% block title %}Exports de fréquentation · OpenFabLab{% endblock %}
 {% block body_class %}admin-page statistics-page{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('index') }}">← Accueil tablette</a>{% endblock %}
+{% block page_scripts %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}">{% endblock %}
 
 {% block content %}
 <section class="content-heading statistics-heading">
@@ -18,8 +20,13 @@
     <div class="section-heading"><div><h2 id="exports-title">Fichiers disponibles</h2></div></div>
     <div class="export-grid">
         <a class="export-card" href="{{ url_for('admin_export_visual_statistics', year=selected_year) }}"><strong>Bilan visuel de fréquentation (PDF)</strong><span>Chiffres clés et graphiques de la période, prêts à présenter.</span></a>
-        <div class="export-card"><strong>{{ _("Rapport annuel d’activité") }}</strong><span>{{ _('Préparez le récit de l’année et choisissez les données à inclure dans les documents.') }}</span>
-          <div class="form-actions">{% for year in report_years %}<a class="admin-button secondary compact" href="{{ url_for('admin_activity_report_form',year=year) }}"{% if year in saved_report_years %} title="{{ _('Rapport enregistré') }}"{% endif %}>{{ year }}</a>{% endfor %}</div>
+        <div class="export-card ofl-annual-export-card"><strong>{{ _('Rapport annuel d’activité') }}{% if not is_total_period %} {{ selected_year }}{% endif %}</strong>
+          {% if is_total_period %}<span>{{ _('Choisissez une année dans « Période exportée » pour accéder au rapport annuel.') }}</span>
+          {% else %}<span>{{ _('Préparez le récit de l’année et choisissez les données à inclure.') }}</span>
+          <div class="form-actions ofl-annual-downloads">
+            <a class="admin-button primary compact" href="{{ url_for('admin_activity_report_form',year=selected_year) }}">{{ _('Éditer') }}</a>
+            {% for format in ('pdf','docx') %}<a class="admin-button secondary compact" href="{{ url_for('admin_activity_report_document',year=selected_year,output_format=format) }}">{{ icon('download') }} {{ format|upper }}</a>{% endfor %}
+          </div>{% endif %}
         </div>
         <a class="export-card" href="{{ url_for('admin_export_statistics', year=selected_year) }}"><strong>Statistiques {{ selected_period_label }}</strong><span>Résumé de la période, répartitions et historique</span></a>
         <a class="export-card" href="{{ url_for('admin_export_sessions', year=selected_year) }}"><strong>Présences {{ selected_period_label }}</strong><span>Détail des arrivées, départs et durées</span></a>

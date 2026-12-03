@@ -10,6 +10,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,KeepTogether
 from reportlab.graphics.shapes import Drawing,Rect,String,Line
+from i18n import report_number, t
 
 BLUE='#2e718f';DARK='#1f5065';LIGHT='#edf4f6';MUTED='#566a73';BORDER='#d4e1e5'
 
@@ -90,7 +91,7 @@ def _hour_chart(day,width=176*mm):
     chart.add(String(0,90,'Maximum : '+str(peak).replace('.',',')+(' usager' if peak==1 else ' usagers')+' en moyenne / quart d’heure',fontName='OFLRegular',fontSize=8,fillColor=colors.HexColor(MUTED)))
     return chart
 
-def _distribution_table(dimension,p,width):
+def _distribution_table(dimension,p,width,intro=None):
     """Paginated bars + exact figures; full labels wrap instead of truncating.
 
     repeatRows keeps labels/units on following pages. No small-cell hiding.
@@ -98,6 +99,8 @@ def _distribution_table(dimension,p,width):
     """
     rows=[[p(dimension['title'],'h1'),'','',''],
           [p('Libellé','small'),p('Échelle relative','small'),p('Effectif','small'),p('Part','small')]]
+    offset=int(bool(intro))
+    if intro:rows.insert(0,[intro,'','',''])
     bar_width=width*.24-16
     peak=max((r['count'] for r in dimension['rows']),default=0) or 1
     for row in dimension['rows']:
@@ -108,10 +111,12 @@ def _distribution_table(dimension,p,width):
         percentage=f"{row['percentage']:.1f}".replace('.',',')+' %'
         rows.append([p(row['label'],'small'),bar,p(row['count'],'number'),p(percentage,'number')])
     rows.append([p('Total','small'),'',p(dimension['total'],'number'),p('100,0 %' if dimension['total'] else '-','number')])
-    table=Table(rows,colWidths=[width*.48,width*.24,width*.12,width*.16],repeatRows=2,hAlign='LEFT',style=TableStyle([
-        ('SPAN',(0,0),(-1,0)),('LEFTPADDING',(0,0),(-1,0),0),
-        ('VALIGN',(0,0),(-1,-1),'MIDDLE'),('BACKGROUND',(0,1),(-1,1),colors.HexColor(LIGHT)),
-        ('LINEBELOW',(0,1),(-1,1),.5,colors.HexColor(BORDER)),('LINEABOVE',(0,-1),(-1,-1),.5,colors.HexColor(BORDER)),
+    table=Table(rows,colWidths=[width*.48,width*.24,width*.12,width*.16],
+        repeatRows=(offset,offset+1),rowSplitRange=(offset+3,-1),hAlign='LEFT',style=TableStyle([
+        ('SPAN',(0,offset),(-1,offset)),('LEFTPADDING',(0,offset),(-1,offset),0),
+        *([('SPAN',(0,0),(-1,0))] if intro else []),
+        ('VALIGN',(0,0),(-1,-1),'MIDDLE'),('BACKGROUND',(0,offset+1),(-1,offset+1),colors.HexColor(LIGHT)),
+        ('LINEBELOW',(0,offset+1),(-1,offset+1),.5,colors.HexColor(BORDER)),('LINEABOVE',(0,-1),(-1,-1),.5,colors.HexColor(BORDER)),
         ('LEFTPADDING',(0,0),(-1,-1),7),('RIGHTPADDING',(0,0),(-1,-1),7),
         ('TOPPADDING',(0,0),(-1,-1),5),('BOTTOMPADDING',(0,0),(-1,-1),5)]))
     return KeepTogether([table]) if len(dimension['rows'])<=8 else table
@@ -126,9 +131,9 @@ def generate_visual_report(statistics,structure,territorial=None):
     story=[p(data['name'],'h2'),p('Bilan visuel de fréquentation','title'),p('Période : '+str(data['period']),'h1'),
         p(data['coverage']['message']),p(data['coverage']['period'],'small')]
     metrics=[('Passages identifiés',data['summary']['sessions']),('Visiteurs anonymes',data['summary']['visitors']),
-        ('Usagers distincts',data['summary']['unique_users']),('Heures - sessions terminées',str(data['summary']['hours']).replace('.',',')),
+        ('Usagers distincts',data['summary']['unique_users']),('Temps de présence (sessions terminées)',report_number(data['summary']['hours'],1)+' h'),
         ('Jours avec passages identifiés',data['summary']['open_lab_days']),('Animations passées',data['services']['animations'])]
-    cells=[Paragraph(f'<font name="OFLBold" size="23" color="{BLUE}">{value}</font><br/><font size="9">{escape(label)}</font>',ParagraphStyle('metric',parent=styles['body'],leading=20)) for label,value in metrics]
+    cells=[Paragraph(f'<font name="OFLBold" size="23" color="{BLUE}">{escape(report_number(value) if isinstance(value,int) else value)}</font><br/><font size="9">{escape(t(label))}</font>',ParagraphStyle('metric',parent=styles['body'],leading=20)) for label,value in metrics]
     table=Table([cells[:3],cells[3:]],colWidths=[width/3]*3)
     table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,-1),colors.HexColor(LIGHT)),('BOX',(0,0),(-1,-1),.5,colors.HexColor(BORDER)),('INNERGRID',(0,0),(-1,-1),.5,colors.HexColor(BORDER)),('VALIGN',(0,0),(-1,-1),'MIDDLE'),('LEFTPADDING',(0,0),(-1,-1),12),('TOPPADDING',(0,0),(-1,-1),16),('BOTTOMPADDING',(0,0),(-1,-1),14)]))
     story+=[table,Spacer(1,7*mm),p('Animations et participation','h1'),p(f"{data['services']['animation_participants']} participations renseignées aux animations passées.")]
@@ -137,18 +142,19 @@ def generate_visual_report(statistics,structure,territorial=None):
     if data['days']:
         story+=[p('Jours les plus fréquentés','h1'),p('Usagers distincts en moyenne par journée avec passages identifiés ; pas un décompte des ouvertures organisées.','small'),_bars(data['days'],'label','average_users',width)]
     if data['hours']:
-        story+=[Spacer(1,4*mm),p('Habitudes de fréquentation','h1'),p('Présence moyenne par quart d’heure','h2'),p('Sessions terminées, sur les journées avec passages identifiés et les horaires configurés. Les visiteurs anonymes sont des arrivées, sans durée de présence mesurée.','small')]
-        for day in data['hours']:
+        start_hour_section=[p('Habitudes de fréquentation','h1'),p('Présence moyenne par quart d’heure','h2'),
+            p('Sessions terminées sur les plages configurées, les jours avec passages identifiés. Les visites anonymes n’ont pas de durée mesurée.','small')]
+        for index,day in enumerate(data['hours']):
             label=day['label']+f" - {day['days']} "+('jour observé' if day['days']==1 else 'jours observés')
             chart=_hour_chart(day,width) if any(b['average_users'] for b in day['bars']) else p('Aucune présence terminée mesurée sur la plage horaire configurée.','small')
-            story.append(KeepTogether([p(label,'h2'),chart,Spacer(1,3*mm)]))
+            story.append(KeepTogether([*(start_hour_section if index==0 else []),p(label,'h2'),chart,Spacer(1,3*mm)]))
     if data['summary']['unique_users'] and any(d['available'] for d in data['distributions']):
-        story+=[Spacer(1,4*mm),p('Les publics, en synthèse','h1'),p('Bilan interne : répartitions agrégées, sans croisement de données individuelles. En dehors de la carte territoriale, les petits effectifs peuvent être affichés ; examiner le document avant tout partage extérieur.','small'),
-            p('Pourcentages calculés sur le total de chaque répartition, « Non renseigné » compris. Les arrondis à une décimale peuvent donner une somme légèrement différente de 100 %. Barres comparées au plus grand effectif de la répartition.','small'),
-            p('Nationalités : les 20 valeurs renseignées les plus représentées sont détaillées, le reste est regroupé dans « Autres ». Le rayonnement territorial est présenté séparément avec des seuils de diffusion.','small')]
+        prefix=[p('Les publics, en synthèse','h1'),p('Répartitions internes sans croisement individuel. Les petits effectifs peuvent apparaître hors de la carte protégée : vérifier le document avant de le partager.','small'),
+            p('Pourcentages arrondis, « Non renseigné » compris. Les barres sont proportionnelles au plus grand effectif. Nationalités : 20 valeurs détaillées, le reste dans « Autres ».','small')]
         for dimension in data['distributions']:
             if not dimension['available']:story+=[p(dimension['title'],'h1'),p('Aucune donnée pour cette répartition.','small')];continue
-            story.append(_distribution_table(dimension,p,width))
+            story.append(_distribution_table(dimension,p,width,intro=prefix))
+            prefix=[]
             if dimension['title']=='Catégories':
                 story.append(p('Usagers distincts : catégorie retenue par les statistiques pour la période. Sessions et heures : catégorie enregistrée à chaque passage.','small'))
                 rows=[[p('Catégorie','small'),p('Sessions','small'),p('Heures terminées','small')]]

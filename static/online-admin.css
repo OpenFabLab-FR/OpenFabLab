@@ -4,7 +4,7 @@
     align-items: center;
     column-gap: .85rem;
 }
-.directory-page .directory-heading { max-width: none; }
+.directory-page .directory-heading, .online-requests-heading { max-width: none; }
 .directory-heading > h1 { grid-area: 1 / 1; }
 .directory-heading > p { grid-column: 1 / -1; }
 .directory-heading > .directory-requests { grid-area: 1 / 2; justify-self: end; }
