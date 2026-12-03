@@ -3037,9 +3037,13 @@ class OpenFabLabTestCase(unittest.TestCase):
 
     def test_annual_activity_report_can_be_edited_and_exported(self):
         self.login_admin()
+        self.client.get('/admin/rapport-activite/2026/modifier')
+        with self.client.session_transaction() as state:
+            form_token=state['evolution_csrf']
         saved = self.client.post(
             "/admin/rapport-activite/2026/modifier",
             data={
+                "evolution_csrf":form_token,
                 "introduction": "Le Atelier Exemple accompagne les habitants du territoire.",
                 "highlights": "Organisation du RepairLab et animations itinérantes.",
                 "new_equipment": "Une nouvelle imprimante 3D.",

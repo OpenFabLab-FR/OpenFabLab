@@ -25,7 +25,7 @@ def upload(stream,socket_path=None,token_path=None):
     return request('prepare_zip',{'size':size,'sha256':sha.hexdigest()},socket_path,token_path,stream=stream)
 
 
-def request(operation, arguments=None, socket_path=None, token_path=None, *, stream=None):
+def request(operation, arguments=None, socket_path=None, token_path=None, *, stream=None, timeout=50):
     socket_path = socket_path or os.environ.get('OPENFABLAB_UPDATE_SOCKET')
     token_path = token_path or os.environ.get('OPENFABLAB_UPDATE_TOKEN_FILE')
     if not socket_path or not token_path:
@@ -35,7 +35,7 @@ def request(operation, arguments=None, socket_path=None, token_path=None, *, str
     envelope = authentication.sign(operation, arguments or {})
     try:
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as connection:
-            connection.settimeout(50)
+            connection.settimeout(timeout)
             connection.connect(socket_path)
             connection.sendall(pack(envelope)+b'\n')
             with connection.makefile('rb') as reader:

@@ -2,17 +2,17 @@
 /**
  * Plugin Name: OpenFabLab Reservations
  * Description: Catalogue public et relais sécurisé sortant du moteur OpenFabLab.
- * Version: 2.29
+ * Version: 2.30
  * Requires PHP: 8.1
  * License: MIT
  * Text Domain: openfablab-reservations
  */
 if (!defined('ABSPATH')) { exit; }
-define('OPENFABLAB_RES_VERSION','2.29');
+define('OPENFABLAB_RES_VERSION','2.30');
 define('OPENFABLAB_RES_SCHEMA_VERSION','2.8.2-relay3');
 define('OPENFABLAB_RES_FILE',__FILE__);
 define('OPENFABLAB_RES_PATH',plugin_dir_path(__FILE__));
-foreach (['database','relay','api','admin','public'] as $name) {
+foreach (['database','maintenance','relay','api','admin','public'] as $name) {
     require_once OPENFABLAB_RES_PATH.'includes/class-openfablab-'.$name.'.php';
 }
 require_once OPENFABLAB_RES_PATH.'includes/public-link.php';
@@ -46,6 +46,10 @@ add_action('admin_menu',['OpenFabLab_Admin','menu']);
 add_action('admin_enqueue_scripts',['OpenFabLab_Admin','assets']);
 add_action('admin_post_openfablab_connection_secret',['OpenFabLab_Admin','regenerate']);
 add_action('admin_post_openfablab_public_settings',['OpenFabLab_Public','save_settings']);
+add_action('admin_post_openfablab_service_availability',['OpenFabLab_Maintenance','save']);
+add_filter('pre_do_shortcode_tag',['OpenFabLab_Maintenance','shortcode'],PHP_INT_MAX,2);
+add_filter('rest_pre_dispatch',['OpenFabLab_Maintenance','public_request'],PHP_INT_MAX,3);
+add_filter('rest_post_dispatch',['OpenFabLab_Maintenance','rest_headers'],10,3);
 
 function openfablab_res_shortcode($attributes) {
     OpenFabLab_Public::assets();

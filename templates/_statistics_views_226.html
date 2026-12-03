@@ -1,6 +1,5 @@
 {% from '_statistics_226.html' import number, duration, rate, stage, facts_rows %}
 {% set a=result.current %}{% set b=result.reference %}
-{% set common=dict(debut=current[0],fin=current[1],reference_debut=reference[0],reference_fin=reference[1],categorie=category,seuil=regular) %}
 {% macro metric(key,label) %}
 {% set change=result.deltas[key] %}
 <article><h3>{{ _(label) }}</h3><strong>{{ duration(a[key]) if key=='presence_minutes' else number(a[key]) }}</strong>
@@ -21,12 +20,6 @@
 </tbody></table></div></section>
 {% endmacro %}
 
-<nav class="ofl-stat-nav" aria-label="Vues des bilans">
-{% for key,label in [('synthese','Synthèse'),('fidelisation','Fidélisation'),('animations','Animations')] %}
-<a class="admin-button {{ 'primary' if view==key else 'secondary' }} compact" href="{{ url_for('admin_statistical_periods',vue=key,**common) }}"{% if view==key %} aria-current="page"{% endif %}>{{ _(label) }}</a>
-{% endfor %}
-</nav>
-
 {% if view=='synthese' %}
 <div class="ofl-stat-metrics" aria-label="Indicateurs principaux">
 {{ metric('total_visits','Passages totaux') }}{{ metric('people','Usagers uniques identifiés') }}
@@ -46,8 +39,6 @@
 {{ facts_rows([('Comptes inscrits',number(a.registered)),('Comptes actifs',number(a.active))]) }}
 </section></div>
 {{ comparison(['identified','anonymous','people','new_accounts','presence_minutes','animation_attendance'],'Comparaison détaillée') }}
-<section class="admin-section"><h2>{{ _('Bénévolat') }}</h2><p>{{ _('Consultez les passages et les associations aux animations sans les assimiler à des heures de bénévolat.') }}</p>
-<a class="admin-button secondary compact" href="{{ url_for('admin_statistical_periods',vue='benevoles',**common) }}">{{ _('Voir le bilan des bénévoles') }}</a></section>
 <details class="admin-section ofl-stat-method"><summary>Comprendre les indicateurs</summary>
 <p>Les passages totaux réunissent les passages identifiés et les visites anonymes à la borne. Une participation à une animation ne crée aucun passage supplémentaire.</p>
 <p>{{ _('Exemple : une personne vient trois fois au FabLab. Ce sont trois passages et un seul usager unique identifié.') }}</p>
@@ -71,22 +62,6 @@
 <p>{{ _('Le nombre moyen de passages divise les passages identifiés par le nombre d’usagers identifiés. Par exemple, six passages de deux personnes donnent une moyenne de trois.') }}</p>
 <p>{{ _('Seuil de fréquentation régulière : {0} passages.',regular) }}</p></details>
 
-{% elif view=='benevoles' %}
-<section class="admin-section"><h2>{{ _('Présence et interventions bénévoles') }}</h2>
-<p class="form-help">{{ current_label }} · {{ _('La présence au FabLab n’est pas une mesure du temps de bénévolat.') }}</p>
-{% if volunteer_choices %}
-<form method="get" action="{{ url_for('admin_statistical_periods') }}" class="compact-form">
-<input type="hidden" name="vue" value="benevoles">
-{% for name,value in common.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-<label class="form-field"><span>{{ _('Bénévole') }}</span><select name="benevole"><option value="">{{ _('Ensemble des bénévoles') }}</option>
-{% for person in volunteer_choices %}<option value="{{ person.id }}"{% if person.id==volunteer_person %} selected{% endif %}>{{ person.first_name }} {{ person.last_name }}</option>{% endfor %}</select></label>
-<button class="admin-button secondary compact">{{ _('Afficher') }}</button>
-</form>
-{% endif %}
-{{ facts_rows([('Passages identifiés',number(volunteers.visits)),('Durée des sessions terminées',duration(volunteers.minutes)),
-    ('Animations avec intervenant bénévole associé',number(volunteers.animations)),('Associations à des animations',number(volunteers.associations))]) }}
-<p class="form-help">{{ _('Les associations aux animations ne prouvent pas la présence de l’intervenant. Aucun temps de mission n’est déduit. Les petits groupes sont masqués dans les totaux.') }}</p>
-</section>
 {% else %}
 {% set s=popularity.summary %}{% set previous=animation_reference.summary %}
 <p class="ofl-stat-notice">Animations · Toutes catégories. Le filtre d’usagers ne s’applique pas à cette vue.</p>
@@ -110,13 +85,13 @@
 {% if s.provisional %}<p class="ofl-stat-notice">Participation provisoire : seules les présences constatées sont comptées.</p>{% endif %}
 </section>
 </div>
-<section class="admin-section"><h2>Détail des animations</h2>
+<section class="admin-section" aria-labelledby="ofl-stat-events-title"><h2 id="ofl-stat-events-title">Détail des animations</h2>
 <div class="ofl-stat-events">
-{% for row in popularity.rows %}{% set p=row.participation %}
-<details class="ofl-stat-event">
-  <summary><span class="ofl-stat-event-title"><strong>{{ row.title }}</strong><small>{{ row.service_date|date_fr }}{% if row.start_time and row.end_time %} · {{ row.start_time }}–{{ row.end_time }}{% endif %}</small></span>
+{% for row in popularity.rows[:shown] %}{% set p=row.participation %}
+<article class="ofl-stat-event" id="ofl-stat-animation-{{ loop.index }}">
+  <div class="ofl-stat-event-head"><span class="ofl-stat-event-title"><strong>{{ row.title }}</strong><small>{{ row.service_date|date_fr }}{% if row.start_time and row.end_time %} · {{ row.start_time }}–{{ row.end_time }}{% endif %}</small></span>
   <span class="ofl-stat-event-value"><small>Réservations</small><strong>{{ number(row.confirmed) }} / {{ number(p.capacity) }}</strong></span>
-  <span class="ofl-stat-event-value"><small>Présents au total</small><strong>{{ number(row.present if p.stage in ('ended','ongoing') else none) }}</strong></span>{{ stage(p) }}</summary>
+  <span class="ofl-stat-event-value"><small>Présents au total</small><strong>{{ number(row.present if p.stage in ('ended','ongoing') else none) }}</strong></span>{{ stage(p) }}</div>
   <div class="ofl-stat-event-body">
   {{ facts_rows([('Présents sur inscription',number(row.registered_present)),('Présents non inscrits',number(row.anonymous)),
     ('Absences constatées',number(row.absent)),('Présences à renseigner',number(row.expected)),('Liste d’attente',number(row.waiting)),
@@ -127,9 +102,11 @@
   {% if p.stage in ('ended','ongoing') and (p.provisional or p.stage=='ongoing') %}<p class="form-help">Participation provisoire : seules les présences constatées sont comptées.</p>{% endif %}
   <a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings',service_id=row.id) }}">Ouvrir le suivi</a>
   </div>
-</details>
+</article>
 {% else %}<p>Aucune animation sur la période.</p>{% endfor %}
-</div></section>
+</div>
+{% if shown < popularity.rows|length %}<div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('admin_statistical_periods',vue='animations',afficher=shown+3,_anchor='ofl-stat-animation-'~(shown+1),**common) }}">{{ _('Voir plus') }}</a></div>{% endif %}
+</section>
 <details class="admin-section ofl-stat-method"><summary>Comprendre les indicateurs</summary>
 <p>L’occupation réelle compare les présences constatées à la capacité des animations terminées dont la capacité est connue. Le taux de présence ne compare que les réservations dont le statut de présence est renseigné.</p>
 <p>{{ _('Exemple : pour dix places, six réservations donnent un taux de 60 %. Cinq inscrits présents et trois participants non inscrits donnent une occupation de 80 %.') }}</p>

@@ -1,8 +1,8 @@
 # OpenFabLab
 
-**Version 2.29** · SQLite **33** · plugin WordPress facultatif **2.29** · agent facultatif **1.3**.
+**Candidate privée 2.30** · SQLite **33** · plugin WordPress facultatif **2.30** · agent facultatif **1.3**.
 
-Les [nouveautés de la 2.29](docs/version-2.29.md) comprennent le module Accompagnements, le suivi des réservations et les inscriptions familiales. Suivre le [parcours de mise à jour](docs/upgrade.md) avant de remplacer une version antérieure.
+Les [nouveautés de la 2.30](docs/version-2.30.md) comprennent le Résumé compact, les rapports et la maintenance WordPress. La [stable publique](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.29) reste en 2.29. Suivre le [parcours de mise à jour](docs/upgrade.md).
 
 **Le logiciel qui facilite l’accueil, l’organisation et le suivi de votre FabLab.**
 
@@ -67,8 +67,8 @@ et choisissez [la procédure de mise à jour](docs/upgrade.md). Le kit
 d’activation est séparé ; [l’agent](docs/update-agent.md) est facultatif et le
 service web n’accède pas au socket Docker.
 
-La **2.29** utilise SQLite **33**. La mise à jour intégrée exige l’agent
-**1.3** ; depuis les stables **2.23** et **2.18**, passez d’abord par la 2.27.
+La **2.30** utilise SQLite **33** et l’agent **1.3**. Pour la candidate,
+utiliser le ZIP privé et le parcours depuis une 2.29 au schéma 33.
 Le [guide WordPress](docs/wordpress.md) décrit les quatre shortcodes de
 Reservations.
 

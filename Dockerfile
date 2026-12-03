@@ -21,7 +21,7 @@ COPY retention_notices.py ./
 COPY v210_schema.py v210_config.py v210_routes.py memberships.py membership_notices.py sync_incidents.py kiosk_feedback.py ./
 COPY animation_attendance.py v211_routes.py ./
 COPY animation_publication.py booking_presentation.py ./
-COPY statistics_quality.py installation_health.py visual_report.py ./
+COPY statistics_quality.py installation_health.py technical_diagnostic.py visual_report.py report_territory.py annual_sections.py ./
 COPY v214_schema.py v214_routes.py machine_maintenance.py openlab_openings.py automatic_reminders.py reservation_calendar.py public_snapshot.py i18n.py ./
 COPY v2141_schema.py ./
 COPY v2144_schema.py resource_lifecycle.py public_calendar_history.py ./

@@ -1,6 +1,10 @@
 .ofl-stat-nav,.ofl-stat-presets{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 .85rem}
+.ofl-stat-nav{margin:.85rem 0 1rem}
+.ofl-stat-filter-panel{padding:.75rem .95rem;margin-bottom:0}
+.ofl-stat-filter-panel .ofl-stat-presets{margin-bottom:.35rem}
 .ofl-stat-nav .admin-button,.ofl-stat-presets .admin-button{flex:0 0 auto;width:auto;min-width:0}
-.ofl-stat-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.6rem 1rem;margin-top:.7rem}
+.ofl-stat-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.45rem .8rem;margin-top:.35rem}
+@media(min-width:64rem){.ofl-stat-filters{grid-template-columns:repeat(2,minmax(0,1fr)) repeat(2,minmax(0,.62fr))}.ofl-stat-filters .form-actions{justify-self:end}}
 .ofl-stat-filters fieldset{margin:0;padding:0;border:0;min-width:0}
 .ofl-stat-filters fieldset .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 .ofl-stat-filters legend,.ofl-stat-filters label{font-weight:650}
@@ -29,26 +33,23 @@
 .ofl-stat-comparison dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin:0}
 .ofl-stat-comparison dt{color:var(--muted,#455d65);font-size:.78rem;line-height:1.2}
 .ofl-stat-comparison dd{margin:.16rem 0 0;font-weight:650;overflow-wrap:anywhere}
-.ofl-stat-method summary,.ofl-stat-event summary{cursor:pointer;font-weight:700}
+.ofl-stat-method summary{cursor:pointer;font-weight:700}
 .ofl-stat-notice{margin:.65rem 0;padding:.7rem .85rem;border-inline-start:3px solid var(--primary,#2b758f);background:var(--primary-soft,#e9f4f6)}
 .ofl-stat-state{display:inline-flex;align-items:center;width:fit-content;padding:.2rem .55rem;border-radius:.5rem;background:#edf2f4;color:#34535c;font-size:.81rem;font-weight:700;line-height:1.3}
 .ofl-stat-state.ofl-stat-ended{background:#e8f4ec;color:#275b41}
 .ofl-stat-state.ofl-stat-ongoing{background:#f9efd6;color:#604717}
 .ofl-stat-events{display:grid;gap:.55rem}
 .ofl-stat-event{border:1px solid var(--border,#dbe6e8);border-radius:.65rem;overflow:hidden}
-.ofl-stat-event summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(7rem,.4fr) minmax(7rem,.4fr) auto;align-items:center;gap:.4rem 1rem;padding:.7rem .85rem;list-style:none}
-.ofl-stat-event summary::-webkit-details-marker{display:none}
+.ofl-stat-event-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(7rem,.4fr) minmax(7rem,.4fr) auto;align-items:center;gap:.4rem 1rem;padding:.7rem .85rem}
 .ofl-stat-event-title{min-width:0;display:grid;gap:.15rem;overflow-wrap:anywhere}
 .ofl-stat-event-title small,.ofl-stat-event-value small{color:var(--muted,#455d65);font-size:.78rem;display:block}
-.ofl-stat-event summary .ofl-stat-state::after{content:"";border:solid currentColor;border-width:0 2px 2px 0;width:.42rem;height:.42rem;transform:rotate(45deg);margin:0 .2rem .2rem .55rem}
-.ofl-stat-event[open] summary .ofl-stat-state::after{transform:rotate(225deg);margin-bottom:-.15rem}
 .ofl-stat-event-body{padding:.35rem .85rem .75rem;border-top:1px solid var(--border,#dbe6e8);background:#f6f9fa}
 .ofl-stat-event-body .admin-button{margin-top:.55rem}
 .operations-page :is(.admin-tabs,.admin-subtabs){flex-wrap:wrap}
 @media(max-width:50rem){
-  .ofl-stat-event summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ofl-stat-event-head{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ofl-stat-event-title{grid-column:1/-1}
-  .ofl-stat-event summary .ofl-stat-state{grid-column:1/-1}
+  .ofl-stat-event-head .ofl-stat-state{grid-column:1/-1}
 }
 @media(max-width:39rem){
   .ofl-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -57,3 +58,10 @@
   .ofl-stat-comparison dl{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ofl-stat-filters legend{margin-bottom:.28rem}
 }
+.ofl-annual-form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:.85rem;align-items:start}
+.ofl-annual-form > section{min-width:0;margin:0;padding:1rem}
+.ofl-annual-metrics{grid-column:1/-1}
+.ofl-annual-writing .form-field + .form-field{margin-top:.8rem}
+.ofl-annual-writing textarea{display:block;width:100%;max-width:100%;min-height:4rem;resize:vertical}
+.ofl-annual-options .checkbox-field{display:flex;align-items:center;gap:.5rem;min-height:2.4rem}
+@media(max-width:50rem){.ofl-annual-form{grid-template-columns:minmax(0,1fr)}}

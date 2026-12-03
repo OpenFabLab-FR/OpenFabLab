@@ -11,6 +11,7 @@
 </section>
 {% include "_admin_nav.html" %}
 <form method="post" action="{{ url_for('admin_moderator_themes') }}" class="admin-form settings-save-form moderator-theme-form">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
     <section class="form-section options-section">
         <div class="form-section-heading"><h2>Thème de la borne</h2><p>Ce choix modifie uniquement l’apparence de l’accueil, de l’accès usager et du départ.</p></div>
         {% include "_theme_picker.html" %}

@@ -67,3 +67,6 @@
 .openfablab-public .ofl-machine-links a{text-decoration:none;border:1px solid #a6c5ce;border-radius:.5rem;padding:.35rem .65rem;color:#175467;font-weight:650}
 .openfablab-public .ofl-machine-links a:hover{background:#e9f4f6}
 .openfablab-public .ofl-machine-links a:focus-visible{outline:2px solid #17728a;outline-offset:2px}
+.ofl-service-maintenance{border:1px solid var(--ofl-border,#d7e3e7);border-radius:.8rem;background:var(--ofl-soft,#f1f6f7);color:var(--ofl-ink,#233740);padding:clamp(.85rem,3vw,1.35rem);margin-block:1rem}
+.ofl-service-maintenance h2{margin:0 0 .45rem;font-size:1.2em}
+.ofl-service-maintenance p{margin:0;white-space:pre-line;overflow-wrap:anywhere}

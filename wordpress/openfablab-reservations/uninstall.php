@@ -8,7 +8,7 @@ foreach (['nonces', 'tokens', 'events', 'reservations', 'directory', 'animations
     $wpdb->query("DROP TABLE IF EXISTS `$table`");
 }
 foreach (['schema_version', 'sync_secret', 'last_sync', 'from_name', 'from_email',
-          'reply_to', 'test_prefix', 'privacy_url', 'remove_on_uninstall', 'email_settings'] as $key) {
+          'reply_to', 'test_prefix', 'privacy_url', 'remove_on_uninstall', 'email_settings', 'availability'] as $key) {
     delete_option('openfablab_res_' . $key);
 }
 foreach (['production','test'] as $environment) {

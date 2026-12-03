@@ -209,6 +209,7 @@ final class OpenFabLab_Relay {
         $locked=false;
         try {
             OpenFabLab_Database::connection_lock(); $locked=true;
+            if (OpenFabLab_Maintenance::active(true)) { return OpenFabLab_Maintenance::unavailable(); }
             $env=self::env($data);
             if (!in_array($type,self::TYPES,true) || !self::cookie() || !self::secret()
                 || !preg_match('/^[a-f0-9]{48}$/D',(string)($data['request_key'] ?? ''))) {

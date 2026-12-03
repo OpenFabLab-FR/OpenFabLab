@@ -170,8 +170,7 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
     actions=sorted(groups+actions,key=lambda item:(not item['late'],item['title'].casefold()))
     if actions_only:return dict(actions=actions,action_count=sum(item['count'] for item in actions))
     recent=journal(db,modules,role)
-    # Render a bounded pool. The dashboard starts at six and reveals only
-    # the rows that fit beside the measured task and activity stack.
+    # Keep a bounded, independent list for each column of the dashboard.
     bookings=None
     if modules['activities'] and modules['public_reservations']:
         from reservation_overview import report,totals
@@ -183,5 +182,5 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
             # The detailed report can narrow periods with unusually many animations.
             pass
     return dict(cards=cards,actions=actions,action_count=sum(item['count'] for item in actions),bookings=bookings,
-                upcoming=sorted(upcoming,key=lambda r:moment(r['date']).astimezone(timezone.utc))[:15],
+                upcoming=sorted(upcoming,key=lambda r:moment(r['date']).astimezone(timezone.utc))[:12],
                 recent=sorted(recent,key=lambda r:moment(r['date']) or datetime.min.replace(tzinfo=timezone.utc),reverse=True)[:15])

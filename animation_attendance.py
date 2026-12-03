@@ -81,7 +81,7 @@ def presentation(db, service, counts, capacity, *, now=None, zone=None):
                 attendance_rate=ratio(counts['registered_present'],counts['registered_present']+counts['absent']))
 
 
-def period_observations(db,start,end,category='',now=None):
+def period_observations(db,start,end,category='',now=None,*,with_capacity=False):
     from statistics_quality import local_zone
     services=db.execute("""SELECT s.* FROM fablab_services s
         LEFT JOIN animation_reservation_config c ON c.service_id=s.id
@@ -90,8 +90,12 @@ def period_observations(db,start,end,category='',now=None):
     data=observations(db,services,category=category)
     zone=local_zone(db)
     now=now or datetime.now(timezone.utc)
+    configs={c['service_id']:c for c in db.execute("""SELECT c.* FROM animation_reservation_config c
+        JOIN fablab_services s ON s.id=c.service_id WHERE c.environment='production' AND s.service_date BETWEEN ? AND ?""",
+        (start,end))} if with_capacity else {}
     return {s['id']:detail for s in services
-            if (detail:=presentation(db,s,data[s['id']],None,now=now,zone=zone))['stage'] in ('ended','ongoing')}
+            if (detail:=presentation(db,s,data[s['id']],capacity_for(db,s,configs.get(s['id'])) if with_capacity else None,
+                                    now=now,zone=zone))['stage'] in ('ended','ongoing')}
 
 
 def stamp():

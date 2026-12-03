@@ -4,12 +4,12 @@ import hashlib
 import math
 import re
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
-from activity_metrics import category_list, preset, window
+from activity_metrics import category_list, window
 from family_model import local_day, setting
 
 ENDPOINT='https://geo.api.gouv.fr'
@@ -19,10 +19,32 @@ CODE=re.compile(r'[0-9]{9}\Z')
 COMMUNE=re.compile(r'(?:[0-9]{5}|2[AB][0-9]{3})\Z')
 DIRECTORY_URL='/epcis?fields=nom,code,codesDepartements'
 DIRECTORY_FILE=Path(__file__).with_name('static')/'epci-directory.json'
-INDICATORS={'people':'Usagers uniques','visits':'Passages identifiés',
-            'created':'Nouveaux comptes','attendance':'Participations aux animations'}
+INDICATORS={'created':'Comptes inscrits','people':'Usagers uniques','visits':'Passages identifiés',
+            'attendance':'Participations aux animations'}
 UNKNOWN={'other':'Autres territoires','blank':'Commune non renseignée','unresolved':'Commune non identifiée avec certitude'}
 DISCLOSURE_MIN=5
+PALETTE=('#EDF2F2','#C8DFE3','#9DC6D0','#68A4B7','#397C96','#22556E','#123749')
+SHARE_LABELS=('0 %','> 0 à < 2 %','2 à < 5 %','5 à < 10 %','10 à < 20 %','20 à < 40 %','≥ 40 %')
+DIFFUSION_LABELS=('Non diffusé (0–2)','3–4','5–9','10–14','15–19','20–49','50 et plus')
+
+
+def share_band(count,total):
+    """Compare exact ratios, before rounding a percentage for display."""
+    if not count or not total:return 0
+    return 1+sum(count*100>=threshold*total for threshold in (2,5,10,20,40))
+
+
+def default_periods(db):
+    from statistics_quality import local_zone
+    today=local_day(db)
+    year=date(today.year,1,1)
+    first=db.execute("SELECT created_at FROM users WHERE julianday(created_at) IS NOT NULL ORDER BY julianday(created_at) LIMIT 1").fetchone()
+    start=today
+    if first:
+        stamp=datetime.fromisoformat(first[0])
+        start=min(today,(stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).astimezone(local_zone(db)).date())
+    return {key:(a.isoformat(),b.isoformat()) for key,a,b in (
+        ('tout',start,today),('annee',year,today),('annee-precedente',date(today.year-1,1,1),year-timedelta(days=1)))}
 
 from threading import Lock, Thread
 _refreshing=set()
@@ -225,7 +247,7 @@ def search_communes(towns, epcis, query, normalize):
 
 
 def _recordset(db,indicator,start,end,category):
-    lower,upper=window(db,start,end)
+    lower,upper=window(db,start,end,max_days=None)
     if indicator in ('people','visits'):
         select="""SELECT u.id,u.city,u.postal_code,c.commune_code,c.declared_city,c.declared_postal,
             CASE WHEN u.id IS NULL THEN s.statistical_city ELSE u.city END AS declared,
@@ -306,12 +328,26 @@ def coarse(count):
     return [lower,lower+DISCLOSURE_MIN-1]
 
 
+def diffusion_range(count):
+    """Public territorial exports only. The MCP and support rules use coarse()."""
+    if count<3:return None
+    if count<5:return [3,4]
+    lower=count//5*5
+    return [lower,lower+4]
+
+
+def diffusion_shapes(data,mode='commune',scope=''):
+    """Do not carry exact data, percentages or totals into a map export."""
+    if not data.get('geo'):return []
+    return [dict(name=item['name'],path=item['path'],main=item['main'],
+                 band=0 if item['count']<3 else 1+sum(item['count']>=value for value in (5,10,15,20,50)))
+            for item in data['geo'][mode] if not scope or item['main']==(scope=='main')]
+
+
 def diffusion_svg(data, mode, scope, title, period, translate):
     """Render the published bands only; never export the interactive SVG/DOM."""
     from xml.etree import ElementTree as xml
-    items=[item for item in data['geo'][mode] if not scope or item['main']==(scope=='main')]
-    colors=('#e7eef0','#b9dbe3','#6eb1c5','#337e9d','#1b516a')
-    labels=('0–4','5–9','10–19','20–49','50+')
+    items=diffusion_shapes(data,mode,scope)
     svg=xml.Element('svg',{'xmlns':'http://www.w3.org/2000/svg','viewBox':'0 0 900 660','role':'img','font-family':'sans-serif'})
     xml.SubElement(svg,'title').text=title
     xml.SubElement(svg,'rect',{'width':'900','height':'660','fill':'#fff'})
@@ -321,16 +357,14 @@ def diffusion_svg(data, mode, scope, title, period, translate):
     line(24,57,period)
     shapes=xml.SubElement(svg,'g',{'transform':'translate(0 60)'})
     for item in items:
-        group=coarse(item['count'])
-        lower=group[0] if group else 0
-        band=0 if lower<5 else 1 if lower<10 else 2 if lower<20 else 3 if lower<50 else 4
-        path=xml.SubElement(shapes,'path',{'d':item['path'],'fill':colors[band],'stroke':'#657f8a','stroke-width':'1','fill-rule':'evenodd'})
-        xml.SubElement(path,'title').text=f"{item['name']} · {labels[band]}"
-    for index,(color,label) in enumerate(zip(colors,labels)):
-        x=24+index*108
+        band=item['band']
+        path=xml.SubElement(shapes,'path',{'d':item['path'],'fill':PALETTE[band],'stroke':'#657f8a','stroke-width':'1','fill-rule':'evenodd'})
+        xml.SubElement(path,'title').text=f"{item['name']} · {translate(DIFFUSION_LABELS[band])}"
+    for index,(color,label) in enumerate(zip(PALETTE,DIFFUSION_LABELS)):
+        x=24+index*121
         xml.SubElement(svg,'rect',{'x':str(x),'y':'598','width':'20','height':'15','fill':color,'stroke':'#657f8a'})
-        line(x+27,611,label)
-    line(24,638,ATTRIBUTION+' · '+translate('Les effectifs de 0 à 4 ne sont pas distingués.'))
+        line(x+25,611,translate(label),11)
+    line(24,638,ATTRIBUTION,11)
     return xml.tostring(svg,encoding='utf-8',xml_declaration=True)
 
 
@@ -351,7 +385,7 @@ def project(refs,regions,places,total,*,markers=None):
         paths=''.join('M'+'L'.join(f'{x:g},{y:g}' for x,y in map(xy,ring))+'Z' for ring in rings)
         big=max(rings,key=len)
         center=xy(((max(p[0] for p in big)+min(p[0] for p in big))/2,(max(p[1] for p in big)+min(p[1] for p in big))/2))
-        return {'code':code,'name':data['name'],'parent':parent,'main':main,'count':count,'path':paths,
+        return {'code':code,'name':data['name'],'parent':parent,'main':main,'count':count,'path':paths,'band':share_band(count,total),
                 'share':round(count*100/total,1) if total else None,'x':center[0],'y':center[1]}
     epcis=[];towns=[]
     for i,(code,data) in enumerate(refs.items()):
@@ -430,14 +464,16 @@ def register(app,api):
         require_team(admin=True)
         db=api['get_database']()
         categories=category_list(db)
-        prior,_=preset(local_day(db),'mois')
+        periods=default_periods(db)
+        prior=periods.get(request.args.get('periode'),periods['tout'])
         start,end=(request.args.get('debut',prior[0]),request.args.get('fin',prior[1]))
         category=request.args.get('categorie','')
-        indicator=request.args.get('indicateur','people')
+        indicator=request.args.get('indicateur','created')
         mode='epci' if request.args.get('mode')=='epci' else 'commune'
         scope=request.args.get('territoire','')
         if scope not in ('','main','partners'):scope=''
         opts=dict(categories=categories,start=start,end=end,category=category,indicators=INDICATORS,indicator=indicator,mode=mode,
+                  periods=periods,legend=zip(PALETTE,SHARE_LABELS),palette=PALETTE,
                   source=SOURCE,attribution=ATTRIBUTION,codes=' '.join(territory_codes(db)),status=setting(db,'territory_refresh_status'),scope=scope)
         opts['refreshing']=current_app.config['DATABASE'] in _refreshing
         try:
@@ -460,10 +496,10 @@ def register(app,api):
             writer.writerow(['Source des contours',ATTRIBUTION, ', '.join(sorted(set(data['dates'])))])
             writer.writerow(['Code','Territoire','Valeur diffusable groupée'])
             for item in data['territories' if mode=='epci' else 'communes']:
-                group=coarse(item['count'])
+                group=diffusion_range(item['count'])
                 if mode=='commune' and group is None:continue  # do not disclose existence by listing that commune
                 writer.writerow([csv_safe(item['code']),csv_safe(item['name']),
-                                 f'{group[0]}–{group[1]}' if group else 'Masqué (0 à 4)'])
+                                 f'{group[0]}–{group[1]}' if group else translate(DIFFUSION_LABELS[0])])
             return Response('\ufeff'+buffer.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename="rayonnement-'+mode+'.csv"','Cache-Control':'private, no-store'})
         response=app.make_response(render_template('territory_statistics.html',**opts,data=data))
         response.headers['Cache-Control']='private, no-store'

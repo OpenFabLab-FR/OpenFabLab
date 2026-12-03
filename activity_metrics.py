@@ -15,8 +15,8 @@ METRICS={
 }
 
 
-def window(db,start,end):
-    start,end=bounds(start,end)
+def window(db,start,end,*,max_days=366):
+    start,end=bounds(start,end,max_days=max_days)
     zone=ZoneInfo(setting(db,'structure_timezone','Europe/Paris'))
     stop=date.fromisoformat(end)+timedelta(days=1)
     before=lambda day:datetime.combine(day,time(),zone).astimezone(timezone.utc).isoformat()
@@ -134,7 +134,7 @@ def category_list(db):
 
 
 def register(app, api):
-    from flask import render_template, request
+    from flask import redirect, render_template, request, url_for
     import csv
     import io
     from flask import Response
@@ -150,10 +150,10 @@ def register(app, api):
         category=request.args.get('categorie','')
         regular=request.args.get('seuil',3,type=int)
         view=request.args.get('vue','synthese')
-        if view not in ('synthese','fidelisation','animations','benevoles'):view='synthese'
-        if export and view=='benevoles':
-            from flask import abort
-            abort(404)
+        if view=='benevoles' and not export:
+            filters={key:request.args[key] for key in ('preset','debut','fin','reference_debut','reference_fin','categorie','seuil') if key in request.args}
+            return redirect(url_for('admin_statistical_periods',vue='synthese',**filters))
+        if view not in ('synthese','fidelisation','animations'):view='synthese'
         settings=dict(categories=categories,metrics=METRICS,current=current,reference=reference,category=category,regular=regular,view=view)
         try:
             if category and category not in {row[0] for row in categories}:raise ValueError('Catégorie inconnue.')
@@ -163,21 +163,10 @@ def register(app, api):
             result=compare(db,current,reference,category,regular)
             animations=popularity(db,*current) if export or view=='animations' else None
             animation_reference=popularity(db,*reference) if view=='animations' else None
+            if view=='animations':
+                settings['shown']=min(len(animations['rows']),max(3,request.args.get('afficher',3,type=int)))
             from localized_formats import period_name
             settings.update(current_label=period_name(current),reference_label=period_name(reference))
-            if view=='benevoles':
-                from evolution_routes import actor
-                from volunteer_statistics import report as volunteer_report
-                from flask import abort
-                person=request.args.get('benevole',type=int)
-                if person is not None and actor()!='admin':abort(403)
-                try:
-                    attendance=volunteer_report(db,current,person)
-                except LookupError:
-                    abort(404)
-                settings.update(volunteers=attendance,volunteer_person=person,volunteer_choices=
-                    db.execute("SELECT id,first_name,last_name FROM users WHERE category='volunteer' ORDER BY last_name COLLATE NOCASE,first_name COLLATE NOCASE,id").fetchall()
-                    if actor()=='admin' else ())
         except (OverflowError,ValueError) as error:
             return render_template('activity_metrics.html',**settings,error=str(error)),400
         if export:
@@ -193,9 +182,15 @@ def register(app, api):
                               ('present','Présents au total'),('absent','Absences constatées'),('expected','Présences à renseigner'),
                               ('occupation','Occupation réelle (%)'),('fill','Taux de réservation (%)')]:
                 writer.writerow([label,animations['summary'][key]])
+            if view=='animations':
+                writer.writerow([])
+                writer.writerow(['Animation','Date','Capacité','Réservations','Présents','En attente','Occupation réelle (%)'])
+                for row in animations['rows']:
+                    p=row['participation']
+                    writer.writerow([csv_safe(row['title']),row['service_date'],p['capacity'],row['confirmed'],
+                                     row['present'] if p['stage'] in ('ended','ongoing') else None,row['waiting'],p['occupation']])
             return Response('\ufeff'+buffer.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename="bilans.csv"','Cache-Control':'private, no-store'})
-        html=render_template('activity_metrics.html',**settings,result=result,popularity=animations,animation_reference=animation_reference)
-        return (html,200,{'Cache-Control':'private, no-store'}) if view=='benevoles' else html
+        return render_template('activity_metrics.html',**settings,result=result,popularity=animations,animation_reference=animation_reference)
 
     @app.get('/admin/statistiques/bilans')
     def admin_statistical_periods():

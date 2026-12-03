@@ -15,7 +15,9 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Table, TableStyle
+from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Table, TableStyle
+from annual_sections import LABELS
+from report_territory import DIFFUSION_LABELS, EXPLANATION, docx_map, pdf_legend, vector_map
 
 
 BLUE = "#2e718f"
@@ -86,7 +88,7 @@ def _structure_identity(structure):
 
 
 def generate_activity_report_docx(report, statistics, logo_path: Path | None = None,
-                                  structure=None) -> bytes:
+                                  structure=None, *, automatic=None) -> bytes:
     name, subtitle_text, footer_text = _structure_identity(structure)
     document = Document()
     section = document.sections[0]
@@ -126,13 +128,15 @@ def generate_activity_report_docx(report, statistics, logo_path: Path | None = N
         for text in _paragraphs(report["introduction"]):
             document.add_paragraph(text)
 
-    document.add_heading("Chiffres clés", level=1)
-    if _statistics_note(statistics):document.add_paragraph(_statistics_note(statistics))
-    metrics = _metric_rows(statistics)
-    table = document.add_table(rows=0, cols=4)
-    table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    table.autofit = False
-    table.style = "Light Shading Accent 1"
+    if automatic is None or automatic['active'].get('frequency'):
+        document.add_heading("Chiffres clés", level=1)
+        if _statistics_note(statistics):document.add_paragraph(_statistics_note(statistics))
+    metrics = (_metric_rows(statistics) if automatic is None else automatic['sections'].get('frequency',[]))
+    table = document.add_table(rows=0, cols=4) if metrics else None
+    if table is not None:
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        table.autofit = False
+        table.style = "Light Shading Accent 1"
     for index in range(0, len(metrics), 4):
         cells = table.add_row().cells
         for cell in cells:
@@ -160,34 +164,35 @@ def generate_activity_report_docx(report, statistics, logo_path: Path | None = N
             for text in _paragraphs(report[field]):
                 document.add_paragraph(text)
 
-    document.add_heading("Profil des publics", level=1)
-    profile = document.add_table(rows=2, cols=2)
-    profile.alignment = WD_TABLE_ALIGNMENT.CENTER
-    profile.autofit = False
-    for cell, (heading, rows) in zip(
-        [cell for row in profile.rows for cell in row.cells],
-        (
-            ("Genres", statistics["gender_rows"]),
-            ("Tranches d’âge", statistics["age_rows"]),
-            ("Communes principales", statistics["city_rows"]),
-            ("Pays de nationalité", statistics["nationality_rows"]),
-        ),
-    ):
-        cell.width = Cm(9.1)
-        cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-        paragraph = cell.paragraphs[0]
-        paragraph.paragraph_format.space_after = Pt(1)
-        heading_run = paragraph.add_run(heading)
-        heading_run.bold = True
-        heading_run.font.size = Pt(8.5)
-        heading_run.font.color.rgb = RGBColor.from_string(RED.lstrip("#"))
-        values = cell.add_paragraph(_distribution_text(rows))
-        values.paragraph_format.space_after = Pt(0)
-        for run in values.runs:
-            run.font.size = Pt(7.5)
+    if (automatic is None or automatic['active'].get('frequency')) and statistics["selected_summary"]["unique_users"]:
+        document.add_heading("Profil des publics", level=1)
+        for heading,key in (("Genres","gender_rows"),("Tranches d’âge","age_rows"),("Pays de nationalité","nationality_rows")):
+            if any(row.get('count') for row in statistics[key]):
+                p=document.add_paragraph();p.add_run(heading+' : ').bold=True;p.add_run(_distribution_text(statistics[key]))
+
+    if automatic:
+        for key,rows in automatic['sections'].items():
+            if key=='frequency' or not rows:continue
+            document.add_heading(LABELS[key],level=1)
+            for label,value in rows:
+                p=document.add_paragraph();p.add_run(label+' : ').bold=True;p.add_run(str(value))
+        area=automatic.get('territory')
+        if area and area.get('shapes'):
+            document.add_heading('Rayonnement territorial',level=1)
+            p=document.add_paragraph('Usagers uniques, par commune. '+area['period'])
+            p.paragraph_format.keep_with_next=True
+            document.add_picture(docx_map(area),width=Cm(15.8))
+            legend=document.add_paragraph()
+            from report_territory import PALETTE
+            for index,(label,color) in enumerate(zip(DIFFUSION_LABELS,PALETTE)):
+                if index:legend.add_run('   ')
+                legend.add_run('■ ').font.color.rgb=RGBColor.from_string(color[1:])
+                legend.add_run(label)
+            document.add_paragraph(EXPLANATION)
+            document.add_paragraph(area['attribution'])
+            if area['note']:document.add_paragraph(area['note'])
 
     if report.get("additional_notes"):
-        document.add_page_break()
         document.add_heading("Compléments", level=1)
         for text in _paragraphs(report["additional_notes"]):
             document.add_paragraph(text)
@@ -202,7 +207,7 @@ def generate_activity_report_docx(report, statistics, logo_path: Path | None = N
 
 
 def generate_activity_report_pdf(report, statistics, logo_path: Path | None = None,
-                                 structure=None) -> bytes:
+                                 structure=None, *, automatic=None) -> bytes:
     name, subtitle_text, footer_text = _structure_identity(structure)
     stream = io.BytesIO()
     document = SimpleDocTemplate(
@@ -236,25 +241,27 @@ def generate_activity_report_pdf(report, statistics, logo_path: Path | None = No
     ])
     if report.get("introduction"):
         story.append(Paragraph("Présentation de l’année", h1))
-        story.extend(Paragraph(text, body) for text in _paragraphs(report["introduction"]))
+        story.extend(Paragraph(escape(text), body) for text in _paragraphs(report["introduction"]))
 
-    story.append(Paragraph("Chiffres clés", h1))
-    if _statistics_note(statistics):story.append(Paragraph(escape(_statistics_note(statistics)), body))
-    metrics = _metric_rows(statistics)
+    if automatic is None or automatic['active'].get('frequency'):
+        story.append(Paragraph("Chiffres clés", h1))
+        if _statistics_note(statistics):story.append(Paragraph(escape(_statistics_note(statistics)), body))
+    metrics = (_metric_rows(statistics) if automatic is None else automatic['sections'].get('frequency',[]))
     metric_cells = []
     for label, value in metrics:
         metric_cells.append(Paragraph(f"<font size='12.5' color='{BLUE}'><b>{value}</b></font><br/><font size='7.2'>{label}</font>", ParagraphStyle("Metric", parent=body, alignment=TA_CENTER, leading=12.5)))
     metric_data = [metric_cells[index:index + 4] for index in range(0, len(metric_cells), 4)]
-    metric_table = Table(metric_data, colWidths=[46.5 * mm] * 4)
-    metric_table.setStyle(TableStyle([
+    if metric_data:
+        metric_table = Table(metric_data, colWidths=[46.5 * mm] * 4)
+        metric_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(LIGHT)),
         ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#d9e2e4")),
         ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d9e2e4")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 3.5),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
-    ]))
-    story.append(metric_table)
+        ]))
+        story.append(metric_table)
 
     for field, heading in (
         ("highlights", "Temps forts et animations"),
@@ -264,38 +271,29 @@ def generate_activity_report_pdf(report, statistics, logo_path: Path | None = No
     ):
         if report.get(field):
             story.append(Paragraph(heading, h1))
-            story.extend(Paragraph(text, body) for text in _paragraphs(report[field]))
+            story.extend(Paragraph(escape(text), body) for text in _paragraphs(report[field]))
 
-    story.append(Paragraph("Profil des publics", h1))
-    profile_cells = []
-    for heading, rows in (
-        ("Genres", statistics["gender_rows"]),
-        ("Tranches d’âge", statistics["age_rows"]),
-        ("Communes principales", statistics["city_rows"]),
-        ("Pays de nationalité", statistics["nationality_rows"]),
-    ):
-        profile_cells.append(Paragraph(
-            f"<font color='{RED}'><b>{heading}</b></font><br/>{_distribution_text(rows)}",
-            ParagraphStyle("Profile", parent=body, fontSize=7.5, leading=9),
-        ))
-    profile_table = Table(
-        [profile_cells[:2], profile_cells[2:]], colWidths=[93 * mm, 93 * mm]
-    )
-    profile_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
-        ("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor("#d9e2e4")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#d9e2e4")),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ("LEFTPADDING", (0, 0), (-1, -1), 5),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-    ]))
-    story.append(profile_table)
+    if (automatic is None or automatic['active'].get('frequency')) and statistics["selected_summary"]["unique_users"]:
+        story.append(Paragraph("Profil des publics", h1))
+        for heading,key in (("Genres","gender_rows"),("Tranches d’âge","age_rows"),("Pays de nationalité","nationality_rows")):
+            if any(row.get('count') for row in statistics[key]):
+                story.append(Paragraph('<b>'+heading+'</b> : '+escape(_distribution_text(statistics[key])),body))
+    if automatic:
+        for key,rows in automatic['sections'].items():
+            if key=='frequency' or not rows:continue
+            story.append(Paragraph(LABELS[key],h1))
+            for label,value in rows:
+                story.append(Paragraph('<b>'+escape(label)+'</b> : '+escape(str(value)),body))
+        area=automatic.get('territory')
+        if area and area.get('shapes'):
+            width=166*mm
+            story.append(KeepTogether([Paragraph('Rayonnement territorial',h1),
+                Paragraph('Usagers uniques, par commune. '+escape(area['period']),body),vector_map(area,width),pdf_legend(width),
+                Paragraph(EXPLANATION,body),Paragraph(escape(area['attribution']),body)]))
+            if area['note']:story.append(Paragraph(escape(area['note']),body))
     if report.get("additional_notes"):
-        story.append(PageBreak())
         story.append(Paragraph("Compléments", h1))
-        story.extend(Paragraph(text, body) for text in _paragraphs(report["additional_notes"]))
+        story.extend(Paragraph(escape(text), body) for text in _paragraphs(report["additional_notes"]))
 
     def footer(canvas, doc):
         canvas.saveState()

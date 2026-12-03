@@ -18,6 +18,15 @@
 .map-selection{padding:.75rem 1rem;margin:0;border-top:1px solid #d7e3e7;min-height:3rem;background:#fff}
 .territory-legend{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;color:#445965;font-size:.9rem}
 .territory-ramp{width:7rem;height:.65rem;border:1px solid #aec3ca;border-radius:1rem;background:linear-gradient(90deg,#edf4f3,#226d87)}
+.territory-page .ofl-territory-map .district{fill:var(--district-fill,#EDF2F2)}
+.territory-bands{padding:0;list-style:none;gap:.45rem .85rem}
+.territory-bands li{display:flex;align-items:center;gap:.3rem}
+.territory-bands li span{width:1em;height:1em;background:var(--district-fill);border:1px solid #6d8c96;border-radius:.2rem}
+.territory-presets{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}
+.territory-presets .admin-button{width:auto;min-width:0}
+.territory-presets [aria-current=true]{border-color:var(--primary);color:var(--primary);font-weight:750}
+.territory-page .operations-filter .territory-scope{min-width:min(100%,14rem)}
+.territory-scope select{width:100%;min-width:0}
 .ofl-reservation-list{padding:0;margin:.4rem 0 0;list-style:none}
 .ofl-reservation-list-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) max-content;gap:.55rem 1rem;align-items:center;padding:.8rem 0;border-top:1px solid #e1eaec}
 .ofl-reservation-list-row h3{margin:0;font-size:1.04rem;overflow-wrap:anywhere}

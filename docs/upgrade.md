@@ -1,5 +1,19 @@
 # Mettre à jour OpenFabLab
 
+## Candidate 2.30
+
+L’import OTA de la candidate vérifie **SQLite 33** comme schéma source et
+cible. Depuis une candidate privée 2.29 ou la stable publique 2.29, l’agent
+local **1.3** et son protocole **1** sont conservés. Le moteur ne doit pas
+annoncer de migration. Ne remplacez pas d’abord la candidate par la 2.29
+publique. Faites une sauvegarde indépendante, importez le ZIP 2.30 de
+qualification et vérifiez PRE, POST et `UPDATE_SUCCESS` avant d’installer
+le plugin 2.30 sans désinstallation. La V2.29 reste la stable publique.
+
+Depuis un schéma antérieur, suivez le parcours historique vers la 2.29,
+puis utilisez l’import ZIP 2.30. Aucun saut direct depuis SQLite 32 ou
+antérieur n’est admis par le manifeste de la candidate.
+
 ## Choisir le parcours vers la 2.29
 
 - **2.27 publique / SQLite 31** : vérifiez la sauvegarde, installez d’abord

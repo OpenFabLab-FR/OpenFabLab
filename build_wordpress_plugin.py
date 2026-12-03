@@ -18,6 +18,8 @@ INCLUDED = (
     "includes/class-openfablab-database.php",
     "includes/class-openfablab-api.php",
     "includes/class-openfablab-admin.php",
+    "includes/class-openfablab-maintenance.php",
+    "languages/availability-230.json",
     "assets/admin.css",
     "assets/admin.js",
     "includes/class-openfablab-relay.php",

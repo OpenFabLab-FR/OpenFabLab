@@ -39,7 +39,8 @@ FILES = (
     'static/v214.js','static/v214.css','static/i18n.css',
     'static/settings-panels.js',
     'animation_publication.py','booking_presentation.py','docs/ergonomie-2.13.0.md',
-    'statistics_quality.py','installation_health.py','visual_report.py',
+    'statistics_quality.py','installation_health.py','technical_diagnostic.py','visual_report.py','report_territory.py','annual_sections.py',
+    'docs/version-2.30.md','docs/diagnostic-2.30.md',
     'docs/consolidation-2.12.0.md','docs/maintenance.md',
     'animation_attendance.py', 'v211_routes.py', 'docs/evolution-2.11.0.md',
     'docs/corrections-2.10.1.md',
@@ -130,14 +131,12 @@ def update_manifest(paths,root=ROOT):
                     relative=path.relative_to(root).as_posix()
                     if relative not in hashes:raise ValueError('Runtime absent de la distribution : '+relative)
                     runtime[relative]=hashes[relative]
-    from v224_schema import TABLES
-    from v228_schema import TABLES as TABLES_228
-    from v229_schema import TABLES as TABLES_229, SETTINGS as SETTINGS_229
     # Archive compatibility level, not the authenticated socket protocol.
     # An uncorrected 1.2 agent must reject the ZIP before reaching migration.
-    return dict(format=1,version=__version__,agent_protocol=2,schema=33,source_schemas=[29,30,31,32,33],migration='family_model.migrate',
-        new_tables=['mcp_clients','mcp_operations','mcp_events','resource_profiles','release_discovery',*TABLES,*TABLES_228,*TABLES_229],
-        new_settings=SETTINGS_229,
+    # Distribute only the direct path from schema 33; older installations
+    # preserve the already qualified chain through the public V2.29.
+    return dict(format=1,version=__version__,agent_protocol=2,schema=33,source_schemas=[33],migration='family_model.migrate',
+        new_tables=[],new_settings={},
         notes=f'OpenFabLab {__version__} — lire le guide de mise à jour et les notes de version.',
         base_image='python:3.12-slim-bookworm',files=hashes,runtime_files=runtime)
 

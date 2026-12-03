@@ -6331,6 +6331,7 @@ def register_admin_protection(application):
             "admin_export_users", "admin_export_volunteers", "admin_export_sessions",
             "admin_export_statistics",
             "admin_export_visual_statistics",
+            "admin_activity_report_form", "admin_activity_report_document",
         },
         "users": {
             "admin_users_directory", "admin_add_user", "admin_edit_user", "admin_delete_user",
@@ -6345,7 +6346,6 @@ def register_admin_protection(application):
             "admin_service_form_legacy_new", "admin_service_form_legacy_edit",
             "admin_delete_service", "admin_service_calendar", "admin_service_calendar_legacy",
             "admin_export_animations", "admin_export_paid_services",
-            "admin_activity_report_form", "admin_activity_report_document",
             'evolution.calendar', 'evolution.resource_directory', 'evolution.resource_bookings', 'evolution.authorizations',
             'v210.calendar_note',
         },
@@ -7343,18 +7343,31 @@ def register_routes(application):
             flash("La journée n'a pas pu être remise à zéro.", "error")
         return redirect(url_for("admin_settings_kiosk") + "#daily-reset")
 
+    def theme_options(form):
+        theme=form.get('home_theme','')
+        if theme not in HOME_THEMES:raise ValueError('Choisissez un thème de la borne.')
+        result={'home_theme':theme}
+        if theme=='christmas' and form.get('winter_present')=='1':
+            intensity=form.get('winter_intensity')
+            if intensity not in ('light','full'):raise ValueError('Choisissez une intensité de Noël.')
+            result.update(winter_intensity=intensity,winter_motion='1' if form.get('winter_motion')=='1' else '0')
+        return result
+
     @application.route("/admin/themes", methods=["GET", "POST"])
     def admin_moderator_themes():
-        """Autorise le modérateur à changer uniquement le thème de la borne."""
+        """Only kiosk appearance, not the general display-settings form."""
         if session.get("access_role") == "admin":
             return redirect(url_for("admin_settings_display"))
         database = get_database()
         if request.method == "POST":
-            home_theme = request.form.get("home_theme", "").strip()
-            if home_theme not in HOME_THEMES:
-                flash("Le thème d’accueil sélectionné n’est pas disponible.", "error")
+            from evolution_routes import require_csrf,require_team
+            require_team()
+            require_csrf()
+            try:options=theme_options(request.form)
+            except ValueError as error:
+                flash(str(error), "error")
             else:
-                write_setting(database, "home_theme", home_theme)
+                for key,value in options.items():write_setting(database,key,value)
                 database.commit()
                 flash("Les options ont été enregistrées.", "success")
             return redirect(url_for("admin_moderator_themes"))
@@ -7372,6 +7385,23 @@ def register_routes(application):
         "donnees": "admin_settings_data",
         "reservations": "admin_settings_reservations",
     }
+
+    @application.get('/admin/reglages/donnees/diagnostic-technique.zip')
+    def admin_export_technical_diagnostic():
+        from evolution_routes import require_team
+        from technical_diagnostic import archive, report
+        from installation_health import queue_state
+        from updater_client import request as agent_request, Refused
+        require_team(admin=True)
+        db=get_database()
+        try:agent=agent_request('status',timeout=1.5)
+        except (Refused,OSError):agent={}
+        payload=report(database=Path(current_database_path()),db=db,app_version=__version__,agent_status=agent,
+                       agent_version=agent.get('agent_version'),relay=[queue_state(db,env) for env in ('production','test')])
+        payload['sante_http']={'sain':True,'observation':'application_repond'}
+        return Response(archive(payload),mimetype='application/zip',
+                        headers={'Content-Disposition':'attachment; filename="openfablab-diagnostic.zip"',
+                                 'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
     def render_settings_page(settings_view):
         database = get_database()
@@ -7978,13 +8008,7 @@ def register_routes(application):
             card=request.form["display_card"]
             try:
                 if card=="theme":
-                    theme=request.form.get("home_theme","")
-                    if theme not in HOME_THEMES:raise ValueError("Choisissez un thème de la borne.")
-                    options={"home_theme":theme}
-                    if theme=='christmas' and request.form.get('winter_present')=='1':
-                        intensity=request.form.get('winter_intensity')
-                        if intensity not in ('light','full'):raise ValueError('Choisissez une intensité de Noël.')
-                        options.update(winter_intensity=intensity,winter_motion='1' if request.form.get('winter_motion')=='1' else '0')
+                    options=theme_options(request.form)
                 else:
                     from badge_palette import validate_color
                     from usability import validate_reference
@@ -9164,26 +9188,6 @@ def register_routes(application):
             ).fetchall()
             if row[0]
         ]
-        report_years = {
-            datetime.now(PARIS_TIMEZONE).year,
-            *[int(year) for year in years if str(year).isdigit()],
-        }
-        report_years.update(
-            int(row[0]) for row in database.execute(
-                "SELECT DISTINCT substr(service_date, 1, 4) FROM fablab_services "
-                "WHERE service_date IS NOT NULL"
-            ).fetchall() if row[0] and str(row[0]).isdigit()
-        )
-        report_years.update(
-            int(row[0]) for row in database.execute(
-                "SELECT DISTINCT substr(check_in, 1, 4) FROM sessions WHERE check_in IS NOT NULL"
-            ).fetchall() if row[0] and str(row[0]).isdigit()
-        )
-        saved_report_years = {
-            row[0] for row in database.execute(
-                "SELECT year FROM annual_activity_reports"
-            ).fetchall()
-        }
         all_records = [
             billing_record_dict(row)
             for row in database.execute("SELECT * FROM billing_records").fetchall()
@@ -9242,8 +9246,6 @@ def register_routes(application):
             selected_year=selected_year,
             totals=totals,
             clients=clients,
-            report_years=sorted(report_years, reverse=True),
-            saved_report_years=saved_report_years,
         )
 
     @application.route("/admin/facturation/nouveau", methods=["GET", "POST"])
@@ -10051,10 +10053,14 @@ def register_routes(application):
         )
 
     @application.route("/admin/rapport-activite/<int:year>/modifier", methods=["GET", "POST"])
+    @application.route("/admin/frequentation/exports/rapport/<int:year>/modifier", methods=["GET", "POST"])
     def admin_activity_report_form(year):
+        from annual_sections import LABELS, options, select_sections
+        from evolution_routes import csrf_token, require_csrf
         if year < 2000 or year > 2200:
             abort(404)
         database = get_database()
+        modules=load_modules(database)
         existing = database.execute(
             "SELECT * FROM annual_activity_reports WHERE year = ?", (year,)
         ).fetchone()
@@ -10068,17 +10074,19 @@ def register_routes(application):
             "additional_notes": "",
         }
         if request.method == "POST":
+            require_csrf()
             fields = (
                 "introduction", "highlights", "new_equipment", "changes",
                 "partnerships", "additional_notes",
             )
-            values = {field: request.form.get(field, "").strip() for field in fields}
+            values = {field: request.form.get(field, report.get(field) or "") for field in fields}
             if any(len(value) > 12000 for value in values.values()):
                 flash("Chaque rubrique est limitée à 12 000 caractères.", "error")
                 report.update(values)
                 return render_template(
                     "annual_report_form.html", report=report,
-                    statistics=load_statistics(database, year),
+                    statistics=load_statistics(database, year), report_sections=options(database,year,modules),
+                    section_labels=LABELS, evolution_csrf=csrf_token(),
                 ), 400
             timestamp = utc_now_iso()
             database.execute(
@@ -10103,16 +10111,22 @@ def register_routes(application):
                     existing["created_at"] if existing else timestamp, timestamp,
                 ),
             )
+            if request.form.get('annual_report_section_picker')=='1':
+                write_setting(database,'annual_report_sections_'+str(year),select_sections(
+                    database,year,modules,request.form.getlist('report_section')))
             database.commit()
             flash(f"Le rapport d'activité {year} a été enregistré.", "success")
             return redirect(url_for("admin_activity_report_form", year=year))
         return render_template(
             "annual_report_form.html", report=report,
-            statistics=load_statistics(database, year),
+            statistics=load_statistics(database, year), report_sections=options(database,year,modules),
+            section_labels=LABELS, evolution_csrf=csrf_token(),
         )
 
     @application.get("/admin/rapport-activite/<int:year>.<string:output_format>")
+    @application.get("/admin/frequentation/exports/rapport/<int:year>.<string:output_format>")
     def admin_activity_report_document(year, output_format):
+        from annual_sections import build as build_sections, options
         if year < 2000 or year > 2200 or output_format not in {"pdf", "docx"}:
             abort(404)
         database = get_database()
@@ -10128,7 +10142,8 @@ def register_routes(application):
             generate_activity_report_pdf if output_format == "pdf"
             else generate_activity_report_docx
         )
-        content = generator(report, statistics, structure=load_structure_settings(database))
+        automatic=build_sections(database,statistics,year,options(database,year,load_modules(database)))
+        content = generator(report, statistics, structure=load_structure_settings(database), automatic=automatic)
         export_date = datetime.now(PARIS_TIMEZONE).strftime("%m%d%Y")
         filename = f"{export_date}_RapportActivite{year}.{output_format}"
         return Response(
@@ -10370,12 +10385,16 @@ def register_routes(application):
             request.args.get("year"), allow_total=True
         )
         statistics = load_statistics(database, selected_year)
+        from family_model import local_day
+        saved_report_years={row[0] for row in database.execute("SELECT year FROM annual_activity_reports")}
+        report_years=saved_report_years|{local_day(database).year}|set(statistics['available_years'])
         return render_template(
             "frequency_exports.html",
             selected_year=selected_year,
             selected_period_label=statistics["selected_period_label"],
             available_years=statistics["available_years"],
             is_total_period=statistics["is_total_period"],
+            report_years=sorted(report_years,reverse=True),saved_report_years=saved_report_years,
         )
 
     def export_users(category=None):
@@ -10388,7 +10407,7 @@ def register_routes(application):
             parameters.append(category)
         users_to_export = database.execute(
             f"""
-            SELECT users.public_id, users.first_name, users.last_name,
+            SELECT users.id, users.public_id, users.first_name, users.last_name,
                    users.category, users.active, users.birth_year, users.gender,
                    users.city, users.postal_code, users.nationality,
                    users.email, users.phone_country_code, users.phone,
@@ -10406,6 +10425,9 @@ def register_routes(application):
             """,
             parameters,
         ).fetchall()
+        from i18n import t
+        from volunteer_statistics import associated_animations
+        volunteer_counts=associated_animations(database) if category=='volunteer' else {}
         rows = [
             (
                 user["public_id"],
@@ -10425,6 +10447,7 @@ def register_routes(application):
                 ),
                 *((application.jinja_env.filters['duration_seconds'](user['total_duration_seconds']),) if category=='volunteer' else ()),
                 user["visit_count"],
+                *((volunteer_counts.get(user['id'],0),) if category=='volunteer' else ()),
                 parse_timestamp(user["created_at"])
                 .astimezone(PARIS_TIMEZONE)
                 .strftime("%d/%m/%Y"),
@@ -10449,6 +10472,7 @@ def register_routes(application):
                 "Téléphone",
                 *(("Durée cumulée au FabLab",) if category=='volunteer' else ()),
                 "Nombre de visites",
+                *((t("Animations associées"),) if category=='volunteer' else ()),
                 "Date d'inscription",
             ),
             rows,
@@ -10627,11 +10651,13 @@ def register_routes(application):
 
     @application.get('/admin/exports/bilan-visuel.pdf')
     def admin_export_visual_statistics():
+        from report_territory import protected_map
         from visual_report import generate_visual_report
         database=get_database()
         selected_year=parse_requested_year(request.args.get('year'),allow_total=True)
         statistics=load_statistics(database,selected_year)
-        content=generate_visual_report(statistics,load_structure_settings(database))
+        territorial=protected_map(database,statistics['coverage'],selected_year)
+        content=generate_visual_report(statistics,load_structure_settings(database),territorial)
         return Response(content,mimetype='application/pdf',headers={
             'Content-Disposition':f'attachment; filename="bilan-visuel-{selected_year}.pdf"',
             'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})

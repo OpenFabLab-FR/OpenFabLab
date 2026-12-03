@@ -51,7 +51,7 @@ class Presentation(TestCase):
             write_setting(self.db,'territory_epci_codes','200072452')
             cache_reference(self.db,{'200072452':territory,'catalogue':[['35001','Commune fictive',['35000'],'200072452']]},'2025-11-30')
             self.db.execute('UPDATE users SET city=?,postal_code=? WHERE id=?',('Commune fictive','35000',self.state.a))
-        url='/admin/statistiques/rayonnement.svg?debut=2025-11-01&fin=2025-11-30'
+        url='/admin/statistiques/rayonnement.svg?debut=2025-11-01&fin=2025-11-30&indicateur=people'
         zero=self.client.get(url)
         self.assertEqual(zero.mimetype,'image/svg+xml')
         with self.db:
@@ -60,7 +60,7 @@ class Presentation(TestCase):
         self.assertEqual(zero.data,one.data,'A single record must leave no trace in the export.')
         svg=ElementTree.fromstring(one.data)
         self.assertGreater(len(svg),8)
-        for text in ('0–4','2025-11-01','Licence Ouverte','Commune fictive'):
+        for text in ('0–2','3–4','2025-11-01','Licence Ouverte','Commune fictive'):
             self.assertIn(text,one.text)
         for text in ('data-count','data-share','<script','foreignObject'):
             self.assertNotIn(text,one.text)

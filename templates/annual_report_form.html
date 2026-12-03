@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 
 {% block title %}Rapport d'activité {{ report.year }} · OpenFabLab{% endblock %}
-{% block body_class %}admin-page billing-page{% endblock %}
-{% block header_action %}<a class="header-link" href="{{ url_for('admin_billing') }}">← Facturation</a>{% endblock %}
+{% block body_class %}admin-page statistics-page annual-report-page{% endblock %}
+{% block header_action %}<a class="header-link" href="{{ url_for('admin_frequency_exports',year=report.year) }}">← {{ _('Exports') }}</a>{% endblock %}
+{% block page_scripts %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}">{% endblock %}
 
 {% block content %}
 <section class="content-heading statistics-heading">
@@ -12,18 +13,23 @@
     </div>
     {% if report.updated_at %}<div class="billing-create-actions"><a class="admin-button primary" href="{{ url_for('admin_activity_report_document', year=report.year, output_format='pdf') }}">PDF</a><a class="admin-button secondary" href="{{ url_for('admin_activity_report_document', year=report.year, output_format='docx') }}">DOCX</a></div>{% endif %}
 </section>
+{% include '_admin_nav.html' %}{% include '_frequency_nav.html' %}
 
-<form method="post" class="admin-form">
-    <section class="form-section">
-        <div class="form-section-heading"><p class="eyebrow">Données automatiques</p><h2>Repères pour {{ report.year }}</h2></div>
+<form method="post" class="admin-form ofl-annual-form">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <input type="hidden" name="annual_report_section_picker" value="1">
+    <section class="admin-section ofl-annual-metrics">
+        <h2>{{ _('Repères de l’année') }}</h2>
         <p class="form-help">{{ statistics.coverage.message }} {{ statistics.coverage.period }}</p>
-        <div class="billing-summary annual-report-summary">
+        <div class="annual-summary-grid">
             <article><strong>{{ statistics.selected_summary.total }}</strong><span>Passages comptabilisés</span></article>
             <article><strong>{{ statistics.selected_summary.unique_users }}</strong><span>Usagers distincts</span></article>
             <article><strong>{{ statistics.service_statistics.animations }}</strong><span>Animations passées</span></article>
             <article><strong>{{ statistics.service_statistics.reservations }}</strong><span>Créneaux réservables</span></article>
         </div>
     </section>
+    <section class="admin-section ofl-annual-writing">
+        <h2>{{ _('Récit de l’année') }}</h2>
     {% for field, title, help in (
         ('introduction', "Présentation de l’année", "Contexte général, rôle de la structure et évolution de l'année."),
         ('highlights', 'Temps forts et animations', 'Événements, projets remarquables, actions locales ou itinérantes.'),
@@ -32,11 +38,18 @@
         ('partnerships', 'Partenariats et projets', 'Structures associées, bénévoles, volontaires, réseau et projets communs.'),
         ('additional_notes', 'Compléments', 'Informations utiles qui ne figurent pas dans les autres rubriques.')
     ) %}
-    <section class="form-section">
-        <div class="form-section-heading"><h2>{{ title }}</h2><p>{{ help }}</p></div>
-        <textarea name="{{ field }}" rows="7" maxlength="12000">{{ report[field] or '' }}</textarea>
-    </section>
+        <label class="form-field"><strong>{{ _(title) }}</strong><small class="form-help">{{ _(help) }}</small>
+        <textarea name="{{ field }}" rows="{{ 4 if field in ('introduction','highlights') else 3 }}" maxlength="12000">{{ report[field] or '' }}</textarea>
+        </label>
     {% endfor %}
-    <div class="form-actions"><button class="admin-button primary" type="submit">Enregistrer le rapport</button><a class="admin-button secondary" href="{{ url_for('admin_billing') }}">Retour</a></div>
+    </section>
+    <section class="admin-section ofl-annual-options">
+        <h2>{{ _('Données automatiques du rapport') }}</h2>
+        <p>{{ _('Choisissez les sections à inclure dans les documents. Le texte du rapport reste inchangé.') }}</p>
+        {% for key,value in report_sections.items() %}
+        <label class="checkbox-field"><input type="checkbox" name="report_section" value="{{ key }}"{% if value %} checked{% endif %}> {{ _(section_labels[key]) }}</label>
+        {% endfor %}
+        <div class="form-actions"><button class="admin-button primary" type="submit">{{ _('Enregistrer le rapport') }}</button><a class="admin-button secondary" href="{{ url_for('admin_frequency_exports',year=report.year) }}">{{ _('Retour') }}</a></div>
+    </section>
 </form>
 {% endblock %}

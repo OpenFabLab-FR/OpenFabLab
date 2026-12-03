@@ -111,7 +111,7 @@ class Corrective285Tests(unittest.TestCase):
         index=rows[0].index('Durée cumulée au FabLab')
         self.assertEqual(rows[0][index+1],'Nombre de visites')
         row=next(row for row in rows[1:] if row[0]=='2001')
-        self.assertEqual(row[index],'12 h 35 min');self.assertEqual(row[index+1],'4')
+        self.assertEqual(' '.join(row[index].split()),'12 h 35 min');self.assertEqual(row[index+1],'4')
         generic=self.client.get('/admin/exports/usagers.csv').data.decode('utf-8-sig')
         self.assertNotIn('Durée cumulée au FabLab',generic)
 

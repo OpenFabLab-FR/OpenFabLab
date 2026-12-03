@@ -30,6 +30,7 @@ animation_publication.py
 animation_report.py
 animation_slots.py
 annual_report.py
+annual_sections.py
 app.py
 attendance_analysis.py
 automatic_reminders.py
@@ -71,6 +72,7 @@ docs/corrections-2.8.4.md
 docs/corrections-2.8.5.md
 docs/corrections-2.8.6.md
 docs/development.md
+docs/diagnostic-2.30.md
 docs/email-templates.md
 docs/ergonomie-2.13.0.md
 docs/ergonomie-2.25.md
@@ -120,6 +122,7 @@ docs/utilisation.md
 docs/version-2.23.md
 docs/version-2.27.md
 docs/version-2.29.md
+docs/version-2.30.md
 docs/wordpress-2.14.0.md
 docs/wordpress-2.14.4.md
 docs/wordpress-2.15.0.md
@@ -168,6 +171,7 @@ profile_archive.py
 public_calendar_history.py
 public_resource_labels.py
 public_snapshot.py
+report_territory.py
 requirements-dev.lock
 requirements-dev.txt
 requirements-nas.txt
@@ -243,6 +247,7 @@ static/vendor/jsQR-LICENSE.txt
 statistics_quality.py
 sync_incidents.py
 tablet_reservations.py
+technical_diagnostic.py
 templates/_accompaniments_forms.html
 templates/_admin_nav.html
 templates/_affiliation_fields.html
@@ -502,6 +507,7 @@ tests/test_v228_quota.py
 tests/test_v228_relay.py
 tests/test_v229_family.py
 tests/test_v229_ota.py
+tests/test_v230_consolidation.py
 tests/test_visual_report_internal.py
 tests/test_waiting_cards_290.js
 tests/test_waitlist_limits_290.py
@@ -516,6 +522,7 @@ tests/test_wordpress_patch.py
 tests/test_wordpress_public.php
 tests/test_wordpress_reconciliation.php
 tests/test_wordpress_resource_replacement.php
+tests/test_wordpress_service_availability.php
 tests/test_wordpress_slots.php
 tests/test_wordpress_test_maintenance.php
 tests/test_wordpress_transport.php
@@ -556,6 +563,7 @@ translations/de/v226.json
 translations/de/v227.json
 translations/de/v228.json
 translations/de/v229.json
+translations/de/v230.json
 translations/en/common.json
 translations/en/consolidation-2141.json
 translations/en/domain.json
@@ -581,6 +589,7 @@ translations/en/v226.json
 translations/en/v227.json
 translations/en/v228.json
 translations/en/v229.json
+translations/en/v230.json
 translations/en/zz-resources-2141.json
 translations/es/v215.json
 translations/es/v2151.json
@@ -598,6 +607,7 @@ translations/es/v226.json
 translations/es/v227.json
 translations/es/v228.json
 translations/es/v229.json
+translations/es/v230.json
 translations/fi/v215.json
 translations/fi/v2151.json
 translations/fi/v2152.json
@@ -614,6 +624,7 @@ translations/fi/v226.json
 translations/fi/v227.json
 translations/fi/v228.json
 translations/fi/v229.json
+translations/fi/v230.json
 update_preferences.py
 update_wire.py
 updater_agent/__init__.py
@@ -682,6 +693,7 @@ wordpress/openfablab-reservations/includes/class-openfablab-admin.php
 wordpress/openfablab-reservations/includes/class-openfablab-api.php
 wordpress/openfablab-reservations/includes/class-openfablab-database.php
 wordpress/openfablab-reservations/includes/class-openfablab-i18n.php
+wordpress/openfablab-reservations/includes/class-openfablab-maintenance.php
 wordpress/openfablab-reservations/includes/class-openfablab-public.php
 wordpress/openfablab-reservations/includes/class-openfablab-relay.php
 wordpress/openfablab-reservations/includes/public-link.php
@@ -691,6 +703,7 @@ wordpress/openfablab-reservations/languages/account-228.json
 wordpress/openfablab-reservations/languages/account-229.json
 wordpress/openfablab-reservations/languages/account.json
 wordpress/openfablab-reservations/languages/admin-shortcodes.json
+wordpress/openfablab-reservations/languages/availability-230.json
 wordpress/openfablab-reservations/languages/de.json
 wordpress/openfablab-reservations/languages/en.json
 wordpress/openfablab-reservations/languages/es.json

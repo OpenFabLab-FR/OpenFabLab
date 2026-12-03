@@ -299,3 +299,18 @@ accès entrant au NAS n’est nécessaire. Les cadences déjà enregistrées son
 conservées. Les réglages Discord restent privés à OpenFabLab et ne sont pas
 publiés dans le catalogue WordPress. La réservation, ses places et sa décision
 transactionnelle restent sous l’autorité unique du moteur OpenFabLab.
+
+## Disponibilité des services — plugin 2.30
+
+Dans **Réglages → OpenFabLab Reservations → Disponibilité des services**,
+l’administrateur WordPress peut activer une maintenance et personnaliser le
+message sans accès au NAS. Le mode, désactivé par défaut, ne concerne que les
+services et shortcodes OpenFabLab. Les appels publics reçoivent une réponse
+HTTP 503 non mise en cache ; aucun nouveau dépôt de réservation n’est accepté
+après l’activation. Les demandes antérieures et les opérations signées de
+synchronisation ne sont pas effacées, bloquées ou rejouées.
+
+Après activation et désactivation, purgez au besoin les caches tiers qui
+servent déjà le HTML des pages concernées, ainsi que tout cache CDN configuré
+pour mettre REST en cache. Vérifiez le message en navigation privée. Un ancien
+formulaire peut rester visible dans un onglet, mais son action REST est refusée.

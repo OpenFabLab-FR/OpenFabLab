@@ -34,19 +34,19 @@
 <div class="ofl-summary-shortcuts{{ ' paired' if summary.bookings is not none and support_visible else '' }}">
 {% if summary.bookings is not none %}
 <section class="admin-section overview-panel ofl-overview-bookings" aria-labelledby="bookings-overview-title">
-  <div><h2 id="bookings-overview-title"><i class="overview-icon">{{ icon('calendar') }}</i> {{ _('Réservations à venir') }}</h2>
+  <div class="ofl-summary-shortcut-header"><div><h2 id="bookings-overview-title"><i class="overview-icon">{{ icon('calendar') }}</i> {{ _('Réservations à venir') }}</h2>
     <p class="form-help">{{ _('14 prochains jours') }}</p>
-    <dl>{% for field,label in [('animations','Animations'),('confirmed','Places confirmées'),('available','Places réservables'),('waiting','En attente')] %}
-      <div><dt>{{ _(label) }}</dt><dd>{{ summary.bookings[field] }}</dd></div>{% endfor %}</dl>
+  </div><a class="admin-button secondary compact" href="{{ url_for('admin_reservation_overview') }}">{{ _('Suivi des réservations') }}</a>
   </div>
-  <a class="admin-button secondary compact" href="{{ url_for('admin_reservation_overview') }}">{{ _('Suivi des réservations') }}</a>
+  <dl>{% for field,label in [('animations','Animations'),('confirmed','Places confirmées'),('available','Places réservables'),('waiting','En attente')] %}
+    <div><dt>{{ _(label) }}</dt><dd>{{ summary.bookings[field] }}</dd></div>{% endfor %}</dl>
 </section>
 {% endif %}
 {% if support_visible %}<section class="admin-section overview-panel ofl-overview-support" aria-labelledby="support-overview-title">
-  <h2 id="support-overview-title"><i class="overview-icon">{{ icon('activity') }}</i> {{ _('Accompagnements') }}</h2>
-  <p>{{ _('Une entreprise ou une autre structure vous contacte ? Enregistrez directement le besoin et l’aide apportée.') }}</p>
+  <div class="ofl-summary-shortcut-header"><h2 id="support-overview-title"><i class="overview-icon">{{ icon('activity') }}</i> {{ _('Accompagnements') }}</h2>
   <div class="form-actions"><a class="admin-button primary compact" href="{{ url_for('accompaniments.exchange') }}">{{ _('Enregistrer un échange') }}</a>
-  <a class="admin-button secondary compact" href="{{ url_for('accompaniments.directory') }}">{{ _('Voir les structures') }}</a></div>
+  <a class="admin-button secondary compact" href="{{ url_for('accompaniments.directory') }}">{{ _('Voir les structures') }}</a></div></div>
+  <p>{{ _('Une structure vous contacte ? Enregistrez ici son besoin et l’aide apportée.') }}</p>
 </section>{% endif %}</div>{% endif %}
 {% include '_summary_sections.html' %}
 {% if modules.frequency %}<section class="admin-section overview-panel overview-history-section" aria-labelledby="history-title">

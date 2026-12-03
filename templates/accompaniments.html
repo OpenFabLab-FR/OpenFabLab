@@ -51,14 +51,14 @@
 {% endmacro %}
 
 {% block content %}
-<div class="support-heading content-heading"><div><p class="eyebrow">{{ _('Activités') }}</p><h1>{{ _(title) }}</h1><p>{{ _('Les sollicitations des acteurs du territoire et l’aide apportée par le FabLab.') }}</p></div>
-{% if view not in ('print','internal') %}<a href="{{ url_for('accompaniments.exchange') }}" class="admin-button primary">{{ icon('activity') }} {{ _('Enregistrer un échange') }}</a>{% endif %}</div>
+<div class="support-heading content-heading"><div><p class="eyebrow">{{ _('Activités') }}</p><h1>{{ _(title) }}</h1><p>{{ _('Les sollicitations des acteurs du territoire et l’aide apportée par le FabLab.') }}</p></div></div>
 {% include '_admin_nav.html' %}{% include '_evolution_nav.html' %}
-<nav class="support-nav" aria-label="{{ _('Accompagnements') }}">
+<div class="support-toolbar"><nav class="support-nav" aria-label="{{ _('Accompagnements') }}">
 {% set args=(filter_values or {})|dictsort|rejectattr('1','equalto','')|list if filter_values is defined else [] %}
 {% for id,endpoint,label in [('dashboard','index','Synthèse'),('directory','directory','Structures'),('map','map_view','Territoire'),('settings','settings','Catégories')] %}
 <a class="admin-button {{ 'primary' if view==id else 'secondary' }} compact" href="{{ url_for('accompaniments.'~endpoint,debut=start,fin=end,**dict(args)) if id in ('dashboard','map') and start is defined else url_for('accompaniments.'~endpoint) }}"{% if view==id %} aria-current="page"{% endif %}>{{ _(label) }}</a>
 {% endfor %}</nav>
+{% if admin_access_role=='admin' and view not in ('print','internal','exchange') %}<a href="{{ url_for('accompaniments.exchange') }}" class="admin-button primary compact">{{ icon('activity') }} {{ _('Enregistrer un échange') }}</a>{% endif %}</div>
 {% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% endif %}
 
 {% if view in ('dashboard','map') %}
@@ -96,7 +96,7 @@
   </div>
   <div class="support-full">
   {% include '_support_descriptions.html' %}
-  {% if not descriptions %}<p>{{ _('Aucun échange sur cette période.') }}</p><a class="admin-button primary compact" href="{{ url_for('accompaniments.exchange') }}">{{ _('Enregistrer un échange') }}</a>{% endif %}
+  {% if not descriptions %}<p>{{ _('Aucun échange sur cette période.') }}</p>{% endif %}
   <details class="settings-disclosure"><summary>{{ _('Autres exports') }}</summary><div class="form-actions">
   {% for name,label in [('structures','Structures (CSV)'),('exchanges','Échanges (CSV)'),('projects','Projets (CSV)')] %}
     <a class="admin-button secondary compact" href="{{ url_for('accompaniments.export',kind=name,debut=start,fin=end,**dict(args)) }}">{{ _(label) }}</a>{% endfor %}

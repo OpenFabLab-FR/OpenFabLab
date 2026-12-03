@@ -8,7 +8,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,PageBreak,KeepTogether
+from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,KeepTogether
 from reportlab.graphics.shapes import Drawing,Rect,String,Line
 
 BLUE='#2e718f';DARK='#1f5065';LIGHT='#edf4f6';MUTED='#566a73';BORDER='#d4e1e5'
@@ -27,7 +27,9 @@ def public_summary(statistics,structure):
         days=[{k:day[k] for k in ('label','average_users','average_visitors','open_labs')} for day in statistics['busiest_weekdays']],
         hours=[dict(label=day['label'],days=day['open_labs'],bars=[{k:bar[k] for k in ('start','end','average_users','average_visitors')} for bar in day['bars']]) for day in statistics['openlab_attendance']['days'] if day['open_labs']],
         distributions=[])
-    for title,key in [('Catégories','category_rows'),('Genres','gender_rows'),('Tranches d’âge','age_rows'),('Communes','city_export_rows'),('Nationalités','nationality_export_rows')]:
+    # Do not publish exact city counts in another panel of the same PDF:
+    # that would undo the territorial map's bands and suppression.
+    for title,key in [('Catégories','category_rows'),('Genres','gender_rows'),('Tranches d’âge','age_rows'),('Nationalités','nationality_export_rows')]:
         source=statistics[key]
         total=sum(r['count'] for r in source)
         rows=[];unknown=[]
@@ -114,7 +116,7 @@ def _distribution_table(dimension,p,width):
         ('TOPPADDING',(0,0),(-1,-1),5),('BOTTOMPADDING',(0,0),(-1,-1),5)]))
     return KeepTogether([table]) if len(dimension['rows'])<=8 else table
 
-def generate_visual_report(statistics,structure):
+def generate_visual_report(statistics,structure,territorial=None):
     data=public_summary(statistics,structure);_fonts();stream=io.BytesIO();width=176*mm
     styles={k:ParagraphStyle(k,fontName='OFLRegular',fontSize=size,leading=leading,textColor=colors.HexColor(color),spaceAfter=space)
         for k,size,leading,color,space in [('title',25,31,DARK,12),('h1',15,20,DARK,10),('h2',11,15,BLUE,7),('body',9,13,DARK,8),('small',8,11,MUTED,7)]}
@@ -135,15 +137,15 @@ def generate_visual_report(statistics,structure):
     if data['days']:
         story+=[p('Jours les plus fréquentés','h1'),p('Usagers distincts en moyenne par journée avec passages identifiés ; pas un décompte des ouvertures organisées.','small'),_bars(data['days'],'label','average_users',width)]
     if data['hours']:
-        story+=[PageBreak(),p('Habitudes de fréquentation','title'),p('Présence moyenne par quart d’heure','h1'),p('Sessions terminées, sur les journées avec passages identifiés et les horaires configurés. Les visiteurs anonymes sont des arrivées, sans durée de présence mesurée.','small')]
+        story+=[Spacer(1,4*mm),p('Habitudes de fréquentation','h1'),p('Présence moyenne par quart d’heure','h2'),p('Sessions terminées, sur les journées avec passages identifiés et les horaires configurés. Les visiteurs anonymes sont des arrivées, sans durée de présence mesurée.','small')]
         for day in data['hours']:
             label=day['label']+f" - {day['days']} "+('jour observé' if day['days']==1 else 'jours observés')
             chart=_hour_chart(day,width) if any(b['average_users'] for b in day['bars']) else p('Aucune présence terminée mesurée sur la plage horaire configurée.','small')
             story.append(KeepTogether([p(label,'h2'),chart,Spacer(1,3*mm)]))
     if data['summary']['unique_users'] and any(d['available'] for d in data['distributions']):
-        story+=[PageBreak(),p('Les publics, en synthèse','title'),p('Bilan interne : répartitions agrégées, sans croisement de données individuelles. Les petits effectifs sont affichés ; examiner le document avant tout partage extérieur.','small'),
+        story+=[Spacer(1,4*mm),p('Les publics, en synthèse','h1'),p('Bilan interne : répartitions agrégées, sans croisement de données individuelles. En dehors de la carte territoriale, les petits effectifs peuvent être affichés ; examiner le document avant tout partage extérieur.','small'),
             p('Pourcentages calculés sur le total de chaque répartition, « Non renseigné » compris. Les arrondis à une décimale peuvent donner une somme légèrement différente de 100 %. Barres comparées au plus grand effectif de la répartition.','small'),
-            p('Communes et nationalités : les 20 valeurs renseignées les plus représentées sont détaillées, le reste est regroupé dans « Autres ». Les données absentes restent dans « Non renseigné ».','small')]
+            p('Nationalités : les 20 valeurs renseignées les plus représentées sont détaillées, le reste est regroupé dans « Autres ». Le rayonnement territorial est présenté séparément avec des seuils de diffusion.','small')]
         for dimension in data['distributions']:
             if not dimension['available']:story+=[p(dimension['title'],'h1'),p('Aucune donnée pour cette répartition.','small')];continue
             story.append(_distribution_table(dimension,p,width))
@@ -154,6 +156,14 @@ def generate_visual_report(statistics,structure):
                 story.append(Table(rows,colWidths=[width*.56,width*.18,width*.26],repeatRows=1,style=TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,0),.5,colors.HexColor(BORDER))])))
     elif data['summary']['unique_users']:story+=[p('Aucune répartition de publics disponible pour cette période.','small')]
     else:story+=[p('Aucune donnée de fréquentation pour cette période. Aucun profil de public n’est déduit.','h2')]
+    if territorial is not None:
+        from report_territory import EXPLANATION, pdf_legend, vector_map
+        if territorial.get('shapes'):
+            story.append(KeepTogether([p('Rayonnement territorial','h1'),p('Usagers uniques, par commune','h2'),
+                p(territorial['period'],'small'),vector_map(territorial,width),pdf_legend(width),
+                p(EXPLANATION,'small'),p(territorial['attribution'],'small'),p(territorial['note'],'small')]))
+        elif territorial.get('note'):
+            story.append(KeepTogether([p('Rayonnement territorial','h1'),p(territorial['note'],'small')]))
     def footer(canvas,document):
         canvas.saveState();canvas.setFont('OFLRegular',7);canvas.setFillColor(colors.HexColor(MUTED))
         canvas.drawString(17*mm,10*mm,'OpenFabLab - statistiques agrégées - '+data['coverage']['timezone'])

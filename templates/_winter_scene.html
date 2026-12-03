@@ -9,27 +9,31 @@
       <stop offset=".78" stop-color="#86bde2" stop-opacity=".55"/>
       <stop offset="1" stop-color="#bb9dea" stop-opacity="0"/>
     </linearGradient>
+    <path id="winter-fir-shape" d="M0-83 -13-55H-8L-19-33H-13L-24-11Q0-3 24-11L13-33H19L8-55H13Z"/>
+    <clipPath id="winter-fir-silhouette"><use href="#winter-fir-shape"/></clipPath>
     <symbol id="winter-tree" viewBox="-25 -85 50 90">
       <path d="M-3 0H3V-17H-3Z" fill="#454f52"/>
-      <path d="M0-83 -13-55H-8L-19-33H-13L-24-11Q0-3 24-11L13-33H19L8-55H13Z" fill="currentColor"/>
-      <path d="M0-83 -12-56Q-4-53 4-58L0-69M-16-37Q-4-34 7-42L12-34Q-3-26-16-30ZM-22-15Q0-9 12-24L17-17Q3-6-22-11Z" fill="#dbe9ed" opacity=".8"/>
+      <use href="#winter-fir-shape" fill="currentColor"/>
+      <path d="M0-86 -16-56Q-5-53 5-59L1-72Z M-21-38Q-4-34 7-44L13-34Q-3-26-20-30Z M-26-17Q-5-10 12-24L18-17Q3-5-26-11Z"
+            fill="#edf5f5" opacity=".82" clip-path="url(#winter-fir-silhouette)"/>
     </symbol>
-    <symbol id="winter-deer" viewBox="0 0 80 50">
-      <path d="M13 18 Q2 13 3 19L13 24 Q26 33 46 25L54 13Q62 7 72 8L76 9 73 15 62 17 58 26 49 32 44 44 37 45 41 38 41 32 24 31 16 42 9 43 14 35 17 28Z" fill="currentColor"/>
-      <path d="M59 12 56 7 57 2 M57 7 52 6 M65 10 66 4 70 1 M65 6 62 2 M45 29 57 38 63 38 M24 29 29 41 35 41" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <symbol id="winter-deer" viewBox="0 0 92 77">
+      <path d="M10 48Q26 42 49 45L61 30 74 28 81 32 73 37 67 36 61 48 53 53 19 54 11 51 3 45Z" fill="currentColor"/>
+      <path d="M20 51 19 61 12 70M28 52 27 64 32 71M46 51 47 62 41 70M55 50 54 59 62 68
+               M66 30Q54 22 51 11L52 7M56 19 48 18 42 12M53 14 58 8 58 3
+               M68 29Q70 19 66 10L63 6M69 20Q79 16 80 7M74 17 74 8 70 3M79 14 87 11 90 5"
+            fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
   </defs>
   <g class="winter-night">
     <g fill="#e1edef" opacity=".82"><circle cx="170" cy="80" r="2"/><circle cx="234" cy="48" r="2"/><circle cx="420" cy="112" r="1.5"/><circle cx="662" cy="45" r="2"/><circle cx="928" cy="87" r="1.5"/><circle cx="1162" cy="70" r="2"/><circle cx="1276" cy="114" r="2"/></g>
-    <path class="winter-aurora" d="M-75 213 Q228 20 523 116 T990 147 Q1215 133 1504 13 Q1220 185 983 199 T499 155 Q222 70-75 231Z" fill="url(#winter-aurora)"/>
-    <g class="winter-flight" color="#e5b870" transform="translate(870 142)">
-      <path d="M8 34H53q18 0 24-14h7Q78 48 58 48H21Z M16 33V20 M9 52Q32 61 74 53L81 48 M81 29 104 25 163 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
-      <path d="M9 35H70Q68 48 55 48H22Z" fill="#9d655b"/><use href="#winter-deer" x="85" y="12" width="64" height="40"/>
-      <use href="#winter-deer" x="148" y="3" width="66" height="42"/>
-    </g>
+    <path class="winter-aurora winter-veil-a" d="M-120 206Q192 47 435 83T849 140 1187 79 1560 0Q1265 152 1142 139T848 181 436 128 170 115-120 235Z" fill="url(#winter-aurora)"/>
+    <path class="winter-aurora winter-veil-b" d="M-40 158Q214 57 489 127T939 115 1480 45Q1260 147 953 151T477 157 239 94-40 186Z" fill="url(#winter-aurora)"/>
+    <path class="winter-aurora winter-veil-c" d="M-60 260Q146 109 433 151T873 142 1450 113Q1115 171 887 184T418 174 145 171-60 274Z" fill="url(#winter-aurora)"/>
   </g>
   <path d="M0 529 148 425 230 486 371 397 480 475 585 426 680 468 825 391 930 449 1070 406 1225 453 1338 407 1440 475V680H0Z" fill="#84a7ba" opacity=".6"/>
   <path d="M0 558Q173 486 363 548T709 559 1029 545 1440 520V680H0Z" fill="url(#winter-water)"/>
   <g color="#487573"><use href="#winter-tree" x="218" y="496" width="105" height="174"/><use href="#winter-tree" x="296" y="541" width="70" height="128"/><use href="#winter-tree" x="343" y="555" width="55" height="103"/><use href="#winter-tree" x="1114" y="487" width="109" height="188"/><use href="#winter-tree" x="1067" y="540" width="75" height="134"/></g>
+  <g class="winter-night" color="#355f69"><use href="#winter-deer" x="873" y="564" width="79" height="66"/><use href="#winter-deer" x="960" y="580" width="57" height="48"/></g>
   <path d="M0 649 Q185 635 385 654T788 655 1102 653 1440 644V680H0Z" fill="#eff6f6"/>
 </svg>

@@ -3,8 +3,8 @@ if (!defined('ABSPATH')) { exit; }
 
 /** Native labels only. Never pass user content, URLs or secrets to this class. */
 final class OpenFabLab_I18n {
-    public static function text($native) {
-        $locale=function_exists('get_user_locale')?get_user_locale():(function_exists('get_locale')?get_locale():'fr');
+    public static function text($native,$locale=null) {
+        $locale=$locale ?? (function_exists('get_user_locale')?get_user_locale():(function_exists('get_locale')?get_locale():'fr'));
         $code=strtolower(substr((string)$locale,0,2));
         if (!in_array($code,['en','de','es','fi'],true)) { return $native; }
         static $catalogs=[];
@@ -12,6 +12,8 @@ final class OpenFabLab_I18n {
             $catalogs[$code]=json_decode(file_get_contents(__DIR__.'/../languages/'.$code.'.json'),true) ?: [];
             $settings=json_decode(file_get_contents(__DIR__.'/../languages/admin-shortcodes.json'),true) ?: [];
             $catalogs[$code]+=$settings[$code] ?? [];
+            $availability=json_decode(file_get_contents(__DIR__.'/../languages/availability-230.json'),true) ?: [];
+            $catalogs[$code]+=$availability[$code] ?? [];
         }
         return $catalogs[$code][$native] ?? $native;
     }

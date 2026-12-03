@@ -100,7 +100,7 @@ class Settings(unittest.TestCase):
         with self.f.f.app.test_request_context('/admin'):
             before=self.db.total_changes
             result=admin_summary.build(self.db,modules,'moderator')
-            self.assertEqual(result,dict(cards=[],actions=[],upcoming=[],recent=[]))
+            self.assertEqual(result,dict(cards=[],actions=[],action_count=0,bookings=None,upcoming=[],recent=[]))
             result=admin_summary.build(self.db,app.load_modules(self.db),'moderator')
             self.assertNotIn('Factures',str(result));self.assertEqual(self.db.total_changes,before)
 

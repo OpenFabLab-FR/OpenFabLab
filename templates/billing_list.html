@@ -91,19 +91,6 @@
     </div>
 </section>
 
-<section class="admin-section facdepot-section">
-    <div>
-        <p class="eyebrow">Bilan annuel du Fablab</p>
-        <h2>Rapport annuel d'activité</h2>
-        <p>Les chiffres proviennent des statistiques ; les nouveautés et temps forts restent librement éditables.</p>
-    </div>
-    <div class="facdepot-years">
-        {% for year in report_years %}
-            <div><strong>{{ year }}</strong><a class="admin-button secondary compact" href="{{ url_for('admin_activity_report_form', year=year) }}">Éditer</a>{% if year in saved_report_years %}<a class="admin-button secondary compact" href="{{ url_for('admin_activity_report_document', year=year, output_format='docx') }}">DOCX</a><a class="admin-button secondary compact" href="{{ url_for('admin_activity_report_document', year=year, output_format='pdf') }}">PDF</a>{% endif %}</div>
-        {% endfor %}
-    </div>
-</section>
-
 <section class="admin-section billing-client-directory" id="annuaire-clients">
     <div class="section-heading">
         <div>

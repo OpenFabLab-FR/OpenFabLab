@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 2.30 — candidate privée
+
+- Résumé compact, calendrier hebdomadaire, Accompagnements et Bilans réorganisés.
+- Rayonnement par comptes inscrits ou fréquentation ; exports protégés à partir de trois.
+- Rapport annuel dans Fréquentation, carte dans les exports existants, liste des bénévoles enrichie.
+- Thèmes de Noël affinés, mode maintenance WordPress et diagnostic technique partageable.
+- SQLite 33 inchangé ; agent OTA 1.3 et protocole local 1 ; plugin Reservations 2.30.
+
 ## 2.29
 
 - Confirmation exceptionnelle d’un groupe familial en liste d’attente : capacité dépassée seulement sur demande explicite d’un administrateur, avec historique. Les contrôles familiaux et de quota continuent de s’appliquer.

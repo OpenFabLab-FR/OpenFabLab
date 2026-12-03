@@ -30,9 +30,9 @@
     </section>
 <section class="admin-section overview-panel" aria-labelledby="overview-recent-title">
     <div class="section-heading"><h2 id="overview-recent-title"><i class="overview-icon">{{ icon('activity') }}</i> Activité récente</h2></div>
-    {% for item in summary.recent[:5] %}{{ entry(item, 'recent') }}
+    {% for item in summary.recent[:8] %}{{ entry(item, 'recent') }}
     {% else %}<div class="overview-empty">{{ icon('empty') }}<p>Aucune activité enregistrée.</p></div>{% endfor %}
-    {% if summary.recent|length > 5 %}<details class="v215-fold overview-fold"><summary>Voir plus</summary>{% for item in summary.recent[5:] %}{{ entry(item, 'recent') }}{% endfor %}</details>{% endif %}
+    {% if summary.recent|length > 8 %}<details class="v215-fold overview-fold"><summary>{{ _('Voir plus') }}</summary>{% for item in summary.recent[8:] %}{{ entry(item, 'recent') }}{% endfor %}</details>{% endif %}
 </section>
   </div>
   <section class="admin-section overview-panel" aria-labelledby="overview-upcoming-title" data-overview-upcoming>

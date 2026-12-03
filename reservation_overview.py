@@ -18,7 +18,9 @@ def bounds(start,end,max_days=366):
     if not start or not end or len(start)!=10 or len(end)!=10:
         raise ValueError('Choisissez une période valide.')
     start,end=date.fromisoformat(start),date.fromisoformat(end)
-    if not 0 <= (end-start).days < max_days:
+    if start>end:
+        raise ValueError('Choisissez une période valide.')
+    if max_days is not None and (end-start).days>=max_days:
         raise ValueError('Choisissez une période de 366 jours maximum.')
     return start.isoformat(),end.isoformat()
 

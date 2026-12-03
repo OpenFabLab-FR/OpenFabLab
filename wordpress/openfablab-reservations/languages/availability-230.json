@@ -1,0 +1,38 @@
+{
+  "en": {
+    "Disponibilité des services": "Service availability",
+    "Activer le mode maintenance": "Enable maintenance mode",
+    "Message affiché": "Public message",
+    "Maintenance temporaire": "Temporary maintenance",
+    "Les services en ligne du FabLab sont temporairement indisponibles pour maintenance. Merci de réessayer ultérieurement.": "The FabLab’s online services are temporarily unavailable for maintenance. Please try again later.",
+    "Ce réglage fonctionne même si OpenFabLab est hors ligne. Le reste du site et la synchronisation technique ne sont pas suspendus.": "This setting works even when OpenFabLab is offline. The rest of the site and technical synchronisation remain available.",
+    "Les réglages n’ont pas pu être enregistrés.": "Settings could not be saved."
+  },
+  "de": {
+    "Disponibilité des services": "Verfügbarkeit der Dienste",
+    "Activer le mode maintenance": "Wartungsmodus aktivieren",
+    "Message affiché": "Öffentliche Meldung",
+    "Maintenance temporaire": "Vorübergehende Wartung",
+    "Les services en ligne du FabLab sont temporairement indisponibles pour maintenance. Merci de réessayer ultérieurement.": "Die Online-Dienste des FabLabs sind wegen Wartungsarbeiten vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.",
+    "Ce réglage fonctionne même si OpenFabLab est hors ligne. Le reste du site et la synchronisation technique ne sont pas suspendus.": "Diese Einstellung funktioniert auch, wenn OpenFabLab offline ist. Die übrige Website und die technische Synchronisierung bleiben verfügbar.",
+    "Les réglages n’ont pas pu être enregistrés.": "Die Einstellungen konnten nicht gespeichert werden."
+  },
+  "es": {
+    "Disponibilité des services": "Disponibilidad de los servicios",
+    "Activer le mode maintenance": "Activar el modo de mantenimiento",
+    "Message affiché": "Mensaje público",
+    "Maintenance temporaire": "Mantenimiento temporal",
+    "Les services en ligne du FabLab sont temporairement indisponibles pour maintenance. Merci de réessayer ultérieurement.": "Los servicios en línea del FabLab no están disponibles temporalmente por mantenimiento. Vuelve a intentarlo más tarde.",
+    "Ce réglage fonctionne même si OpenFabLab est hors ligne. Le reste du site et la synchronisation technique ne sont pas suspendus.": "Este ajuste funciona incluso si OpenFabLab está desconectado. El resto del sitio y la sincronización técnica siguen disponibles.",
+    "Les réglages n’ont pas pu être enregistrés.": "No se han podido guardar los ajustes."
+  },
+  "fi": {
+    "Disponibilité des services": "Palvelujen saatavuus",
+    "Activer le mode maintenance": "Ota huoltotila käyttöön",
+    "Message affiché": "Näytettävä viesti",
+    "Maintenance temporaire": "Tilapäinen huolto",
+    "Les services en ligne du FabLab sont temporairement indisponibles pour maintenance. Merci de réessayer ultérieurement.": "FabLabin verkkopalvelut ovat tilapäisesti poissa käytöstä huollon vuoksi. Yritä myöhemmin uudelleen.",
+    "Ce réglage fonctionne même si OpenFabLab est hors ligne. Le reste du site et la synchronisation technique ne sont pas suspendus.": "Asetus toimii myös, kun OpenFabLab ei ole verkossa. Muu sivusto ja tekninen synkronointi toimivat normaalisti.",
+    "Les réglages n’ont pas pu être enregistrés.": "Asetuksia ei voitu tallentaa."
+  }
+}
