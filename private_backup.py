@@ -13,6 +13,7 @@ import shutil
 import sqlite3
 import stat
 import tempfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -120,7 +121,12 @@ def neutralize(root, bindings=None):
     """Only a staged COPY is changed; original data and credentials never touched."""
     root = Path(root)
     db_path = root / 'openfablab.db'
-    with sqlite3.connect(db_path) as db:
+    with closing(sqlite3.connect(db_path)) as db, db:
+        # Set this on the fresh connection, before SQLite starts the write
+        # transaction: account receipts rely on ON DELETE CASCADE.
+        db.execute('PRAGMA foreign_keys=ON')
+        if db.execute('PRAGMA foreign_keys').fetchone() != (1,):
+            raise ValueError('Impossible d’activer les clés étrangères SQLite sur la copie privée.')
         for key, value in list(db.execute('SELECT key,value FROM app_settings')):
             if (key in {'module_public_reservations', 'module_discord', 'module_weather', 'welcome_enabled', 'smtp_enabled','online_accounts_enabled','online_signup_enabled','mcp_enabled'}
                     or (key.startswith('discord_') and key.endswith('_enabled'))):
@@ -136,7 +142,6 @@ def neutralize(root, bindings=None):
             if table in tables:db.execute('DELETE FROM '+table)
         if 'wordpress_action_receipts' in tables:
             db.execute("DELETE FROM wordpress_action_receipts WHERE action_type='account'")
-        db.commit()
     for path in list(root.rglob('*')):
         if not path.is_file():
             continue

@@ -6,6 +6,7 @@
 - Rayonnement par comptes inscrits ou fréquentation ; exports protégés à partir de trois.
 - Rapport annuel dans Fréquentation, carte dans les exports existants, liste des bénévoles enrichie.
 - Thèmes de Noël affinés, mode maintenance WordPress et diagnostic technique partageable.
+- Les copies privées de test neutralisent les actions de compte WordPress et leurs résultats associés sans bloquer la validation SQLite ni toucher aux sauvegardes complètes.
 - SQLite 33 inchangé ; agent OTA 1.3 et protocole local 1 ; plugin Reservations 2.30.
 
 ## 2.29

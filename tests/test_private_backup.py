@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -93,9 +94,12 @@ class PrivateBackupTests(unittest.TestCase):
     def test_newer_version_refused(self):
         self.export()
         def change(c):
-            m=json.loads(c[backup.MANIFEST]);m['openfablab_version']='2.18';c[backup.MANIFEST]=json.dumps(m).encode()
+            m=json.loads(c[backup.MANIFEST])
+            major,minor=map(int,backup.__version__.split('.')[:2])
+            m['openfablab_version']=f'{major}.{minor+1}'
+            c[backup.MANIFEST]=json.dumps(m).encode()
         self.alter(change)
-        with self.assertRaises(ValueError):backup.validate_backup(self.archive)
+        with self.assertRaisesRegex(ValueError,'Sauvegarde plus récente'):backup.validate_backup(self.archive)
     def test_newer_micro_version_same_schema_is_refused(self):
         self.export()
         def change(contents):
@@ -155,6 +159,68 @@ class PrivateBackupTests(unittest.TestCase):
         before=self.db.read_bytes();self.export('test')
         self.assertEqual(self.db.read_bytes(),before)
         self.assertEqual((self.db.parent/'.openfablab_sync_secret').read_text(),'fictional-wordpress-secret')
+
+    def test_test_copy_cascades_account_outcome_without_losing_reservation_history(self):
+        receipts = [('production', 'duplicate-across-environments', 'account'),
+                    ('test', 'duplicate-across-environments', 'reserve')]
+        with sqlite3.connect(self.db) as db:
+            db.execute('PRAGMA foreign_keys=ON')
+            for environment, action_id, kind in receipts:
+                db.execute('INSERT INTO wordpress_action_receipts VALUES(?,?,?,?,?,?,?,NULL)',
+                           (environment, action_id, 'a'*64, kind, '{}', 100, 160))
+                db.execute('INSERT INTO wordpress_action_outcomes VALUES(?,?,?)', (environment, action_id, 'success'))
+            user = db.execute("INSERT INTO users(public_id,first_name,last_name,created_at) VALUES('9999','Usager','Fictif','2026-01-01')").lastrowid
+            email = 'fixture@example.invalid'
+            db.execute('INSERT INTO online_identities VALUES(?,?,100)', (user, email))
+            db.execute('INSERT INTO online_sessions VALUES(?,?,160,100)', ('fixture-session', user))
+            db.execute("INSERT INTO online_requests VALUES('fixture-request','claim','{}',?,?,'verify',100,160)", (email, user))
+            db.execute("INSERT INTO online_tickets VALUES('fixture-ticket','claim',?,'fixture-request',?,'fixture-browser',160)", (email, user))
+            db.execute("INSERT INTO online_mail(kind,address,request_id,owner,browser,created) VALUES('claim',?,'fixture-request',?,'fixture-browser',100)", (email, user))
+            db.execute("INSERT INTO online_limits VALUES('fixture-limit',1,1)")
+        self.assertEqual(backup.sqlite_check(self.db), SCHEMA)
+
+        def verify(path, *, isolated):
+            self.assertEqual(backup.sqlite_check(path), SCHEMA)
+            with sqlite3.connect(path) as db:
+                self.assertEqual(db.execute('SELECT environment,action_id,action_type FROM wordpress_action_receipts ORDER BY environment').fetchall(), receipts[1:] if isolated else receipts)
+                self.assertEqual(db.execute('SELECT environment,action_id,outcome FROM wordpress_action_outcomes ORDER BY environment').fetchall(),
+                                 [(env, action_id, 'success') for env, action_id, _ in (receipts[1:] if isolated else receipts)])
+                self.assertEqual(db.execute('SELECT public_id FROM users WHERE id=?', (user,)).fetchone(), ('9999',))
+                for table in ('online_identities','online_sessions','online_requests','online_tickets','online_mail','online_limits'):
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM '+table).fetchone(), (0 if isolated else 1,), table)
+
+        self.f.login_admin()
+        client = self.f.client
+        page = client.get('/admin/reglages/donnees').get_data(as_text=True)
+        form = re.search(r'<form method="post" action="([^"]*/sauvegarde/privee/test)"[^>]*>\s*<input type="hidden" name="csrf_token" value="([^"]+)"', page)
+        self.assertIsNotNone(form)
+        before = self.db.read_bytes()
+        complete_archive = self.root/'complete.zip'
+        backup.create_backup(self.db, complete_archive)
+        complete = self.root/'complete'
+        self.assertEqual(backup.validate_backup(complete_archive, complete)['kind'], 'complete')
+        verify(complete/'openfablab.db', isolated=False)
+
+        response = client.post(form[1], data={'csrf_token':form[2], 'sensitive_ack':'1'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, 'application/zip')
+        self.assertEqual(response.headers['Cache-Control'], 'no-store, private')
+        self.archive.write_bytes(response.data)
+        staged = self.root/'validated'
+        self.assertEqual(backup.validate_backup(self.archive, staged)['kind'], 'test')
+        verify(staged/'openfablab.db', isolated=True)
+        target = self.restore()
+        verify(target, isolated=True)
+        self.assertTrue((target.parent/TEST_MARKER).is_file())
+        self.assertFalse(external_allowed(target))
+
+        # A full backup restored into an existing test instance takes a
+        # different branch, but must neutralize the same staged data.
+        self.assertEqual(backup.restore_backup(complete_archive, target)[0]['kind'], 'test')
+        verify(target, isolated=True)
+        self.assertFalse(external_allowed(target))
+        self.assertEqual(self.db.read_bytes(), before)
+        verify(self.db, isolated=False)
 
     def test_test_clone_pin_kept_session_key_rotated(self):
         self.export('test');target=self.restore()

@@ -18,6 +18,9 @@
   le serveur lorsque l’application ne répond plus.
 - Le forçage administratif volontaire des inscriptions familiales, issu
   de la V2.29 publique, est conservé.
+- Les copies privées pour test respectent les liens SQLite lors de la
+  neutralisation des actions de compte WordPress. L’historique des réservations
+  et le fonctionnement des sauvegardes complètes restent inchangés.
 
 Application et plugin **2.30**. SQLite **33**, agent **1.3**, protocole
 local **1**. Le ZIP applicatif de la candidate n’est pas publié sur GitHub.
