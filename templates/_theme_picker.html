@@ -4,4 +4,20 @@
     <div class="home-theme-grid">
         {% for key, theme in home_themes.items() %}<label class="home-theme-choice home-theme-preview-{{ key }}"><input name="home_theme" type="radio" value="{{ key }}" {% if home_theme == key %}checked{% endif %}><span class="home-theme-miniature" aria-hidden="true"><span></span><span></span><span></span></span><span class="home-theme-copy"><strong>{{ theme.label }}</strong><small>{{ theme.description }}</small></span></label>{% endfor %}
     </div>
+    {% if admin_access_role=='admin' %}
+    <details class="settings-disclosure winter-options" {% if home_theme=='christmas' %}open{% endif %}>
+      <summary>{{ _('Ambiance de Noël') }}</summary>
+      <input type="hidden" name="winter_present" value="1">
+      <div class="winter-preview-grid">
+        {% for key,label,hint in [('light','Léger','Neige discrète sur une interface proche du thème classique.'),('full','Complet','Ciel nordique, aurore, forêt et traîneau.')] %}
+        <label class="form-field winter-preview winter-preview-{{ key }}">
+          <span class="winter-preview-scene" aria-hidden="true"></span>
+          <span><input type="radio" name="winter_intensity" value="{{ key }}"{% if winter_intensity==key %} checked{% endif %}> <strong>{{ _(label) }}</strong></span>
+          <small>{{ _(hint) }}</small>
+        </label>
+        {% endfor %}
+      </div>
+      <label class="checkbox-field"><input type="checkbox" name="winter_motion" value="1"{% if winter_motion %} checked{% endif %}> <span>{{ _('Animer le décor de Noël') }}</span></label>
+    </details>
+    {% endif %}
 </fieldset>

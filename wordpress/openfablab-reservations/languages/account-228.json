@@ -1,0 +1,38 @@
+{
+  "en": {
+    "Réservations actives": "Active bookings",
+    "Vos réservations précédentes sont conservées.": "Your previous bookings are kept.",
+    "Une réservation terminée ou annulée libère une place dans le quota.": "When a booking ends or is cancelled, it frees up room in your allowance.",
+    "Places restantes dans le quota": "Bookings remaining",
+    "Les inscriptions en liste d’attente sont incluses.": "Waiting list entries count towards the allowance.",
+    "La liste d’attente ne compte pas avant qu’une place vous soit proposée.": "A waiting list entry only counts when a place is offered.",
+    "Le nombre maximal de réservations actives est atteint pour au moins un participant. Une réservation terminée ou annulée libère une place dans le quota.": "At least one participant has reached the active booking limit. A completed or cancelled booking frees up room."
+  },
+  "de": {
+    "Réservations actives": "Aktive Reservierungen",
+    "Vos réservations précédentes sont conservées.": "Ihre bisherigen Reservierungen bleiben bestehen.",
+    "Une réservation terminée ou annulée libère une place dans le quota.": "Eine beendete oder stornierte Reservierung gibt einen Platz im Kontingent frei.",
+    "Places restantes dans le quota": "Verbleibende Reservierungen",
+    "Les inscriptions en liste d’attente sont incluses.": "Wartelisteneinträge werden mitgezählt.",
+    "La liste d’attente ne compte pas avant qu’une place vous soit proposée.": "Ein Wartelisteneintrag zählt erst, wenn ein Platz angeboten wird.",
+    "Le nombre maximal de réservations actives est atteint pour au moins un participant. Une réservation terminée ou annulée libère une place dans le quota.": "Mindestens eine Person hat das Limit für aktive Reservierungen erreicht. Eine beendete oder stornierte Reservierung gibt einen Platz frei."
+  },
+  "es": {
+    "Réservations actives": "Reservas activas",
+    "Vos réservations précédentes sont conservées.": "Se mantienen tus reservas anteriores.",
+    "Une réservation terminée ou annulée libère une place dans le quota.": "Una reserva finalizada o cancelada libera un cupo.",
+    "Places restantes dans le quota": "Reservas restantes",
+    "Les inscriptions en liste d’attente sont incluses.": "Se incluyen las inscripciones en lista de espera.",
+    "La liste d’attente ne compte pas avant qu’une place vous soit proposée.": "La lista de espera solo cuenta cuando se ofrece una plaza.",
+    "Le nombre maximal de réservations actives est atteint pour au moins un participant. Une réservation terminée ou annulée libère une place dans le quota.": "Al menos un participante ha alcanzado el límite de reservas activas. Una reserva finalizada o cancelada libera un cupo."
+  },
+  "fi": {
+    "Réservations actives": "Voimassa olevat varaukset",
+    "Vos réservations précédentes sont conservées.": "Aiemmat varauksesi säilyvät.",
+    "Une réservation terminée ou annulée libère une place dans le quota.": "Päättynyt tai peruttu varaus vapauttaa tilaa kiintiössä.",
+    "Places restantes dans le quota": "Varauksia jäljellä kiintiössä",
+    "Les inscriptions en liste d’attente sont incluses.": "Jonotusmerkinnät lasketaan mukaan.",
+    "La liste d’attente ne compte pas avant qu’une place vous soit proposée.": "Jonotus lasketaan mukaan vasta, kun paikkaa tarjotaan.",
+    "Le nombre maximal de réservations actives est atteint pour au moins un participant. Une réservation terminée ou annulée libère une place dans le quota.": "Ainakin yhden osallistujan varauskiintiö on täynnä. Päättynyt tai peruttu varaus vapauttaa tilaa."
+  }
+}

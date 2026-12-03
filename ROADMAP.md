@@ -262,6 +262,19 @@ Tester adulte seul, adulte/enfant, plusieurs enfants/responsables, autonomie à 
 
 ## Après la candidate 2.27
 
-Restent à étudier : checklist des préparatifs, modification générale des fiches ressources via MCP, valorisation statistique individuelle du bénévolat et rafraîchissement de la liste des outils MCP sans reconnexion du client.
+Après la candidate 2.28, restent à étudier : contributions bénévoles saisies explicitement (une présence n’est pas une mission), extensions contrôlées de la modification MCP des ressources, actualisation de la liste des outils si un transport de notifications est qualifié, et gestion des échanges ou projets Accompagnements par MCP avec des droits dédiés.
+
+### OTA — adoption après modification légitime de réglages (à étudier)
+
+Prévoir un plan en lecture seule qui isole les écarts de réglages apparus après
+un incident, puis leur validation explicite par l’administrateur. Pour une
+liste restreinte de réglages métier, dont l’activation d’Accompagnements,
+vérifier le type, l’origine disponible et l’absence de changement depuis le
+plan confirmé. Sauvegarder l’état actuel et enregistrer ces attestations
+séparément sans réécrire l’historique OTA ni remettre les réglages temporairement
+à leur ancienne valeur. Ne pas tolérer automatiquement les écarts de données,
+de schéma, de secrets, de montage ou de configuration Docker. Tester le refus
+des changements inconnus ou concurrents et l’adoption avec le module maintenu
+actif. Non implémenté dans la V2.29.
 
 Calendriers externes (à étudier, **pas dans la 2.27**) : un fichier .ics existe déjà pour une réservation confirmée (confirmation, e-mail et Mon compte selon les réglages) ; un lien de génération Google Agenda existe dans le parcours public, et le calendrier WordPress est distinct. Étudier l’export iCalendar de programmes complets et, si pertinent, un abonnement. Vérifier la compatibilité Apple, Outlook/Office 365 et Google Agenda, les fuseaux, les identifiants stables, les modifications et annulations, les périmètres publics/privés et les données incluses. Aucun service externe connecté ni nouvel export dans cette candidate.

@@ -20,10 +20,12 @@ PERMISSIONS = {
     'animations.unpublish': 'Retirer des animations de la publication',
     'resources.read': 'Consulter les ressources',
     'resources.edit': 'Modifier la disponibilité des ressources',
+    'resources.profile.edit': 'Proposer la modification d’une fiche ressource déjà publique',
     'summary.read': 'Consulter les indicateurs anonymisés',
     'tasks.read': 'Consulter le nombre d’éléments à traiter',
     'statistics.read': 'Consulter les statistiques agrégées',
     'statistics.territory': 'Consulter le rayonnement territorial agrégé',
+    'accompaniments.statistics':'Consulter la synthèse annuelle agrégée des accompagnements',
     'calendar.read': 'Consulter le calendrier en lecture seule',
     'animations.notes.read': 'Lire les notes internes des animations',
     'animations.notes.edit': 'Modifier les notes internes des animations',
@@ -426,8 +428,8 @@ def validate_condition(state,fields):
 def apply_operation(db, operation, save, parser, now):
     data=json.loads(operation['submitted'])
     target=data.get('target')
-    from mcp_224 import PRIVATE,MAINTENANCE,state as extended_state,apply as apply_extended
-    if operation['action'] in (*PRIVATE,*MAINTENANCE):
+    from mcp_224 import PRIVATE,MAINTENANCE,PROFILES,state as extended_state,apply as apply_extended
+    if operation['action'] in (*PRIVATE,*MAINTENANCE,*PROFILES):
         current=extended_state(db,operation['action'],target,data['fields'])
         if dump(current)!=operation['before_state']:
             raise Refused('SOURCE_CHANGED','La fiche a été modifiée depuis la proposition.')
@@ -486,9 +488,9 @@ def apply_operation(db, operation, save, parser, now):
 
 
 def submit(db, client, action, args, save, parser, now):
-    from mcp_224 import PRIVATE,MAINTENANCE,state as extended_state,apply as apply_extended
-    is_resource=action in ('resources.edit',*MAINTENANCE)
-    extended=action in (*PRIVATE,*MAINTENANCE)
+    from mcp_224 import PRIVATE,MAINTENANCE,PROFILES,state as extended_state,apply as apply_extended
+    is_resource=action in ('resources.edit',*MAINTENANCE,*PROFILES)
+    extended=action in (*PRIVATE,*MAINTENANCE,*PROFILES)
     target=args.get('resource_id' if is_resource else 'animation_id')
     data=dict(target=target,fields=args.get('fields',{}))
     group=args.get('group_key','')
@@ -543,6 +545,8 @@ def submit(db, client, action, args, save, parser, now):
     if action in PRIVATE:
         published=db.execute('SELECT enabled FROM animation_reservation_config WHERE service_id=?',(target,)).fetchone()
         requires=approval_settings(db,client)['published' if published and published[0] else 'drafts']
+    elif action in PROFILES:
+        requires=True
     elif action in MAINTENANCE:
         requires=approval_settings(db,client)['resources']
     else:requires=approval_required(db,client,action,state)
@@ -614,8 +618,8 @@ def undo(db, op, save, now):
     if op['status']!='applied' or op['undone_at'] or not op['after_state']:
         raise Refused('UNDO_UNAVAILABLE','Cette opération ne peut plus être annulée.')
     target=op['target_id'] or op['target_resource']
-    from mcp_224 import PRIVATE,MAINTENANCE,state as extended_state,undo as undo_extended
-    if op['action'] in (*PRIVATE,*MAINTENANCE):
+    from mcp_224 import PRIVATE,MAINTENANCE,PROFILES,state as extended_state,undo as undo_extended
+    if op['action'] in (*PRIVATE,*MAINTENANCE,*PROFILES):
         old=json.loads(op['before_state']);after=json.loads(op['after_state'])
         if op['action'] in PRIVATE:
             live=extended_state(db,op['action'],target,{})
@@ -644,7 +648,8 @@ def undo(db, op, save, now):
     if op['action'] in ('animations.create','animations.duplicate'):
         from animation_organization import state
         private_state=state(db,target)
-        if private_state['notes'] or private_state['speakers']:
+        if private_state['notes'] or private_state['speakers'] or db.execute(
+                'SELECT 1 FROM animation_preparation WHERE service_id=? LIMIT 1',(target,)).fetchone():
             raise Refused('UNDO_DEPENDENCIES','Une organisation interne est associée à cette animation. Rien n’a été supprimé.')
         from family_reservations import delete_animation
         delete_animation(db,target)

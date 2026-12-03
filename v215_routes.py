@@ -74,12 +74,17 @@ def register(application, namespace):
                     start=request.form.get('start','');end=request.form.get('end','')
                     if not a.TIME_PATTERN.fullmatch(start) or not a.TIME_PATTERN.fullmatch(end) or end<=start:raise ValueError('La fin doit suivre le début de la plage affichée.')
                     values=dict(calendar_display_start=start,calendar_display_end=end)
+                elif request.form.get('group')=='booking-quota':
+                    from booking_quota import settings_form
+                    values=settings_form(request.form)
                 else:abort(400)
                 for key,value in values.items():a.write_setting(db,key,value)
                 db.commit();flash('Réglages du calendrier enregistrés.','success')
             except ValueError as error:flash(str(error),'error')
             return redirect(url_for('v215.calendar_settings'))
+        from booking_quota import settings as quota_settings
         return render_template('calendar_settings.html',openlab_schedule=schedule,module_settings=a.load_modules(db),
+            booking_quota=quota_settings(db),
             calendar_start=participation.setting(db,'calendar_display_start','09:00'),
             calendar_end=participation.setting(db,'calendar_display_end','19:00'),evolution_csrf=csrf_token())
 

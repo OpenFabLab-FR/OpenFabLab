@@ -140,7 +140,8 @@ def _unpack(path,destination,expected_version):
             raise Refused('UPDATE_MANIFEST_TOO_LARGE')
         manifest = json.loads(archive.read(manifest_name))
         if (not isinstance(manifest,dict) or manifest.get('format') != 1 or manifest.get('version') != expected_version
-                or manifest.get('agent_protocol') != 1 or type(manifest.get('schema')) is not int
+                or type(manifest.get('agent_protocol')) is not int or manifest['agent_protocol'] not in (1, 2)
+                or type(manifest.get('schema')) is not int
                 or not isinstance(manifest.get('source_schemas'), list)
                 or not manifest['source_schemas'] or any(type(v) is not int for v in manifest['source_schemas'])
                 or not 1<=manifest['schema']<=9999

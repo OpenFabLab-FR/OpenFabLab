@@ -1,0 +1,18 @@
+{
+  "en": {
+    "Inscrire seulement l’enfant en attente : son responsable est déjà confirmé sur ce créneau.": "Add only the child to the waiting list: their guardian is already confirmed for this time slot.",
+    "Seul l’enfant est en attente. La place confirmée du responsable est conservée. Aucune place n’est garantie.": "Only the child is on the waiting list. The guardian keeps their confirmed place. A place is not guaranteed."
+  },
+  "de": {
+    "Inscrire seulement l’enfant en attente : son responsable est déjà confirmé sur ce créneau.": "Nur das Kind auf die Warteliste setzen: Die Begleitperson ist für diesen Termin bereits bestätigt.",
+    "Seul l’enfant est en attente. La place confirmée du responsable est conservée. Aucune place n’est garantie.": "Nur das Kind steht auf der Warteliste. Die Begleitperson behält ihren bestätigten Platz. Ein Platz ist nicht garantiert."
+  },
+  "es": {
+    "Inscrire seulement l’enfant en attente : son responsable est déjà confirmé sur ce créneau.": "Añadir solo al menor a la lista de espera: su responsable ya tiene plaza confirmada en este turno.",
+    "Seul l’enfant est en attente. La place confirmée du responsable est conservée. Aucune place n’est garantie.": "Solo el menor queda en lista de espera. Su responsable conserva su plaza confirmada. No se garantiza una plaza."
+  },
+  "fi": {
+    "Inscrire seulement l’enfant en attente : son responsable est déjà confirmé sur ce créneau.": "Lisää vain lapsi jonotuslistalle: hänen huoltajansa paikka on jo vahvistettu tälle ajalle.",
+    "Seul l’enfant est en attente. La place confirmée du responsable est conservée. Aucune place n’est garantie.": "Vain lapsi on jonotuslistalla. Huoltaja säilyttää vahvistetun paikkansa. Paikkaa ei taata."
+  }
+}

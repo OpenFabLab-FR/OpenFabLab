@@ -158,6 +158,8 @@ final class OpenFabLab_Public {
             'showMachinesTitle'=>self::show_machines_title(),
             'showMachinesCategory'=>self::show_machines_category(),
             'experience'=>json_decode(file_get_contents(__DIR__.'/../languages/experience-219.json'),true) ?: [],
+            'quota'=>array_replace_recursive(json_decode(file_get_contents(__DIR__.'/../languages/account-228.json'),true) ?: [],
+                json_decode(file_get_contents(__DIR__.'/../languages/account-229.json'),true) ?: []),
             'booking'=>json_decode(file_get_contents(__DIR__.'/../languages/experience-227.json'),true) ?: []],
             JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).';','before');
     }

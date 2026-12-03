@@ -117,7 +117,8 @@ def register(app,api):
             except ValueError as err:flash(str(err),'error')
             else:
                 flash({'revoke':'Accès en ligne révoqué. La fiche usager et son historique sont conservés.',
-                       'accept':'Demande acceptée.','refuse':'Demande refusée.'}[request.form['decision']],'success')
+                       'accept':'Demande acceptée.','refuse':'Demande refusée.',
+                       'obsolete':'Demande devenue obsolète clôturée. L’accès actif est conservé.'}[request.form['decision']],'success')
             return redirect(url_for('.queue'))
         search_term=request.form.get('q','').strip()[:80] if search else ''
         selected_id=request.args.get('revoke',type=int)
@@ -146,7 +147,7 @@ def register(app,api):
                                 last=known['last_name'] if known else data.get('last_name',''),received=display_time(r['created']),
                                 matching=matching,verified=(r['kind']!='child'),
                                 birth=data.get('birth_date',''),candidates=candidates,
-                                searched=targeted,lookup=lookup,reason=reason))
+                                searched=targeted,lookup=lookup,reason=reason,obsolete=bool(service.obsolete_signup(db,r))))
         history=db.execute("""SELECT e.action,e.created_at,e.actor_role,u.id AS user_id,u.first_name,u.last_name,
             json_extract(e.details_json,'$.kind') AS kind FROM evolution_audit e
             LEFT JOIN users u ON CAST(u.id AS TEXT)=e.entity_key

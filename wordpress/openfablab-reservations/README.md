@@ -1,4 +1,4 @@
-# OpenFabLab Reservations 2.27 — candidate privée
+# OpenFabLab Reservations 2.28 — candidate privée
 
 Les cartes distinguent la réservation, la liste d’attente et les détails.
 L’action finale ne signifie pas que la place est acquise : le résultat

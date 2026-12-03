@@ -43,6 +43,13 @@
         {% endif %}
       </div>
       {% endif %}
+      {% if review.warnings %}
+      <div class="export-warning booking-link-notice" role="status">
+        <h3>{{ _('Réservations existantes à vérifier') }}</h3>
+        {% if 'overlap' in review.warnings %}<p>{{ _('Une autre réservation de cette personne chevauche cet horaire. Vérifiez le participant : aucune réservation ne sera annulée.') }}</p>{% endif %}
+        {% if 'quota' in review.warnings %}<p>{{ _('Après le rattachement, le quota sera dépassé. La réservation existante est conservée ; les nouvelles réservations restent soumises au quota.') }}</p>{% endif %}
+      </div>
+      {% endif %}
       {% if not review.exception or role == 'admin' %}
       <label class="checkbox-field"><input type="checkbox" name="consent" value="1" required><span>Je confirme que le participant inscrit correspond au compte choisi.</span></label>
       {% endif %}

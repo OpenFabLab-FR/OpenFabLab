@@ -13,7 +13,7 @@ COPY app.py billing.py annual_report.py animation_report.py calendar_export.py p
 COPY evolution_schema.py evolution_users.py evolution_routes.py enrollment_privacy.py welcome_mail.py resource_booking.py fablab_calendar.py usability.py ./
 COPY private_backup.py runtime_policy.py ./
 COPY badge_palette.py ./
-COPY outbound_actions.py outbound_sync.py ./
+COPY outbound_actions.py outbound_sync.py booking_quota.py ./
 COPY reservation_notifications.py reservation_email_templates.py animation_information.py participant_search.py ./
 COPY booking_account_links.py ./
 COPY v290_schema.py waitlist_limits.py attendance_analysis.py client_categories.py ./
@@ -33,14 +33,16 @@ COPY v2153_schema.py resource_reports.py admin_activity.py admin_planning.py ./
 COPY maintenance_planning.py ./
 COPY account_schema.py online_accounts.py online_mail.py online_admin.py ./
 COPY data_collection.py ./
-COPY v224_schema.py animation_organization.py reservation_overview.py activity_metrics.py territory_statistics.py ./
+COPY v224_schema.py v228_schema.py v229_schema.py animation_organization.py animation_preparation.py reservation_overview.py activity_metrics.py territory_statistics.py ./
 COPY mcp_224.py ./
 COPY booking_milestones.py ./
+COPY volunteer_statistics.py ./
+COPY accompaniments_schema.py accompaniments.py accompaniments_reporting.py accompaniments_routes.py ./
 COPY mcp_schema.py openfablab_mcp.py mcp_routes.py ./
 COPY mcp_proxy_operator.py ./
 COPY animation_program.py ./
 COPY update_preferences.py ./
-COPY resource_profile.py ./
+COPY resource_profile.py resource_profile_mcp.py ./
 COPY translations ./translations
 COPY tablet_reservations.py ./
 COPY family_model.py family_routes.py family_reservations.py family_reservation_routes.py family_waitlist.py ./

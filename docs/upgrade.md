@@ -1,5 +1,29 @@
 # Mettre à jour OpenFabLab
 
+## Choisir le parcours vers la 2.29
+
+- **2.27 publique / SQLite 31** : vérifiez la sauvegarde, installez d’abord
+  l’[agent 1.3](update-agent.md#229--agent-13-et-protocole-local-1), puis préparez la 2.29 depuis
+  **Mises à jour**. Vérifiez la migration annoncée **31 → 33** avant de confirmer.
+- **2.18 et 2.23 publiques** : passez d’abord par la 2.27 avec le parcours
+  historique ci-dessous ; poursuivez ensuite depuis 2.27. SQLite 28 ou
+  inférieur doit suivre la chaîne historique documentée.
+- **2.28 privée** : agent 1.3 et **32 → 33**. Un état préservé exige une
+  adoption opérateur attestée avant toute mise à jour. Ne rejouez pas une migration.
+- **Candidate privée 2.29 déjà installée** : l’OTA ordinaire refuse le même
+  numéro. Sur l’installation de qualification, utiliser uniquement l’outil
+  de remplacement de la candidate attestée ; SQLite reste 33.
+- **Sans agent** : suivre la procédure manuelle ci-dessous, préparer et
+  essayer l’archive exacte sur une copie isolée avant toute interruption.
+
+Conservez une sauvegarde indépendante ainsi que PRE et POST. Après l’OTA,
+vérifiez `UPDATE_SUCCESS`, la version, SQLite et, si applicable, le relais
+WordPress. Remplacez ensuite Reservations par le ZIP 2.29 si l’extension
+n’est pas déjà en 2.29 ; n’effectuez pas de désinstallation. En cas d’échec,
+[préservez d’abord les nouvelles écritures](backup-restore.md).
+
+## Parcours historique vers la 2.27
+
 Avec l’agent **1.2**, recherchez la stable **2.27** dans **Mises à jour** ou
 choisissez **Importer un ZIP** après avoir [vérifié l’archive](installation.md).
 Depuis la 2.26, 2.25 ou 2.24, SQLite reste au schéma 31. Depuis la 2.23 ou

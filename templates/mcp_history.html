@@ -84,6 +84,11 @@
       {% elif op.action=='maintenance.intervention.edit' %}{{ difference('Intervention',op.before.record.description if op.before.record else none,op.after.record.description if op.after else op.proposed.description) }}
       {% elif op.action=='maintenance.plan.edit' %}{{ difference('Créneau de maintenance',op.before.record.title if op.before.record else none,op.after.record.title if op.after else op.proposed.title) }}
         {{ difference('Date',op.before.record.starts_on if op.before.record else none,op.after.record.starts_on if op.after else op.proposed.starts_on) }}
+      {% elif op.action=='resources.profile.edit' %}
+        {% for key,label in [('manufacturer','Fabricant'),('model','Modèle'),('summary','Description publique'),('manufacturer_url','Site du fabricant'),('instructions','Informations publiques'),('specs','Caractéristiques'),('links','Liens et tutoriels')] %}
+          {% set old=op.before.profile.get(key) %}{% set new=op.after.profile.get(key) if op.after else op.proposed.get(key,old) %}
+          {{ difference(label,old,new) }}
+        {% endfor %}
       {% elif op.resource %}{{ difference('Disponibilité',op.before.resource.status,op.after.resource.status if op.after else op.proposed.status) }}
       {% elif op.action in ('animations.publish','animations.unpublish') %}{{ difference('Publication WordPress',_('Non publiée') if not op.before.online or not op.before.online.enabled else _('Publiée'),_('Publiée') if op.action=='animations.publish' else _('Non publiée')) }}
       {% else %}

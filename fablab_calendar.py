@@ -432,8 +432,20 @@ def calendar_view(db,args,a,current=None):
                 row = db.execute('SELECT name FROM user_categories WHERE category_key=?',(person['category'],)).fetchone()
                 person['category_label'] = row['name'] if row else person['category']
         events=[e for e in events if show_hidden or not(e['hidden'] or e['automatic_hidden'])]
+        minute=current.hour*60+current.minute
+        for event in events:
+            event['past']=day<today or (day==today and not event['all_day'] and event['end_minute']<=minute)
         days.append({'date':day,'today':day==today,'timed':position_overlaps([e for e in events if not e['all_day']]),'all_day':[e for e in events if e['all_day']],'events':events})
         day+=timedelta(days=1)
+    seen_spans=set()
+    for day in days:
+        day['mobile']=[]
+        for event in day['events']:
+            key=(event['kind'],event['key'])
+            if event.get('rental_span') or event.get('maintenance_span'):
+                if key in seen_spans:continue
+                seen_spans.add(key)
+            day['mobile'].append(event)
     return {'view':view,'chosen':chosen,'days':days,'previous':previous,'following':following,'today':today,'hours':hours,'show_hidden':show_hidden,
             'week_rentals':week_rentals(days) if view=='week' else [],
             'week_maintenance':week_bands(days,'maintenance_span') if view=='week' else [],
@@ -442,4 +454,17 @@ def calendar_view(db,args,a,current=None):
             'has_all_day':any(not (event.get('rental_span') or event.get('maintenance_span')) for day in days for event in day['all_day']),
             'timeline_height':max(180, window_duration), 'window_extended':(window_start,window_end)!=(configured_start,configured_end),
             'visible_start':f'{window_start//60:02d}:{window_start%60:02d}', 'visible_end':f'{window_end//60:02d}:{window_end%60:02d}',
-            'heading':(__ui_text__('Semaine du ')+start.strftime('%d/%m/%Y')) if view=='week' else chosen.strftime('%m/%Y')}
+            'current_top':round(100*(minute-window_start)/window_duration,3) if window_start<=minute<=window_end else None,
+            'current_label':current.strftime('%H:%M'),
+            'heading':calendar_heading(view,chosen,start,end)}
+
+
+def calendar_heading(view,chosen,start,end):
+    from localized_formats import LONG_MONTHS
+    from i18n import language
+    labels=LONG_MONTHS[language()]
+    if view=='month':return f'{labels[chosen.month-1]} {chosen.year}'
+    finish=end-timedelta(days=1)
+    if start.year!=finish.year:return f'{start.day} {labels[start.month-1]} {start.year} – {finish.day} {labels[finish.month-1]} {finish.year}'
+    first=str(start.day) if start.month==finish.month else f'{start.day} {labels[start.month-1]}'
+    return f'{first} – {finish.day} {labels[finish.month-1]} {finish.year}'

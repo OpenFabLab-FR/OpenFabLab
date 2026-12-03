@@ -406,9 +406,44 @@
         f.elements.first_name.focus();
       });
     }
+    function renderQuota(panel){
+      const quota=me.booking_quota;
+      if(!Number.isSafeInteger(quota?.maximum)||quota.maximum<1||!Array.isArray(quota.participants))return;
+      const options=me.people.flatMap(p=>{
+        const q=quota.participants.find(r=>r.person===p.id&&Number.isSafeInteger(r.active)&&Number.isSafeInteger(r.remaining));
+        return q?[{p,q}]:[];
+      });
+      if(!options.length)return;
+      const wrap=node('section');wrap.className='ofl-account-quota';
+      const select=node('select'), lbl=node('label','Participant');
+      select.setAttribute('aria-label',tr('Participant'));lbl.append(select);
+      for(const [i,{p}] of options.entries()){
+        const option=literal('option',p.first_name+' '+p.last_name);option.value=i;select.append(option);
+      }
+      if(options.length>1)wrap.append(lbl);
+      const summary=node('p');summary.setAttribute('aria-live','polite');
+      const meter=node('progress');meter.max=quota.maximum;meter.setAttribute('aria-label',tr('Réservations actives'));
+      const details=node('p');
+      const remainder=node('p');
+      function redraw(){
+        const {q}=options[Number(select.value)||0];
+        summary.textContent=tr('Réservations actives')+' : '+q.active+' / '+quota.maximum;
+        meter.value=Math.min(q.active,quota.maximum);
+        remainder.textContent=tr('Places restantes dans le quota')+' : '+q.remaining;
+        details.textContent=q.active>quota.maximum?tr('Vos réservations précédentes sont conservées.'):
+          q.remaining===0?tr('Une réservation terminée ou annulée libère une place dans le quota.'):
+          '';
+      }
+      select.addEventListener('change',redraw);
+      wrap.append(summary,meter,remainder,details,node('p',quota.includes_waitlist?
+        'Les inscriptions en liste d’attente sont incluses.':'La liste d’attente ne compte pas avant qu’une place vous soit proposée.'));
+      redraw();panel.append(wrap);
+    }
+
     function reservations(){
       privateNav('bookings');
       const panel=card(section,'Mes réservations');
+      renderQuota(panel);
       const labels={confirmed:'Confirmée',waitlisted:'Liste d’attente',offer_pending:'Place proposée : consultez votre e-mail.',
         cancelled:'Annulée',declined:'Refusée',expired:'Expirée',present:'Présent',absent:'Absent'};
       const waiting=b=>['waitlisted','offer_pending'].includes(b.status);
@@ -461,12 +496,17 @@
         const a=animations.find(i=>i.service_id===Number(picker.value));if(!a)return;
         const {f,finish}=form('Participants','Confirmer ma réservation',async f=>{const ids=[...f.querySelectorAll('[name=person]:checked')].map(e=>Number(e.value));
           if(!['reservation','waiting'].includes(i18n.bookingMode(a,f.elements.slot?.value,ids.length)))throw Error(tr('Cette sélection ne peut pas être réservée.'));
-          const r=await call('reserve',{service_id:a.service_id,participants:ids,slot_uuid:f.elements.slot?.value||null,consent:f.elements.consent.checked});
+          const r=await call('reserve',{service_id:a.service_id,participants:ids,slot_uuid:f.elements.slot?.value||null,consent:f.elements.consent.checked,
+            ...(f.elements.guardian_waitlist?.checked?{guardian_waitlist:true}:{})});
           if(!['confirmed','waitlisted'].includes(r.status))throw Error(tr('Vérifiez le résultat de votre demande.'));
-          await refresh();reservations();signal(r.status==='confirmed'?'Votre réservation a bien été enregistrée.':'Inscription en liste d’attente confirmée. Aucune place n’est encore réservée.','success');},reserve);
+          await refresh();reservations();signal(r.guardian_waitlist&&r.status==='waitlisted'?'Seul l’enfant est en attente. La place confirmée du responsable est conservée. Aucune place n’est garantie.':r.status==='confirmed'?'Votre réservation a bien été enregistrée.':'Inscription en liste d’attente confirmée. Aucune place n’est encore réservée.','success');},reserve);
         f.append(node('p','Chaque participant et chaque accompagnateur occupe une place. Les places sont revérifiées à la confirmation.'));
         if(a.minimum_age!=null)f.append(node('p',tr('Âge minimum')+' : '+a.minimum_age));
         if(me.autonomy!=null)f.append(node('p',tr('Accompagnement requis avant')+' : '+me.autonomy));
+        if(me.guardian_waitlist===true&&a.waitlist_enabled){
+          const label=node('label','Inscrire seulement l’enfant en attente : son responsable est déjà confirmé sur ce créneau.');
+          const input=node('input');input.type='checkbox';input.name='guardian_waitlist';label.prepend(input);f.append(label);
+        }
         if(a.slots?.length){const l=node('label','Créneau'),s=node('select');s.name='slot';s.required=true;l.append(s);f.append(l);
           const blank=node('option','Choisir un créneau');blank.value='';s.append(blank);
           for(const slot of a.slots){const state=i18n.bookingState(slot,a.waitlist_enabled);
@@ -475,7 +515,11 @@
             o.disabled=!['available','waiting'].includes(state);s.append(o);}}
         const count=node('output');count.setAttribute('aria-live','polite');
         for(const p of me.people){const box=field(f,'person',p.first_name+' '+p.last_name,'checkbox',false,true);
-          box.value=p.id;}
+          box.value=p.id;
+          const quota=me.booking_quota?.participants?.find(q=>q.person===p.id);
+          if(Number.isSafeInteger(quota?.active)&&Number.isSafeInteger(me.booking_quota.maximum))
+            box.closest('label')?.append(node('small',tr('Réservations actives')+' : '+quota.active+' / '+me.booking_quota.maximum));
+        }
         count.textContent=tr('Places demandées')+' : 0';f.append(count);
         const statusNote=node('p','');statusNote.setAttribute('aria-live','polite');f.append(statusNote);
         button(f,'Ajouter un enfant',family);field(f,'consent','Je confirme la sélection des participants.','checkbox');finish();

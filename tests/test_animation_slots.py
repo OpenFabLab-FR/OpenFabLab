@@ -20,7 +20,7 @@ from unittest import mock
 
 from tests import test_app as fixture
 from animation_slots import generate_slots, save_slots, slots_summary
-from reservations_sync import enqueue_animation, import_events
+from reservations_sync import import_events
 from tests.historical_reservations_sync import _sync_environment
 
 
@@ -206,8 +206,11 @@ class AnimationSlotTests(unittest.TestCase):
     def test_payload_and_import_stable_slot_and_replay(self):
         service,_,_,_=self.create();slot=self.slots(service)[0]['slot_uuid']
         with self.database() as db:
-            payload=json.loads(db.execute('SELECT payload_json FROM reservation_outbox ORDER BY id DESC LIMIT 1').fetchone()[0])
-            self.assertEqual(len(payload['animation']['slots']),4)
+            from outbound_actions import public_catalogue
+            payload=next(a for a in public_catalogue(db,'test') if a['service_id']==service)
+            self.assertEqual(len(payload['slots']),4)
+            self.assertEqual(payload['slots'][0]['slot_uuid'],slot)
+            self.assertFalse(db.execute("SELECT 1 FROM reservation_outbox WHERE command_type IN ('upsert','delete')").fetchone())
             event={'id':1,'type':'reservation_confirmed','booking':dict(uuid='fixture-uuid',service_id=service,
                 environment='test',slot_uuid=slot,first_name='Anne',last_name='FICTIF',birth_year=1990,status='confirmed',
                 link_status='visitor',created_at='2026-10-01',updated_at='2026-10-01')}

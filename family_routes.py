@@ -134,12 +134,13 @@ def register(application, api):
     @bp.post('/admin/usagers/<int:user_id>/famille/<key>/terminer')
     def unlink(user_id,key):
         require_team(True);require_csrf();db=a.get_database()
+        if request.form.get('confirmed')!='1':abort(400,'Confirmez la suppression du lien familial.')
         with db:
             try:
                 families.end_link(db,key,user_id)
             except ValueError as error:
                 abort(409,str(error))
-        flash('Rattachement terminé. Les comptes et leur historique sont conservés.','success')
+        flash('Lien familial supprimé. Les comptes et leur historique sont conservés.','success')
         return redirect(url_for('admin_edit_user',user_id=user_id))
 
     @bp.post('/admin/calendrier/visibilite')

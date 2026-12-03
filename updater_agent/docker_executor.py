@@ -305,7 +305,7 @@ class DockerExecutor:
         if (self.state/'current.json').exists():
             raise Refused('AGENT_ALREADY_ENROLLED_DO_NOT_OVERWRITE')
         required={'app.py','family_model.py','openfablab/__init__.py','runtime_policy.py','requirements.txt','requirements-nas.txt'}
-        if manifest.get('agent_protocol')!=1 or not isinstance(manifest.get('runtime_files'),dict) or not required<=manifest['runtime_files'].keys():
+        if type(manifest.get('agent_protocol')) is not int or manifest['agent_protocol'] not in (1,2) or not isinstance(manifest.get('runtime_files'),dict) or not required<=manifest['runtime_files'].keys():
             raise Refused('AGENT_ENROLLMENT_MANIFEST_INVALID')
         item=self.container()
         for name,expected in manifest['runtime_files'].items():
@@ -486,7 +486,7 @@ class DockerExecutor:
         if self.configuration_hash()!=target_hash:raise Refused('COMPOSE_IMAGE_PERSISTENCE_FAILED')
         override=folder/'compose-target.json'
         private_json(override,dict(services={self.policy['service']:{'image':job['target']['image']}}))
-        self.helper('snapshot',folder/'before-public.json',extra=['--schema',job['target_schema']])
+        self.helper('snapshot',folder/'before-public.json',extra=['--schema',job['target_schema'],'--capture-expirations'])
 
     def start_target(self,job):
         self.compose(['up','-d','--no-build','--pull','never','--no-deps',self.policy['service']],self.folder(job)/'compose-target.json')
@@ -507,7 +507,7 @@ class DockerExecutor:
 
     def verify_live(self,job):
         folder=self.folder(job)
-        self.helper('compare-live',folder/'live-check.json',extra=['--baseline',folder/'before-public.json'])
+        self.helper('compare-live',folder/'live-check.json',extra=['--baseline',folder/'before-public.json','--started',job['public_started_at']])
         if self.configuration_hash()!=self.expected_configuration(job):
             raise Refused('COMPOSE_OR_ENV_CHANGED_DURING_UPDATE')
         self.verify_private(job)
@@ -571,7 +571,7 @@ class DockerExecutor:
         if item['Image']!=job['target']['image'] or self.launch_hash(item)!=job['source']['launch_sha256']:
             raise Refused('RECOVERY_TARGET_CONFIGURATION_MISMATCH')
         self.runtime_hashes(job['target']['image'],job['manifest']['runtime_files'])
-        self.helper('compare-live',folder/'recovery-check.json',extra=['--baseline',folder/'before-public.json'])
+        self.helper('compare-live',folder/'recovery-check.json',extra=['--baseline',folder/'before-public.json','--started',job['public_started_at']])
         if self.configuration_hash()!=self.expected_configuration(job):
             raise Refused('RECOVERY_COMPOSE_OR_ENV_CHANGED')
         self.verify_private(job)

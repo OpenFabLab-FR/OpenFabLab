@@ -1,0 +1,30 @@
+<details class="health-environment">
+    <summary>{{ 'Normal' if state.environment == 'production' else 'Test' }} ·
+        {% if state.incident_active %}Incident de synchronisation actif
+        {% elif state.error_known %}Connexion à vérifier
+        {% elif state.freshness == 'recent' %}Relève récente observée
+        {% else %}Aucune observation récente disponible{% endif %}
+    </summary>
+    <p class="form-help">Dernière relève : {{ state.observed_at|paris_datetime if state.observed_at else 'Non disponible' }} · Catalogue : {{ state.catalogue_at|paris_datetime if state.catalogue_at else 'Non disponible' }} · Dernier retour : {{ state.results_at|paris_datetime if state.results_at else 'Non disponible' }}</p>
+    <dl class="installation-health-grid">
+        <div><dt>Demandes en attente</dt><dd>{{ state.pending if state.pending is not none else 'Non disponible' }}</dd></div>
+        <div><dt>Demandes en traitement</dt><dd>{{ state.processing if state.processing is not none else 'Non disponible' }}</dd></div>
+        <div><dt>Résultats acquittés</dt><dd>{{ state.acknowledged }}</dd></div>
+        <div><dt>Résultats en attente d’acquittement</dt><dd>{{ state.awaiting_ack }} récents · {{ state.retry_ack }} plus anciens, à vérifier</dd></div>
+        <div><dt>Reprises signalées par le relais</dt><dd>{{ state.retrying if state.retrying is not none else 'Non disponible' }}</dd></div>
+        <div><dt>Anciennes commandes sans date d’envoi</dt><dd>{{ state.legacy_unsent }}</dd></div>
+    </dl>
+    <p class="form-help">{{ _('Demandes en échec signalées par le relais') }} : {{ state.failed if state.failed is not none else _('Non disponible') }}.
+    {{ _('Ce compteur distant ne distingue pas les refus métier des erreurs techniques.') }}</p>
+    <p class="form-help">Les anciennes commandes ne font pas partie de la file active du relais.</p>
+    <h4>Résultats locaux des dernières 24 heures</h4>
+    <dl class="installation-health-grid">
+        <div><dt>Refus métier</dt><dd>{{ state.business_refusals }}</dd></div>
+        <div><dt>Erreurs techniques confirmées</dt><dd>{{ state.technical }}</dd></div>
+        <div><dt>Motif historique indisponible</dt><dd>{{ state.unknown_outcome }}</dd></div>
+    </dl>
+    {% if state.business_refusals %}
+    <p class="form-help">Capacité : {{ state.business.capacity }} · Quota : {{ state.business.quota }} · Doublon : {{ state.business.duplicate }} · Clôture : {{ state.business.closed }} · Conditions d’accès : {{ state.business.eligibility }}</p>
+    {% endif %}
+    <p class="form-help">Un refus métier n’est pas une panne. Les soucis d’échange sont signalés séparément ; les motifs effacés ou non catégorisés ne sont pas déduits.</p>
+</details>

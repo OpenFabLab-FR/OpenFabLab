@@ -27,6 +27,7 @@ def main():
     enroll=sub.add_parser('enroll');enroll.add_argument('--manifest',required=True);enroll.add_argument('--confirm',required=True)
     diagnostic=sub.add_parser('diagnose');diagnostic.add_argument('--job',required=True)
     resume=sub.add_parser('resume');resume.add_argument('--job',required=True);resume.add_argument('--confirm',required=True)
+    operator=sub.add_parser('adopt-preserved');operator.add_argument('--job',required=True);operator.add_argument('--confirm')
     initial=sub.add_parser('setup-check');initial.add_argument('--manifest',required=True)
     prepare=sub.add_parser('setup-prepare');prepare.add_argument('--manifest',required=True);prepare.add_argument('--docker-cli',required=True);prepare.add_argument('--compose-cli',required=True)
     install=sub.add_parser('setup-install');install.add_argument('--manifest',required=True);install.add_argument('--confirm',required=True)
@@ -78,6 +79,9 @@ def main():
         result=engine.recovery_diagnostic(args.job)
     elif args.operation=='resume':
         result=engine.resume(args.job,args.confirm)
+    elif args.operation=='adopt-preserved':
+        from .operator_recovery import run
+        result=run(engine,args.job,args.confirm)
     else:
         executor.capability_preflight()
         # The daemon lock is acquired before removing a demonstrably stale

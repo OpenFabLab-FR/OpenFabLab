@@ -6,6 +6,21 @@ import family_model as family
 from reservations_sync import booking_reservation_status
 
 
+def candidates(db,person):
+    from itertools import islice
+    from participant_search import normalized
+    def key(value):return ' '.join(normalized(value).split())
+    names=(key(person['first_name']),key(person['last_name']))
+    if not all(names) or not person['active']:return []
+    found=(row for row in db.execute('''SELECT b.first_name,b.last_name,b.external_uuid,b.service_id,b.status,s.title,s.service_date
+        FROM animation_bookings b JOIN fablab_services s ON s.id=b.service_id
+        WHERE b.user_id IS NULL AND (b.public_id IS NULL OR b.public_id='' OR b.public_id=?)
+        AND b.status NOT IN ('cancelled','expired','declined')
+        ORDER BY s.service_date DESC,b.external_uuid''',(person['public_id'],))
+        if (key(row['first_name']),key(row['last_name']))==names)
+    return [{k:row[k] for k in ('external_uuid','service_id','status','title','service_date')} for row in islice(found,10)]
+
+
 def context(db, booking, person):
     """Assess accompaniment on the existing registration, without enrolling anyone."""
     service_id = booking['service_id']
@@ -37,7 +52,35 @@ def context(db, booking, person):
         exception = 'no_booked_guardian'
     elif state == 'unknown':
         exception = 'unknown_age'
-    return {'guardians':guardians,'exception':exception,'slot':bool(booking['slot_uuid'])}
+    warnings=historical_conflicts(db,booking,person)
+    return {'guardians':guardians,'exception':exception,'slot':bool(booking['slot_uuid']),'warnings':warnings}
+
+
+def historical_conflicts(db, booking, person):
+    """Flag pre-existing commitments without cancelling or creating seats."""
+    if booking['status'] in ('cancelled','expired','declined'):return []
+    from datetime import timezone
+    from family_reservations import _bounds
+    import booking_quota
+    zone=ZoneInfo(family.setting(db,'structure_timezone','Europe/Paris'))
+    span=_bounds(db,booking['service_id'],booking['slot_uuid'],zone)
+    warnings=[]
+    if span:
+        others=db.execute('''SELECT service_id,slot_uuid FROM animation_bookings
+            WHERE external_uuid<>? AND environment=? AND
+            (user_id=? OR (user_id IS NULL AND public_id=? AND link_status IN ('registered','manual','matched','verified')))
+            AND status IN ('confirmed','present','absent','offer_pending','waitlisted')''',
+            (booking['external_uuid'],booking['environment'],person['id'],person['public_id']))
+        for row in others:
+            other=_bounds(db,*row,zone)
+            if other and max(other[0],span[0])<min(other[1],span[1]):
+                warnings.append('overlap');break
+        policy=booking_quota.settings(db);now=datetime.now(timezone.utc)
+        counted={'confirmed','present','absent','offer_pending'}|({'waitlisted'} if policy['includes_waitlist'] else set())
+        if policy['enabled'] and booking['status'] in counted and span[1]>now:
+            active=set(booking_quota.count(db,person['id'],booking['environment'],policy,now))
+            if len(active|{booking['external_uuid']})>policy['maximum']:warnings.append('quota')
+    return warnings
 
 
 def attach(db,service_id,booking_uuid,user_id,role,consent=False,override_guardian=False):
@@ -60,12 +103,17 @@ def attach(db,service_id,booking_uuid,user_id,role,consent=False,override_guardi
                 raise ValueError('Seul un administrateur peut confirmer ce rattachement exceptionnel.')
             if override_guardian is not True:
                 raise ValueError('Confirmez explicitement le rattachement malgré l’avertissement.')
+        if 'overlap' in review['warnings'] and role!='admin':
+            raise ValueError('Un chevauchement existant doit être vérifié par un administrateur.')
         stamp=family.timestamp()
         db.execute("UPDATE animation_bookings SET user_id=?,public_id=?,link_status='manual',verified_at=?,verified_by_role=? WHERE external_uuid=?",(person['id'],person['public_id'],stamp,role,booking_uuid))
         db.execute('INSERT INTO reservation_actions(booking_uuid,action,actor_role,created_at) VALUES(?,?,?,?)',(booking_uuid,'link_account:'+str(person['id']),role,stamp))
         if review['exception']:
             db.execute('INSERT INTO reservation_actions(booking_uuid,action,actor_role,created_at) VALUES(?,?,?,?)',
                        (booking_uuid,'link_account_override:'+review['exception'],role,stamp))
+        for warning in review['warnings']:
+            db.execute('INSERT INTO reservation_actions(booking_uuid,action,actor_role,created_at) VALUES(?,?,?,?)',
+                       (booking_uuid,'link_account_history:'+warning,role,stamp))
         if booking['group_uuid'] and db.execute('SELECT 1 FROM family_booking_groups WHERE group_uuid=?',(booking['group_uuid'],)).fetchone():
             db.execute('INSERT INTO family_booking_history(group_uuid,status,actor,created_at) VALUES(?,?,?,?)',(booking['group_uuid'],'linked',role,stamp))
         return True

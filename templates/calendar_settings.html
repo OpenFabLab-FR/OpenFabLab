@@ -11,4 +11,16 @@
 <div class="form-actions"><button class="admin-button primary">Enregistrer les horaires</button><a class="admin-button secondary" href="{{ url_for('v214.openings') }}">Horaires exceptionnels</a></div></form></section>
 <section class="admin-section"><h2>Plage affichée dans le calendrier</h2><form method="post" class="admin-form"><input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="group" value="display"><div class="form-grid"><label class="form-field"><span>Début</span><input type="time" name="start" value="{{ calendar_start }}" required step="900"></label><label class="form-field"><span>Fin</span><input type="time" name="end" value="{{ calendar_end }}" required step="900"></label></div><button class="admin-button secondary">Enregistrer la plage affichée</button></form></section>
 {% include '_animation_presence_settings.html' %}
+<section class="admin-section" aria-labelledby="booking-quota-heading">
+    <h2 id="booking-quota-heading">Règles de réservation des animations</h2>
+    <form method="post" class="admin-form">
+        <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="group" value="booking-quota">
+        <label class="checkbox-field"><input type="checkbox" name="enabled" value="1"{% if booking_quota.enabled %} checked{% endif %}><span>Limiter les réservations actives par participant</span></label>
+        <label class="form-field"><span>Maximum de réservations actives</span><input type="number" name="maximum" value="{{ booking_quota.maximum }}" min="1" max="100" required></label>
+        <label class="checkbox-field"><input type="checkbox" name="waitlist" value="1"{% if booking_quota.includes_waitlist %} checked{% endif %}><span>Inclure les inscriptions en liste d’attente</span></label>
+        <label class="checkbox-field"><input type="checkbox" name="override" value="1"{% if booking_quota.admin_override %} checked{% endif %}><span>Autoriser une dérogation administrative explicite</span></label>
+        <p class="form-help">Les réservations déjà enregistrées sont conservées. Pour appliquer le quota à toutes les inscriptions en ligne, exigez un compte dans les réglages WordPress.</p>
+        <div class="form-actions"><button class="admin-button primary">Enregistrer le quota</button></div>
+    </form>
+</section>
 {% endblock %}

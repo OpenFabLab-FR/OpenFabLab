@@ -102,7 +102,7 @@ def preset(today,kind):
 
 def popularity(db,start,end,now=None):
     from booking_milestones import delays
-    overview=report(db,start,end,now=now)
+    overview=report(db,start,end,now=now,charts=False)
     rows=overview['rows']
     reached={row[0] for row in db.execute("""SELECT DISTINCT w.service_id FROM waitlist_full_state w JOIN fablab_services s ON s.id=w.service_id
         WHERE s.service_date BETWEEN ? AND ? AND w.environment='production' AND w.sequence>0""",(start,end))}
@@ -150,7 +150,10 @@ def register(app, api):
         category=request.args.get('categorie','')
         regular=request.args.get('seuil',3,type=int)
         view=request.args.get('vue','synthese')
-        if view not in ('synthese','fidelisation','animations'):view='synthese'
+        if view not in ('synthese','fidelisation','animations','benevoles'):view='synthese'
+        if export and view=='benevoles':
+            from flask import abort
+            abort(404)
         settings=dict(categories=categories,metrics=METRICS,current=current,reference=reference,category=category,regular=regular,view=view)
         try:
             if category and category not in {row[0] for row in categories}:raise ValueError('Catégorie inconnue.')
@@ -162,6 +165,19 @@ def register(app, api):
             animation_reference=popularity(db,*reference) if view=='animations' else None
             from localized_formats import period_name
             settings.update(current_label=period_name(current),reference_label=period_name(reference))
+            if view=='benevoles':
+                from evolution_routes import actor
+                from volunteer_statistics import report as volunteer_report
+                from flask import abort
+                person=request.args.get('benevole',type=int)
+                if person is not None and actor()!='admin':abort(403)
+                try:
+                    attendance=volunteer_report(db,current,person)
+                except LookupError:
+                    abort(404)
+                settings.update(volunteers=attendance,volunteer_person=person,volunteer_choices=
+                    db.execute("SELECT id,first_name,last_name FROM users WHERE category='volunteer' ORDER BY last_name COLLATE NOCASE,first_name COLLATE NOCASE,id").fetchall()
+                    if actor()=='admin' else ())
         except (OverflowError,ValueError) as error:
             return render_template('activity_metrics.html',**settings,error=str(error)),400
         if export:
@@ -178,7 +194,8 @@ def register(app, api):
                               ('occupation','Occupation réelle (%)'),('fill','Taux de réservation (%)')]:
                 writer.writerow([label,animations['summary'][key]])
             return Response('\ufeff'+buffer.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename="bilans.csv"','Cache-Control':'private, no-store'})
-        return render_template('activity_metrics.html',**settings,result=result,popularity=animations,animation_reference=animation_reference)
+        html=render_template('activity_metrics.html',**settings,result=result,popularity=animations,animation_reference=animation_reference)
+        return (html,200,{'Cache-Control':'private, no-store'}) if view=='benevoles' else html
 
     @app.get('/admin/statistiques/bilans')
     def admin_statistical_periods():

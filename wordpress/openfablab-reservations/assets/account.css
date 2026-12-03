@@ -21,6 +21,10 @@
 .ofl-account .ofl-account-card {background:var(--ofl-bg);padding:clamp(.85rem,3vw,1.35rem);border:1px solid var(--ofl-border);border-radius:1rem;box-shadow:0 3px 10px #122d3910}
 .ofl-account .ofl-account-card .ofl-account-card {box-shadow:none}
 .ofl-account .ofl-account-card > .ofl-account-card {background:var(--ofl-muted-bg)}
+.ofl-account .ofl-account-quota {display:grid;gap:.45rem;min-width:0;padding:.85rem 1rem;border-radius:.85rem;background:var(--ofl-muted-bg)}
+.ofl-account .ofl-account-quota p:first-of-type {color:var(--ofl-text);font-weight:700}
+.ofl-account .ofl-account-quota progress {width:min(100%,14rem);accent-color:var(--ofl-accent)}
+.ofl-account .ofl-account-quota p:empty {display:none}
 .ofl-account .ofl-account-actions,.ofl-account .ofl-account-tabs {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 .ofl-account .ofl-account-tabs {padding:.35rem;background:var(--ofl-bg);border:1px solid var(--ofl-border);border-radius:.95rem}
 .openfablab-public.ofl-account .ofl-account-tabs button.is-quiet {margin-inline-start:auto}

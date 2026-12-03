@@ -6,6 +6,12 @@
 {% include '_admin_nav.html' %}{% include '_settings_nav.html' %}
 <section class="admin-section v215-updates" data-updates data-url="{{ url_for('v215.updates') }}" data-csrf="{{ evolution_csrf }}" data-automatic="{{ '1' if configured and automatic else '0' }}">
 <div class="v215-update-heading"><div><p class="eyebrow">Version installée</p><h2>OpenFabLab <span data-update-installed>{{ config.APP_VERSION }}</span></h2></div><span class="status-badge" data-update-agent>{{ 'Connexion à l’agent…' if configured else 'Mise à jour manuelle' }}</span></div>
+<p class="form-help">{{ _('Application accessible') }}</p>
+<section data-update-recovery hidden class="v215-fold-content">
+  <h3>{{ _('Dernière opération OTA : échec préservé') }}</h3>
+  <p data-update-recovery-note class="form-help"></p>
+  <a class="admin-button secondary compact" href="#ota-recovery">{{ _('Consulter le diagnostic de reprise') }}</a>
+</section>
 <section class="update-success" data-update-success hidden role="status">
   <h3>✓ {{ _('Mise à jour réussie') }}</h3>
   <p data-update-success-version></p>
@@ -38,6 +44,6 @@
 <details data-update-history hidden><summary>Historique des mises à jour</summary><ul data-update-history-list></ul></details>
 <button type="button" class="admin-button secondary" data-update-cancel-stale data-update-operation="cancel" hidden>Annuler la préparation</button>
 </section>
-<details class="admin-section v215-fold"><summary>Mise à jour manuelle et récupération</summary><div class="v215-fold-content"><p>La procédure manuelle reste disponible pour chaque version. Vérifiez le schéma SQLite, les sauvegardes et les contrôles préalables avant toute installation.</p><p>Si l’application ne démarre plus, l’agent conserve son état et son diagnostic indépendamment de l’interface. Ne redémarrez jamais une ancienne application sur une base déjà migrée.</p><a class="admin-button secondary" href="https://github.com/OpenFabLab-FR/OpenFabLab/releases" rel="noopener" target="_blank">Versions et guides officiels</a></div></details>
+<details id="ota-recovery" class="admin-section v215-fold"><summary>Mise à jour manuelle et récupération</summary><div class="v215-fold-content"><p>La procédure manuelle reste disponible pour chaque version. Vérifiez le schéma SQLite, les sauvegardes et les contrôles préalables avant toute installation.</p><p>Si l’application ne démarre plus, l’agent conserve son état et son diagnostic indépendamment de l’interface. Ne redémarrez jamais une ancienne application sur une base déjà migrée.</p><a class="admin-button secondary" href="https://github.com/OpenFabLab-FR/OpenFabLab/releases" rel="noopener" target="_blank">Versions et guides officiels</a></div></details>
 {% endblock %}
 {% block page_scripts %}{{ super() }}<script src="{{ url_for('static',filename='updates.js') }}" defer></script>{% endblock %}

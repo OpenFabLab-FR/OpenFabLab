@@ -24,6 +24,7 @@
  if(language==='en')Object.assign(translations,window.OpenFabLabEnglish||{},catalogs.en||{});
  else {for(const key of Object.keys(translations))delete translations[key];Object.assign(translations,catalogs[language]||{});}
  Object.assign(translations,cfg.experience?.[language]||{});
+ Object.assign(translations,cfg.quota?.[language]||{});
  Object.assign(translations,cfg.booking?.[language]||{});
  const patterns=Object.entries(translations).filter(([key])=>/\{\d+\}/.test(key)).map(([key,value])=>{
   const fields=[...key.matchAll(/\{(\d+)\}/g)].map(match=>match[1]);

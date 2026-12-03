@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 2.29
+
+- Confirmation exceptionnelle d’un groupe familial en liste d’attente : capacité dépassée seulement sur demande explicite d’un administrateur, avec historique. Les contrôles familiaux et de quota continuent de s’appliquer.
+- Un enfant non autonome peut rejoindre seul la liste d’attente si son responsable est déjà confirmé au bon créneau. Ce dernier ne consomme jamais une deuxième place.
+- Accompagnements simplifiés, raccourcis depuis le Résumé, suivi des réservations et présentation de la borne améliorés.
+- Application et WordPress Reservations 2.29, SQLite 33, agent OTA 1.3 séparé. Voir [les notes de version](docs/version-2.29.md).
+
 ## 2.27 — Stable publique
 
 Cette version intègre les travaux des étapes privées 2.24 à 2.26. Voir [les notes de version et le parcours de mise à jour](docs/version-2.27.md).

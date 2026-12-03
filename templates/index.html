@@ -2,7 +2,7 @@
 
 {% block title %}Accueil · OpenFabLab{% endblock %}
 {% block html_class %}home-document{% if lock_home_scroll %} home-scroll-locked{% endif %}{% endblock %}
-{% block body_class %}home-page home-theme-{{ home_theme }}{% if lock_home_scroll %} home-scroll-locked{% endif %}{% endblock %}
+{% block body_class %}home-page home-theme-{{ home_theme }}{% if home_theme=='christmas' %} winter-{{ winter_intensity }}{% if not winter_motion %} winter-static{% endif %}{% endif %}{% if lock_home_scroll %} home-scroll-locked{% endif %}{% endblock %}
 {% block decorative_scene %}{% include "_theme_scene.html" %}{% endblock %}
 {% block header_weather %}
 {% if weather %}

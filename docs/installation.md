@@ -1,37 +1,37 @@
 # Installer OpenFabLab
 
-Pour une première installation de la **version 2.27**, vérifiez
+Pour une première installation de la **version 2.29**, vérifiez
 l’empreinte du ZIP fourni, extrayez-le dans un dossier neuf et suivez la
-procédure de votre plateforme ci-dessous. La nouvelle base est au schéma 31.
-L’agent facultatif reste en 1.2 ; WordPress est facultatif et s’installe séparément.
+procédure de votre plateforme ci-dessous. La nouvelle base est au schéma 33.
+L’agent facultatif est en 1.3 ; WordPress est facultatif et s’installe séparément.
 
-## Nouvelle installation : 2.27
+## Nouvelle installation : 2.29
 
-Télécharger [la distribution et SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.27). Le fichier applicatif
-est `OpenFabLab-2.27.zip` : ne pas utiliser le ZIP WordPress, un paquet privé
+Télécharger [la distribution et SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.29). Le fichier applicatif
+est `OpenFabLab-2.29.zip` : ne pas utiliser le ZIP WordPress, un paquet privé
 DSM ou l’archive de sources automatique GitHub à sa place.
 
 1. Vérifier le SHA-256, extraire dans un dossier neuf et réserver un stockage
    persistant pour les données et les sauvegardes.
 2. Démarrer l’application selon la plateforme ci-dessous. Une nouvelle base
-   SQLite 31 est créée. Garder l’accès initial privé.
+   SQLite 33 est créée. Garder l’accès initial privé.
 3. Créer le PIN administrateur par la commande d’initialisation locale ; suivre
    l’assistant pour choisir les modules, l’identité et les langues.
 4. L’agent séparé est facultatif. L’application fonctionne sans lui et peut
    être mise à jour manuellement. Ne pas transposer un kit d’activation
-   historique à la 2.27 ; voir [le guide de l’agent](update-agent.md).
-5. Installer [Reservations 2.27](wordpress.md) séparément, uniquement si
+   historique à la 2.29 ; voir [le guide de l’agent](update-agent.md).
+5. Installer [Reservations 2.29](wordpress.md) séparément, uniquement si
    vous souhaitez publier un calendrier, des ressources, des réservations
    ou un espace usager WordPress.
 
 Guides : [Linux](installation-linux.md), [Raspberry Pi](installation-raspberry-pi.md),
 [Windows](installation-windows.md), [Synology](installation-synology.md).
 Pour des données existantes, suivre [la mise à jour](upgrade.md), pas une installation neuve.
-Pour les commandes, aller directement aux [procédures communes](#procédures-communes-pour-227).
+Pour les commandes, aller directement aux [procédures communes](#procédures-communes-pour-229).
 
 Sous Linux, vérifier l’archive depuis le dossier de téléchargement avec
-`sha256sum OpenFabLab-2.27.zip` ; sous macOS, `shasum -a 256 OpenFabLab-2.27.zip` ;
-sous PowerShell, `Get-FileHash -Algorithm SHA256 OpenFabLab-2.27.zip`.
+`sha256sum OpenFabLab-2.29.zip` ; sous macOS, `shasum -a 256 OpenFabLab-2.29.zip` ;
+sous PowerShell, `Get-FileHash -Algorithm SHA256 OpenFabLab-2.29.zip`.
 Comparer tous les caractères de l’empreinte à `SHA256SUMS`. Ne pas installer
 si elle diffère. Ne pas extraire l’archive par-dessus une installation existante.
 
@@ -86,7 +86,7 @@ guides peuvent conserver des mentions de préparation. La documentation du tag
 
 Prérequis : Python 3.10+ (3.12 dans Docker), navigateur moderne, disque persistant. Le plugin demande WordPress avec PHP 8.1+, OpenSSL AES-GCM, InnoDB, JavaScript et HTTPS ; seul OpenFabLab doit pouvoir joindre WordPress en HTTPS sortant. La borne et l'application fonctionnent sans plugin. Voir [le guide WordPress](wordpress.md) et [les vérifications isolées](candidate-2.8-guide.md).
 
-## Procédures communes pour 2.27
+## Procédures communes pour 2.29
 
 ### Python local
 

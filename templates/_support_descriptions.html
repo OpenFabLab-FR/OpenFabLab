@@ -1,0 +1,12 @@
+<div class="support-descriptions">
+{% for group in descriptions|groupby('structure_id', case_sensitive=true) %}
+  <section><h3><a href="{{ url_for('accompaniments.structure',key=group.grouper) }}" class="admin-button secondary compact">{{ group.list[0].structure }}</a></h3>
+  <p class="form-help">{{ _(group.list[0].type) }}{% if group.list[0].city %} · {{ group.list[0].city }}{% endif %}</p>
+  {% for row in group.list %}<article class="support-description">
+      <div><h4>{{ row.title }}</h4><small>{{ row.last|date_fr }} · {{ _('{0} échange' if row.count==1 else '{0} échanges',row.count) }}</small>{% if row.need %}<p class="support-text">{{ row.need }}</p>{% endif %}</div>
+      <div>{% if row.answers %}<p class="support-text"><strong>{{ _('Aide apportée') }}</strong> · {{ row.answers|join('\n') }}</p>{% endif %}
+      {% if row.results %}<p class="support-text"><strong>{{ _('Résultat ou suite') }}</strong> · {{ row.results|join('\n') }}</p>{% endif %}</div>
+      <span class="status-badge">{{ _(project_states[row.state]) if row.state else _('Sans projet') }}</span>
+      {% for photo in report_photos.get(row.project_id,[]) %}<img class="support-report-photo" src="{{ url_for('accompaniments.photo',key=row.project_id,photo=photo) }}" alt="{{ _('Photo du projet') }}">{% endfor %}
+  </article>{% endfor %}</section>
+{% endfor %}</div>

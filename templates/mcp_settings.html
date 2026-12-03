@@ -136,7 +136,7 @@
             (group=='program' and (scope=='calendar.read' or (scope.startswith('animations.') and not scope.startswith(('animations.notes.','animations.speakers.'))))) or
             (group=='team' and scope.startswith(('animations.notes.','animations.speakers.'))) or
             (group=='machines' and scope.startswith(('resources.','maintenance.'))) or
-            (group=='reports' and (scope.startswith('statistics.') or scope in ('summary.read','tasks.read'))) %}
+            (group=='reports' and (scope.startswith('statistics.') or scope in ('summary.read','tasks.read','accompaniments.statistics'))) %}
           <label class="checkbox-field"><input name="permissions" type="checkbox" value="{{ scope }}" {{ 'checked' if scope in client.permissions }}><span>{{ _(label) }}</span></label>
           {% endfor %}
         </fieldset>

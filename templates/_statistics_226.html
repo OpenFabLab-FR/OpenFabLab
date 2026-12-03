@@ -2,9 +2,9 @@
 {% if value is none %}—{% else %}{{ value|stats_number }}{% endif %}
 {%- endmacro %}
 
-{% macro duration(value) -%}
+{% macro duration(value,pad=false) -%}
 {% if value is none %}—{% elif value|abs < 60 %}{{ _('{0} min',value|stats_number)|replace(' ',' ') }}{% else %}
-{{ '−' if value<0 else '' }}{{ _('{0} h',((value|abs)//60)|stats_number)|replace(' ',' ') }}{% if value|abs % 60 %} {{ _('{0} min',((value|abs)%60)|stats_number)|replace(' ',' ') }}{% endif %}
+{{ '−' if value<0 else '' }}{{ _('{0} h',((value|abs)//60)|stats_number)|replace(' ',' ') }}{% if value|abs % 60 %} {{ _('{0} min',('%02d'|format((value|abs)%60) if pad else ((value|abs)%60)|stats_number))|replace(' ',' ') }}{% endif %}
 {% endif %}
 {%- endmacro %}
 

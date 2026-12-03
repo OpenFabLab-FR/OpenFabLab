@@ -13,14 +13,17 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "dist" / f"OpenFabLab-{__version__}.zip"
 FILES = (
-    'data_collection.py','v224_schema.py','animation_organization.py','reservation_overview.py','activity_metrics.py','territory_statistics.py','mcp_224.py','booking_milestones.py',
-    'mcp_schema.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','update_preferences.py','resource_profile.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
+    'resource_profile_mcp.py',
+    'accompaniments.py','accompaniments_reporting.py','accompaniments_routes.py','accompaniments_schema.py',
+    'static/accompaniments.css','static/accompaniments.js',
+    'data_collection.py','v224_schema.py','v228_schema.py','v229_schema.py','animation_organization.py','animation_preparation.py','reservation_overview.py','activity_metrics.py','territory_statistics.py','mcp_224.py','booking_milestones.py',
+    'mcp_schema.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','update_preferences.py','resource_profile.py','volunteer_statistics.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
     'account_schema.py','online_accounts.py','online_mail.py','online_admin.py','static/online-tasks.js','static/online-admin.css',
     'v2153_schema.py','resource_reports.py','admin_activity.py','admin_planning.py','maintenance_planning.py',
     'v215_schema.py','v215_routes.py','resource_loans.py','user_participation.py','admin_search.py','admin_summary.py',
     'updater_client.py','update_wire.py','resource_portal.py','resource_documents.py','pdf_guard.py',
     'localized_formats.py','settings_groups.py','configuration_flow.py','setup_routes.py',
-    'resource_sort.py','resource_editor.py','static/resource-page.js',
+    'resource_sort.py','resource_editor.py','static/resource-page.js','static/resource-directory-228.js',
     'static/v215.css','static/admin-search.js','static/updates.js','static/overview.js','package.json',
     'requirements-dev.txt','requirements-dev.lock','package-lock.json','tools/check_candidate_215.py',
     'tools/check_public_tree.py','tools/run_checks.py',
@@ -55,7 +58,7 @@ FILES = (
     "badge_palette.py", "usability.py", "docs/usability-2.8.3.md", "enrollment_privacy.py", "docs/corrections-2.8.4.md",
     "pin_security.py", "profile_archive.py", "reservations_sync.py", "animation_slots.py", "branding.py",
     "private_backup.py", "runtime_policy.py", "docs/private-backup.md",
-    "outbound_actions.py", "outbound_sync.py", "docs/outbound-2.8.1.md", "docs/reservations-2.8.2.md",
+    "outbound_actions.py", "outbound_sync.py", "booking_quota.py", "docs/outbound-2.8.1.md", "docs/reservations-2.8.2.md",
     'evolution_schema.py', 'evolution_users.py', 'evolution_routes.py', 'welcome_mail.py', 'resource_booking.py', 'fablab_calendar.py', 'tablet_reservations.py', 'family_model.py', 'family_routes.py', 'family_reservations.py', 'family_reservation_routes.py', 'family_waitlist.py',
     "build_openfablab.py", "Dockerfile", ".dockerignore", "compose.yaml", "AppStart.command",
     "requirements.txt", "requirements-nas.txt", "LICENSE", "README.md",
@@ -71,7 +74,7 @@ FILES = (
     'docs/families-2.8.md',
     'docs/candidate-2.8-guide.md',
     "static/app.js", "static/qr-scanner.js", "static/style.css", "static/animation-slots.js",
-    "static/territories.css", "static/territories.js", "static/epci-directory.json", "static/statistics-226.css",
+    "static/territories.css", "static/territories.js", "static/epci-directory.json", "static/statistics-226.css", "static/operations-228.css",
     "static/name-picker.js", "static/registration-225.css",
     'static/evolution.js', 'static/public-enrollment.js',
     "static/vendor/jsQR-1.4.0.js", "static/vendor/jsQR-LICENSE.txt",
@@ -128,8 +131,13 @@ def update_manifest(paths,root=ROOT):
                     if relative not in hashes:raise ValueError('Runtime absent de la distribution : '+relative)
                     runtime[relative]=hashes[relative]
     from v224_schema import TABLES
-    return dict(format=1,version=__version__,agent_protocol=1,schema=31,source_schemas=[29,30,31],migration='family_model.migrate',
-        new_tables=['mcp_clients','mcp_operations','mcp_events','resource_profiles','release_discovery',*TABLES],new_settings={},
+    from v228_schema import TABLES as TABLES_228
+    from v229_schema import TABLES as TABLES_229, SETTINGS as SETTINGS_229
+    # Archive compatibility level, not the authenticated socket protocol.
+    # An uncorrected 1.2 agent must reject the ZIP before reaching migration.
+    return dict(format=1,version=__version__,agent_protocol=2,schema=33,source_schemas=[29,30,31,32,33],migration='family_model.migrate',
+        new_tables=['mcp_clients','mcp_operations','mcp_events','resource_profiles','release_discovery',*TABLES,*TABLES_228,*TABLES_229],
+        new_settings=SETTINGS_229,
         notes=f'OpenFabLab {__version__} — lire le guide de mise à jour et les notes de version.',
         base_image='python:3.12-slim-bookworm',files=hashes,runtime_files=runtime)
 

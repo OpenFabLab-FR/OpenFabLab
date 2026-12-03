@@ -17,6 +17,20 @@ from urllib.parse import urlsplit
 ENVIRONMENTS = ('production', 'test')
 ACTION_TYPES = ('identify', 'contact', 'reserve', 'guest', 'view', 'cancel', 'accept', 'decline','account')
 IDENTITY_TTL = 1200
+DIAGNOSTIC_WINDOW_SECONDS = 86400
+
+
+class BusinessRefusal(ValueError):
+    """A rule intervened; its diagnostic category is not derived from text."""
+    def __init__(self, outcome, message):
+        if outcome not in ('capacity', 'quota', 'duplicate', 'closed', 'eligibility'):
+            raise RuntimeError('Catégorie de refus inconnue.')
+        super().__init__(message)
+        self.outcome = outcome
+
+
+class TechnicalResult(ValueError):
+    """Processing failed before a business effect could be committed."""
 
 
 @contextmanager
@@ -201,19 +215,20 @@ def dispatch(db, data, action, environment, secret, request_key):
     if action=='identify':
         token,owner=engine.identify(db,service_id,data.get('public_id'),data.get('contact',''),
                                     data.get('client_bucket',''),environment,rate_checked=True)
-        return identity(db,token,owner)
+        return identity(db,token,owner,environment)
     token=data.get('token','')
     owner=engine.grant(db,token,service_id,environment)
     if action=='contact':
         waiting.complete_contact(db,owner,str(data.get('email','')).strip(),data.get('phone'))
-        return identity(db,token,owner)
+        return identity(db,token,owner,environment)
     if action!='reserve': raise ValueError('Action indisponible.')
     keys={hmac.new(token.encode(),str(u['id']).encode(),hashlib.sha256).hexdigest():u['id'] for u in engine.choices(db,owner)}
     selected=data.get('participants')
     if not isinstance(selected,list) or not 1<=len(selected)<=20 or any(not isinstance(k,str) or k not in keys for k in selected):
         raise ValueError('Sélection de participants invalide.')
     if data.get('consent') is not True: raise ValueError('Consentement requis.')
-    return engine.reserve(db,owner,[keys[k] for k in selected],service_id,data.get('slot_uuid'),request_key,environment,'wordpress')
+    return engine.reserve(db,owner,[keys[k] for k in selected],service_id,data.get('slot_uuid'),request_key,environment,'wordpress',
+                          guardian_waitlist=data.get('guardian_waitlist') is True)
 
 
 def process_action(db, envelope, environment, secret, fail_after=None):
@@ -249,6 +264,7 @@ def process_action(db, envelope, environment, secret, fail_after=None):
             try: engine.limit_identification(db,data.get('client_bucket',''))
             except ValueError as error: rate_error=error
         db.execute('SAVEPOINT outbound_business')
+        outcome = 'success'
         try:
             if rate_error: raise rate_error
             value=dispatch(db,data,kind,environment,secret,request_key)
@@ -256,18 +272,25 @@ def process_action(db, envelope, environment, secret, fail_after=None):
                 and family_calendar_enabled(db,environment)):
                 from reservation_calendar import event,ics,google
                 group=db.execute('SELECT * FROM family_booking_groups WHERE group_uuid=?',(value['group_uuid'],)).fetchone()
-                calendar=event(db,group);value=dict(value,calendar=dict(ics=ics(calendar).decode(),google=google(calendar)))
+                try:
+                    calendar=event(db,group);value=dict(value,calendar=dict(ics=ics(calendar).decode(),google=google(calendar)))
+                except (ValueError,TypeError) as error:
+                    raise TechnicalResult('Impossible de préparer la confirmation. Réessayez ou contactez l’équipe.') from error
             result={'ok':True,'value':value}
             db.execute('RELEASE outbound_business')
         except (ValueError,TypeError) as error:
             db.execute('ROLLBACK TO outbound_business');db.execute('RELEASE outbound_business')
-            result={'ok':False,'message':str(error)}
+            outcome = (error.outcome if isinstance(error, BusinessRefusal) else
+                       'technical' if isinstance(error, TechnicalResult) else 'unknown')
+            result={'ok':False,'message':str(error) if isinstance(error,ValueError) else
+                    'Impossible de traiter cette demande. Réessayez ou contactez l’équipe.'}
             if kind=='account':
                 from online_accounts import SESSION_ERROR
                 if str(error)==SESSION_ERROR:result['auth_required']=True
         if fail_after: fail_after(db)
         db.execute('INSERT INTO wordpress_action_receipts VALUES(?,?,?,?,?,?,?,NULL)',
                    (environment,action_id,digest,kind,json.dumps(result,ensure_ascii=False,separators=(',',':')),now,now+(60 if kind=='account' else IDENTITY_TTL)))
+        db.execute('INSERT INTO wordpress_action_outcomes VALUES(?,?,?)',(environment,action_id,outcome))
     return result
 
 
@@ -281,3 +304,7 @@ def prune_private_receipts(db):
         db.execute("UPDATE wordpress_action_receipts SET result_json=? WHERE (action_type IN('identify','contact','account') OR json_extract(result_json,'$.ok')=0) AND private_until<=? AND result_json!=?",
                    ('{"ok":false,"message":"Cette vérification a expiré. Identifiez-vous à nouveau."}',int(time.time()),
                     '{"ok":false,"message":"Cette vérification a expiré. Identifiez-vous à nouveau."}'))
+        db.execute('''DELETE FROM wordpress_action_outcomes
+            WHERE (environment,action_id) IN (SELECT environment,action_id
+                FROM wordpress_action_receipts WHERE created_at<?)''',
+            (int(time.time())-DIAGNOSTIC_WINDOW_SECONDS,))

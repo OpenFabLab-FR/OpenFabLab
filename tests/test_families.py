@@ -199,7 +199,8 @@ class FamilyTests(unittest.TestCase):
         self.assertNotIn('Fictif2',catalogue.get_data(as_text=True))
         identity=self.signed('identify',dict(service_id=self.service,public_id='2001',contact='person0@example.invalid',client_bucket='fictional-client'))
         self.assertEqual(identity.status_code,200);data=identity.get_json()
-        self.assertEqual(set(data),{'token','participants','contact_required','phone_required'})
+        self.assertEqual(set(data),{'token','participants','contact_required','phone_required','guardian_waitlist'})
+        self.assertIs(data['guardian_waitlist'],True)
         self.assertTrue(all(set(p)=={'key','name','label'} for p in data['participants']))
         selected=[p['key'] for p in data['participants'] if p['name'].startswith(('Fictif0 ','Fictif2 ','Fictif3 '))]
         body=dict(service_id=self.service,token=data['token'],participants=selected,request_key=secrets.token_urlsafe(32),consent=True)

@@ -73,7 +73,7 @@ from pin_security import (check_pin, consume_recovery_token, credential_path,
                           has_pin, issue_recovery_token, set_pin, token_status,
                           valid_pin)
 from profile_archive import (MAX_ARCHIVE_BYTES, build_profile, parse_profile)
-from reservations_sync import (enqueue_animation, enqueue_booking_command, load_sync_secret,
+from reservations_sync import (enqueue_booking_command, load_sync_secret,
                                run_sync_cycle, save_sync_secret, sync_secret_path,
                                sync_error_label, booking_counts, booking_presence,
                                booking_reservation_status, booking_capacity_used,
@@ -171,6 +171,7 @@ MODULE_LABELS = {
     "frequency": __ui_native__("Fréquentation"),
     "users": __ui_native__("Usagers"),
     "activities": __ui_native__("Activités"),
+    "accompaniments": __ui_native__("Accompagnements"),
     "resources": __ui_native__("Ressources"),
     "authorizations": __ui_native__("Formations et habilitations"),
     "public_reservations": __ui_native__("Réservations publiques"),
@@ -539,6 +540,8 @@ def create_app(test_config=None):
     register_metrics(application, globals())
     from territory_statistics import register as register_territory
     register_territory(application, globals())
+    from accompaniments_routes import register as register_accompaniments
+    register_accompaniments(application,globals())
     register_error_handlers(application)
 
     from runtime_policy import storage_guard
@@ -1082,6 +1085,7 @@ def default_application_settings(_legacy_installation=False):
         ("module_memberships", "0"),
         ("module_users", "1"),
         ("module_activities", "1"),
+        ("module_accompaniments", "0"),
         ("module_resources", "1"),
         ("module_authorizations", "1"),
         ("calendar_display_start", "09:00"),
@@ -3953,7 +3957,7 @@ def document_brand_assets(database):
 
 
 def load_modules(database):
-    return {key: read_setting(database, f"module_{key}", "0" if key=='memberships' else "1") == "1"
+    return {key: read_setting(database, f"module_{key}", "0" if key in ('memberships','accompaniments') else "1") == "1"
             for key in MODULE_LABELS}
 
 
@@ -4777,8 +4781,8 @@ def save_animation_form(database, submitted_values, service_id=None):
         )
     database.execute('UPDATE fablab_services SET information_url=? WHERE id=?',(information_url,service_id))
     if load_modules(database)["public_reservations"]:
-        if previous_config and previous_config["environment"] != online_config["environment"]:
-            enqueue_animation(database, service_id, command="delete")
+        # Protocol 4 replaces the whole catalogue for each environment from
+        # current data. A change of channel needs no queued tombstone.
         database.execute(
             "INSERT INTO animation_reservation_config (service_id, enabled, environment, "
             "audience, capacity, signup_open_at, close_minutes, accompaniment_under_age, "
@@ -4810,7 +4814,6 @@ def save_animation_form(database, submitted_values, service_id=None):
         save_slots(database, saved_service, online_config, read_setting(database, "structure_timezone", "Europe/Paris"),previous_config)
         from waitlist_limits import observe_service
         observe_service(database,service_id)
-        enqueue_animation(database, service_id)
     return service_id
 
 
@@ -6338,7 +6341,7 @@ def register_admin_protection(application):
             'v211.walkins', 'v211.settings',
             'admin_animation_bookings', 'admin_animation_bookings_csv', 'admin_animation_bookings_pdf',
             'admin_animation_booking_action',
-            "admin_services", "admin_services_legacy", "admin_service_form", "admin_reservation_overview", "admin_animation_speakers",
+            "admin_services", "admin_services_legacy", "admin_service_form", "admin_reservation_overview", "admin_animation_speakers", "admin_animation_preparation",
             "admin_service_form_legacy_new", "admin_service_form_legacy_edit",
             "admin_delete_service", "admin_service_calendar", "admin_service_calendar_legacy",
             "admin_export_animations", "admin_export_paid_services",
@@ -6378,6 +6381,8 @@ def register_admin_protection(application):
                 "show_task_counter": role in ('admin','moderator') and request.path.startswith('/admin') and read_setting(database,'online_header_tasks','1')=='1',
                 "structure": load_structure_settings(database),
                 "runtime_version": runtime_version, "footer_version": footer_version,
+                "winter_intensity": 'light' if read_setting(database,'winter_intensity','full')=='light' else 'full',
+                "winter_motion": read_setting(database,'winter_motion','1')=='1',
                 "modules": load_modules(database), 'user_categories': categories(database, True)}
 
     @application.before_request
@@ -7434,19 +7439,8 @@ def register_routes(application):
             },
             reservation_secret_set=bool(load_sync_secret(application.config["DATABASE"])),
             reservation_relay_states=database.execute('SELECT * FROM wordpress_relay_state ORDER BY environment').fetchall(),
-            reservation_sync_states=database.execute(
-                "SELECT e.environment, s.last_attempt_at, s.last_success_at, s.last_error_at, s.last_error, "
-                "(SELECT COUNT(*) FROM animation_bookings b WHERE b.environment = e.environment) "
-                "AS known_bookings, "
-                "(SELECT COUNT(*) FROM reservation_outbox o WHERE o.environment = e.environment "
-                "AND o.sent_at IS NULL) AS pending_actions "
-                ", (SELECT COUNT(*) FROM animation_reservation_config c WHERE c.environment=e.environment) AS known_animations "
-                ", (SELECT value FROM app_settings WHERE key='reservation_protocol_' || e.environment) AS protocol "
-                ", (SELECT value FROM app_settings WHERE key='reservation_plugin_' || e.environment) AS plugin "
-                "FROM (SELECT 'test' AS environment UNION ALL SELECT 'production') e "
-                "LEFT JOIN reservation_sync_state s ON s.environment = e.environment "
-                "ORDER BY e.environment"
-            ).fetchall(),
+            reservation_diagnostics=[__import__('installation_health').queue_state(database, env)
+                                     for env in ('production', 'test')] if settings_view == 'wordpress' else [],
             id_security=load_id_security_settings(database),
             id_security_status=security_status(database) if settings_view == "borne" else None,
             security_events=security_events,
@@ -7582,7 +7576,6 @@ def register_routes(application):
             for row in database.execute(
                 "SELECT service_id FROM animation_reservation_config"
             ).fetchall():
-                enqueue_animation(database, row["service_id"])
                 from waitlist_limits import observe_service
                 observe_service(database,row['service_id'])
             database.commit()
@@ -7724,9 +7717,6 @@ def register_routes(application):
             for error in errors:
                 flash(error, "error")
         else:
-            privacy_url_changed = values["privacy_policy_url"] != read_setting(
-                database, "structure_privacy_policy_url", ""
-            )
             if logo_files:
                 branding_dir = Path(application.config["DATABASE"]).parent / "branding"
                 branding_dir.mkdir(parents=True, exist_ok=True)
@@ -7761,11 +7751,6 @@ def register_routes(application):
                 write_setting(database, f"structure_{key}", value)
             for key, enabled in selected.items():
                 write_setting(database, f"module_{key}", "1" if enabled else "0")
-            if privacy_url_changed and selected["public_reservations"]:
-                for row in database.execute(
-                    "SELECT service_id FROM animation_reservation_config"
-                ).fetchall():
-                    enqueue_animation(database, row["service_id"])
             database.commit()
             flash("Structure et modules enregistrés sans supprimer de données.", "success")
         return redirect(url_for("admin_settings_data" if privacy_only else "admin_settings_structure"))
@@ -7996,6 +7981,10 @@ def register_routes(application):
                     theme=request.form.get("home_theme","")
                     if theme not in HOME_THEMES:raise ValueError("Choisissez un thème de la borne.")
                     options={"home_theme":theme}
+                    if theme=='christmas' and request.form.get('winter_present')=='1':
+                        intensity=request.form.get('winter_intensity')
+                        if intensity not in ('light','full'):raise ValueError('Choisissez une intensité de Noël.')
+                        options.update(winter_intensity=intensity,winter_motion='1' if request.form.get('winter_motion')=='1' else '0')
                 else:
                     from badge_palette import validate_color
                     from usability import validate_reference
@@ -8558,8 +8547,13 @@ def register_routes(application):
         import animation_organization as organization
 
         def editor(values, **extras):
+            import animation_preparation as preparation
+            from evolution_routes import actor
+            private = service is not None and actor() == 'admin'
             return render_template('service_form.html',values=values,service=service,
-                speaker_choices=organization.current_choices(database,values.get('internal_codes','')),**extras)
+                speaker_choices=organization.current_choices(database,values.get('internal_codes','')),
+                preparation=preparation.state(database,service_id) if private else None,
+                preparation_templates=preparation.templates(database) if private else (),**extras)
 
         service = None
         previous_config = None
@@ -8648,6 +8642,26 @@ def register_routes(application):
         database.commit()
         flash(message, "success")
         return redirect(url_for("admin_services"))
+
+    @application.post('/admin/animations/<int:service_id>/preparation')
+    def admin_animation_preparation(service_id):
+        from animation_preparation import save_template,update
+        from evolution_routes import require_csrf,require_team
+        from outbound_actions import transaction
+        require_team(admin=True)
+        require_csrf()
+        db=get_database()
+        try:
+            with transaction(db):
+                if not db.execute("SELECT 1 FROM fablab_services WHERE id=? AND service_type='animation'",(service_id,)).fetchone():
+                    abort(404)
+                if request.form.get('scope')=='template':
+                    save_template(db,request.form)
+                else:
+                    update(db,service_id,request.form)
+        except ValueError as exc:
+            flash(str(exc),'error')
+        return redirect(url_for('admin_service_form',service_id=service_id,_anchor='preparation'))
 
     @application.post("/admin/activites/<int:service_id>/supprimer")
     @application.post("/admin/animations/<int:service_id>/supprimer")
@@ -8744,7 +8758,8 @@ def register_routes(application):
             person=database.execute('SELECT * FROM users WHERE id=?',(booking['user_id'],)).fetchone() if booking['user_id'] else None
             booking['responsibles']=responsibles(database,booking['user_id']) if person else []
             booking['account_history']=database.execute("""SELECT action,actor_role,created_at FROM reservation_actions
-                WHERE booking_uuid=? AND (action GLOB 'link_account:*' OR action GLOB 'link_account_override:*') ORDER BY id""",
+                WHERE booking_uuid=? AND (action GLOB 'link_account:*' OR action GLOB 'link_account_override:*'
+                    OR action='confirm_capacity_override') ORDER BY id""",
                 (booking['external_uuid'],)).fetchall()
             booking['group_count']=sum(b['status'] not in ('cancelled','expired','declined') for b in groups.get(booking['group_uuid'],[booking]))
             booking['owner']=database.execute('SELECT u.id,u.first_name,u.last_name FROM family_booking_requests r LEFT JOIN users u ON u.id=r.owner_id WHERE r.group_uuid=?',(booking['group_uuid'],)).fetchone()
@@ -8788,6 +8803,7 @@ def register_routes(application):
             booking_sections=booking_sections,active_offers=active_offers,
             tablet_requests=__import__('tablet_reservations').requests_for(database,service_id),
             bookings=bookings, counts=counts, users=users,
+            booking_quota=__import__('booking_quota').settings(database),
             attendance_summary=attendance_summary,
             reservation_state=reservation_state,
             remaining=remaining,
@@ -8892,8 +8908,10 @@ def register_routes(application):
         if current and current['source'].startswith('family_'):
             from family_reservations import team_action
             try:
-                team_action(database,service_id,booking_uuid,request.form.get('action',''),session.get('access_role','admin'),request.form.get('person_id'))
-                flash('Réservation mise à jour.','success')
+                result=team_action(database,service_id,booking_uuid,request.form.get('action',''),session.get('access_role'),request.form.get('person_id'),
+                            quota_override=session.get('access_role')=='admin' and request.form.get('quota_override')=='1',
+                            capacity_override=session.get('access_role')=='admin' and request.form.get('capacity_override')=='1')
+                flash('Seul l’enfant est en attente. La place confirmée du responsable est conservée.' if isinstance(result,dict) and result.get('guardian_waitlist') else 'Réservation mise à jour.','success')
             except ValueError as error:
                 flash(str(error),'error')
             return redirect(url_for('admin_animation_bookings',service_id=service_id))
@@ -8941,6 +8959,17 @@ def register_routes(application):
                 flash("La capacité est atteinte. Seul l’administrateur peut confirmer un dépassement explicite.", "error")
                 return redirect(url_for("admin_animation_bookings", service_id=service_id))
             details = {"capacity_override": override, "members": [member["external_uuid"] for member in members]}
+            import booking_quota
+            waiting_members=[m for m in members if m['status']=='waitlisted']
+            try:
+                quota_bypassed=booking_quota.check(database,[m['user_id'] for m in waiting_members],booking['environment'],
+                    service_id,booking['slot_uuid'],'confirmed',previous='waitlisted',
+                    override=session.get('access_role')=='admin' and request.form.get('quota_override')=='1')
+            except ValueError as error:
+                database.rollback()
+                flash(str(error),'error')
+                return redirect(url_for("admin_animation_bookings",service_id=service_id))
+            if quota_bypassed:booking_quota.audit(database,[m['external_uuid'] for m in waiting_members],now)
             remote = (read_setting(database, "reservation_wordpress_url")
                       and load_sync_secret(application.config["DATABASE"]))
             if not remote:
@@ -8997,7 +9026,8 @@ def register_routes(application):
                 raise ValueError('Sélectionnez les comptes usagers des participants. Chaque personne doit avoir sa propre fiche.')
             config=database.execute('SELECT environment FROM animation_reservation_config WHERE service_id=?',(service_id,)).fetchone()
             value=reserve(database,int(selected[0]),selected,service_id,request.form.get('slot_uuid') or None,
-                          secrets.token_urlsafe(32),config['environment'] if config else 'production','administration',True)
+                          secrets.token_urlsafe(32),config['environment'] if config else 'production','administration',True,
+                          staff_role=session.get('access_role'),quota_override=request.form.get('quota_override')=='1')
             flash('Groupe confirmé.' if value['status']=='confirmed' else 'Tout le groupe est en liste d’attente.','success')
         except ValueError as error:
             database.rollback();flash(str(error),'error')
@@ -10825,6 +10855,7 @@ def register_routes(application):
 
         if request.method == "GET":
             age_year = datetime.now(PARIS_TIMEZONE).year if session.get("access_role") == "admin" else None
+            from booking_account_links import candidates as possible_bookings
             return render_template(
                 "user_form.html",
                 user=user,
@@ -10834,6 +10865,7 @@ def register_routes(application):
                 age_in_year=(age_year - user["birth_year"]) if age_year and user["birth_year"] else None,
                 country_names=COUNTRY_NAMES,
                 online_access=online_access,
+                historical_bookings=possible_bookings(database,user) if session.get('access_role')=='admin' and load_modules(database)['public_reservations'] else (),
             )
 
         user_data, errors = validate_user_form(request.form, database, user_id)

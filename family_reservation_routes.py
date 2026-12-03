@@ -12,12 +12,19 @@ import family_model as family
 import family_waitlist as waiting
 
 
-def identity(db, token, owner):
+def identity(db, token, owner, environment='production'):
     """Returned only after verification; no contacts or identifiers in choices."""
-    return {'token':token, 'contact_required':waiting.contact(db,owner) is None,
+    import booking_quota
+    people=engine.choices(db,owner)
+    quota=booking_quota.overview(db,people,environment)
+    by_person={row['person']:{'active':row['active'],'remaining':row['remaining']}
+               for row in quota['participants']} if quota else {}
+    return {'token':token, 'contact_required':waiting.contact(db,owner) is None,'guardian_waitlist':True,
             'phone_required':family.setting(db,'reservation_phone_required','0')=='1',
+            **({'booking_quota':{'maximum':quota['maximum'],'includes_waitlist':quota['includes_waitlist']}} if quota else {}),
             'participants':[{'key':hmac.new(token.encode(),str(u['id']).encode(),hashlib.sha256).hexdigest(),
-                'name':u['first_name']+' '+u['last_name'],'label':u['label']} for u in engine.choices(db,owner)]}
+                'name':u['first_name']+' '+u['last_name'],'label':u['label'],
+                **({'quota':by_person[u['id']]} if u['id'] in by_person else {})} for u in people]}
 
 
 def kiosk(application,a,service_id):
@@ -58,16 +65,22 @@ def kiosk(application,a,service_id):
                     action='contact_completed'
                 slot=request.form.get('slot_uuid') if action=='select' else grant.get('slot_uuid')
                 selected=request.form.getlist('person_ids') if action=='select' else grant.get('person_ids',[])
+                separate=request.form.get('guardian_waitlist')=='1' if action=='select' else grant.get('guardian_waitlist',False)
                 if action!='contact_completed':
                     effective=engine.effective_service(db,service_id,slot)
-                    people=engine.participants(db,owner,selected,effective)
+                    tutor=None
+                    if separate:
+                        if len(selected)!=1:raise ValueError('Sélectionnez uniquement l’enfant à inscrire en attente.')
+                        if int(selected[0]) not in {u['id'] for u in engine.choices(db,owner)}:raise ValueError('Participant non autorisé.')
+                        tutor=engine._confirmed_guardian(db,int(selected[0]),effective,slot,'production')['user_id']
+                    people=engine.participants(db,owner,selected,effective,guardian=tutor)
                 if action=='select':
-                    grant.update(person_ids=[u['id'] for u in people],slot_uuid=slot)
+                    grant.update(person_ids=[u['id'] for u in people],slot_uuid=slot,guardian_waitlist=separate)
                     session['family_booking']=grant;stage='confirm'
                 elif action=='confirm':
                     if not hmac.compare_digest(request.form.get('nonce',''),grant['nonce']) or request.form.get('consent')!='1':
                         raise ValueError('Confirmez le récapitulatif et le consentement.')
-                    receipt=engine.reserve(db,owner,selected,service_id,slot,grant['nonce'])
+                    receipt=engine.reserve(db,owner,selected,service_id,slot,grant['nonce'],guardian_waitlist=separate)
                     session['family_receipt']=dict(receipt,until=time.time()+900,title=item['title'])
                     session.pop('family_booking',None)
                     return redirect(url_for('family_gateway.receipt'))
@@ -92,6 +105,7 @@ def register(application,a):
         # release places. Never send network mail inside the HTTP request.
         if (request.method=='POST' and response.status_code<400 and
                 request.path.startswith('/admin/') and session.get('access_role') in ('admin','moderator')
+                and request.blueprint!='accompaniments' and request.endpoint!='admin_animation_preparation'
                 and not (request.endpoint or '').startswith('v211.')
                 and not (request.endpoint=='admin_animation_booking_action' and request.form.get('action') in ('present','absent','unknown'))):
             db=a.get_database()
@@ -199,13 +213,13 @@ def register(application,a):
                 service_id=int(data.get('service_id',0))
                 if action=='identify':
                     token,owner=engine.identify(db,service_id,data.get('public_id'),data.get('contact',''),data.get('client_bucket','wordpress'),environment)
-                    value=identity(db,token,owner)
+                    value=identity(db,token,owner,environment)
                 else:
                     token=data.get('token','')
                     owner=engine.grant(db,token,service_id,environment)
                     if action=='contact':
                         waiting.complete_contact(db,owner,str(data.get('email','')).strip(),data.get('phone'))
-                        value=identity(db,token,owner)
+                        value=identity(db,token,owner,environment)
                         response=jsonify(value)
                         response.headers['Cache-Control']='private, no-store'
                         response.headers['Referrer-Policy']='no-referrer'
@@ -216,7 +230,7 @@ def register(application,a):
                         raise ValueError('Sélection de participants invalide.')
                     if data.get('consent') is not True:
                         raise ValueError('Consentement requis.')
-                    value=engine.reserve(db,owner,[keys[key] for key in selected],service_id,data.get('slot_uuid'),data.get('request_key'),environment,'wordpress')
+                    value=engine.reserve(db,owner,[keys[key] for key in selected],service_id,data.get('slot_uuid'),data.get('request_key'),environment,'wordpress',guardian_waitlist=data.get('guardian_waitlist') is True)
             else:
                 abort(404)
         except (ValueError,TypeError) as error:

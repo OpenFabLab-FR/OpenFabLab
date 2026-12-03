@@ -24,7 +24,8 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
     def schedule_item(title,when,detail,url,kind='calendar',tentative=False,translate_detail=True):
         begins=moment(when)
         if begins and today<=begins.date()<=horizon and (len(when)==10 or begins.astimezone(timezone.utc)>=current.astimezone(timezone.utc)):
-            upcoming.append(dict(title=title,date=when,display=event_display(when,zone),
+            upcoming.append(dict(title=title,date=when,display=event_display(when,zone),day=begins.date().isoformat(),
+                                 hour=begins.strftime('%H:%M') if len(when)>10 else '',
                                  detail=native(detail) if translate_detail else detail,url=url,kind=kind,tentative=tentative))
     def operation_url(row):
         return request.script_root+row['url']+('#reservation-'+row['key'] if row['kind']=='booking' else '')
@@ -171,6 +172,16 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
     recent=journal(db,modules,role)
     # Render a bounded pool. The dashboard starts at six and reveals only
     # the rows that fit beside the measured task and activity stack.
-    return dict(cards=cards,actions=actions,action_count=sum(item['count'] for item in actions),
+    bookings=None
+    if modules['activities'] and modules['public_reservations']:
+        from reservation_overview import report,totals
+        try:
+            data=report(db,today.isoformat(),horizon.isoformat(),now=current,charts=False)
+            bookings=totals([row for row in data['rows'] if row['state']!='unpublished'
+                            and row['participation']['stage']!='ended'])
+        except ValueError:
+            # The detailed report can narrow periods with unusually many animations.
+            pass
+    return dict(cards=cards,actions=actions,action_count=sum(item['count'] for item in actions),bookings=bookings,
                 upcoming=sorted(upcoming,key=lambda r:moment(r['date']).astimezone(timezone.utc))[:15],
                 recent=sorted(recent,key=lambda r:moment(r['date']) or datetime.min.replace(tzinfo=timezone.utc),reverse=True)[:15])

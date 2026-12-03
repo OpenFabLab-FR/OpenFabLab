@@ -60,7 +60,12 @@ class Engine:
                 return dict(phase='idle', enabled=self.policy['enabled'])
             identifier = jobs[0].parent.name
         job = self.read(identifier)
-        return {k: v for k, v in job.items() if k in VISIBLE}
+        visible={k:v for k,v in job.items() if k in VISIBLE}
+        if job.get('recovery_required'):
+            from .operator_recovery import documented
+            if documented(self.executor,self.root/identifier/'job.json',job):
+                visible['operator_recovery']='PRESERVED_TARGET_ADOPTED'
+        return visible
 
     def available(self):
         if not self.policy['enabled'] or (self.root/'disabled').exists():
@@ -70,7 +75,9 @@ class Engine:
             if previous['result'] not in TERMINAL:
                 raise Refused('UNFINISHED_JOB_REQUIRES_HUMAN_DECISION')
             if previous.get('recovery_required'):
-                raise Refused('PRESERVED_STATE_REQUIRES_RECOVERY')
+                from .operator_recovery import documented
+                if not documented(self.executor,path,previous):
+                    raise Refused('PRESERVED_STATE_REQUIRES_RECOVERY')
 
     def history(self):
         paths = sorted(self.root.glob('*/job.json'), key=lambda p:p.stat().st_mtime, reverse=True)
@@ -230,6 +237,11 @@ class Engine:
                 raise Refused('RECOVERY_CONFIRMATION_REFUSED')
             if job['result'] == 'success' or not job['production_stop_attempted']:
                 raise Refused('NO_PRESERVED_RECOVERY_STATE')
+            from .operator_recovery import applicable
+            if applicable(job):
+                # This old job is evidence, not a resumption plan. The exact
+                # running target can be backed up and adopted independently.
+                raise Refused('PRESERVED_STATE_REQUIRES_OPERATOR_ADOPTION')
             check = self.executor.recovery_check(job)
             if check.get('can_resume_target') is not True:
                 raise Refused('RECOVERY_TARGET_NOT_VERIFIED')

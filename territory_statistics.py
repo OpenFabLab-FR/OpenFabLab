@@ -334,7 +334,7 @@ def diffusion_svg(data, mode, scope, title, period, translate):
     return xml.tostring(svg,encoding='utf-8',xml_declaration=True)
 
 
-def project(refs,regions,places,total):
+def project(refs,regions,places,total,*,markers=None):
     all_bounds=[p for r in refs.values() for polygon in r.get('polygons',[]) for ring in polygon for p in ring]
     if not all_bounds:return None
     west,east=min(p[0] for p in all_bounds),max(p[0] for p in all_bounds)
@@ -356,8 +356,8 @@ def project(refs,regions,places,total):
     epcis=[];towns=[]
     for i,(code,data) in enumerate(refs.items()):
         if not data.get('polygons'):continue
-        epcis.append(item(data,regions[code],code,main=i==0))
-        towns.extend(item(town,places[town['code']],town['code'],data['name'],main=i==0) for town in data['towns'])
+        epcis.append(item(data,regions.get(code,0),code,main=i==0))
+        towns.extend(item(town,places.get(town['code'],0),town['code'],data['name'],main=i==0) for town in data['towns'])
     for region in epcis:
         words=region['name'].split()
         region['map_label']=next((word for word in words if word not in ('CA','CC','CU','de','des','du','Communauté','Métropole')),region['name'])
@@ -369,7 +369,17 @@ def project(refs,regions,places,total):
             continue
         town['map_label']=town['name']
         displayed.append(label)
-    return {'commune':towns,'epci':epcis}
+    result={'commune':towns,'epci':epcis}
+    if markers is not None:
+        clusters={}
+        for key,x,y in markers:
+            if not (west<=x<=east and south<=y<=north):continue
+            px,py=xy((x,y))
+            bucket=(round(px/24),round(py/24))
+            cluster=clusters.setdefault(bucket,{'x':px,'y':py,'ids':[]})
+            cluster['ids'].append(key)
+        result['pins']=list(clusters.values())
+    return result
 
 
 def refresh_later(path,codes,*,refresh_directory=True):

@@ -330,11 +330,19 @@
     function select(animation, identity, previous, previousSlot) {
       const [value, feedback] = form(__oflT_65ea7041("Pour qui réservez-vous ?"));
       value.appendChild(node('p', '', __oflT_65ea7041("Une place par personne. Une personne non autonome doit participer avec un responsable rattaché à son compte.")));
+      const maximum=identity.booking_quota?.maximum;
+      if(Number.isSafeInteger(maximum))value.appendChild(node('p','',
+        __oflT_65ea7041(identity.booking_quota.includes_waitlist?'Les inscriptions en liste d’attente sont incluses.':'La liste d’attente ne compte pas avant qu’une place vous soit proposée.')));
       identity.participants.forEach(person => {
         const label = node('label', 'openfablab-family-person');
         const box = node('input');box.type = 'checkbox';box.name = 'participants';box.value = person.key;
         box.checked = (previous || []).includes(person.key);
-        label.appendChild(box);label.appendChild(node('span', '', person.name + ' · ' + __oflT_65ea7041(person.label)));value.appendChild(label);
+        const info=node('span', '', person.name + ' · ' + __oflT_65ea7041(person.label));
+        if(Number.isSafeInteger(maximum)&&Number.isSafeInteger(person.quota?.active)&&Number.isSafeInteger(person.quota?.remaining)){
+          info.appendChild(node('small','openfablab-quota-hint',__oflT_65ea7041('Réservations actives')+' : '+person.quota.active+' / '+maximum+
+              ' · '+__oflT_65ea7041('Places restantes dans le quota')+' : '+person.quota.remaining));
+        }
+        label.appendChild(box);label.appendChild(info);value.appendChild(label);
       });
       let slots;
       if (animation.booking_mode === 'slots') {
@@ -354,6 +362,13 @@
       const names = node('ul');
       identity.participants.filter(person => selected.includes(person.key)).forEach(person => names.appendChild(node('li', '', person.name)));
       value.appendChild(names);
+      let guardian;
+      if(identity.guardian_waitlist===true&&mode==='waiting'&&selected.length===1){
+        const label=node('label','openfablab-family-person');
+        guardian=node('input');guardian.type='checkbox';
+        label.append(guardian,node('span','',__oflT_65ea7041('Inscrire seulement l’enfant en attente : son responsable est déjà confirmé sur ce créneau.')));
+        value.appendChild(label);
+      }
       value.appendChild(node('p', '', selected.length + __oflT_65ea7041(" place(s) demandée(s). Tout le groupe sera confirmé ou mis en attente ensemble.")));
       const consent = node('label', 'openfablab-family-person');
       const checkbox = node('input');checkbox.type = 'checkbox';checkbox.required = true;
@@ -367,7 +382,8 @@
         feedback.textContent = __oflT_65ea7041("Vérification en cours…");
         try {
           const result = await call('reserve', {environment, service_id: animation.service_id, token: identity.token,
-            participants: selected, slot_uuid: slot, request_key: requestKey, consent: true});
+            participants: selected, slot_uuid: slot, request_key: requestKey, consent: true,
+            ...(guardian?.checked?{guardian_waitlist:true}:{})});
           receipt(result);
           await refresh();
         } catch (error) {feedback.textContent = __oflT_65ea7041(error.message);submit.disabled = false;back.disabled = false;}
@@ -378,6 +394,10 @@
       const single = result.count === 1;
       const [value] = form(result.status === 'confirmed' ? __oflT_65ea7041("Réservation confirmée") : __oflT_65ea7041("Inscription en liste d’attente confirmée"),result.status);
       value.classList.add('openfablab-receipt','is-'+result.status);
+      if(result.status==='waitlisted'&&result.guardian_waitlist===true){
+        value.appendChild(node('p','',__oflT_65ea7041('Seul l’enfant est en attente. La place confirmée du responsable est conservée. Aucune place n’est garantie.')));
+        return;
+      }
       value.appendChild(node('p', '', result.count + (single ? __oflT_65ea7041(" place demandée. ") : __oflT_65ea7041(" participants. ")) + (result.status === 'confirmed' ? single ? __oflT_65ea7041("Votre inscription est confirmée.") : __oflT_65ea7041("Tous sont inscrits ensemble.") : __oflT_65ea7041("Aucune place n’est encore confirmée. Une proposition sera envoyée par e-mail si tout le groupe peut être accueilli."))));
       if(result.status==='confirmed'&&result.calendar)window.OpenFabLabPublicI18n?.calendar(value,result.calendar);
     }

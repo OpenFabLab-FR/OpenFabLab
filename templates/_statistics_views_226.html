@@ -8,16 +8,17 @@
 {% endmacro %}
 {% macro comparison(keys,title) %}
 <section class="admin-section"><h2>{{ _(title) }}</h2>
-<ul class="ofl-stat-comparison">
+<div class="ofl-228-comparison"><table>
+<thead><tr>{% for header in ['Indicateur','Période analysée','Référence','Écart','Évolution'] %}<th scope="col">{{ _(header) }}</th>{% endfor %}</tr></thead><tbody>
 {% for key in keys %}
   {% set change=result.deltas[key] %}
-  <li><strong>{{ _(metrics[key] if key!='presence_minutes' else 'Temps de présence') }}</strong>
-  <dl><div><dt>Période analysée</dt><dd>{{ duration(a[key]) if key=='presence_minutes' else number(a[key]) }}</dd></div>
-  <div><dt>Référence</dt><dd>{{ duration(b[key]) if key=='presence_minutes' else number(b[key]) }}</dd></div>
-  <div><dt>Écart</dt><dd>{% if change.difference is not none and change.difference>0 %}+{% endif %}{{ duration(change.difference) if key=='presence_minutes' else number(change.difference) }}</dd></div>
-  <div><dt>Évolution</dt><dd>{{ '+' if change.percent is not none and change.percent>0 else '' }}{{ rate(change.percent) }}</dd></div></dl></li>
+  <tr><th scope="row">{{ _(metrics[key] if key!='presence_minutes' else 'Temps de présence') }}</th>
+  <td data-label="{{ _('Période analysée') }}">{{ duration(a[key]) if key=='presence_minutes' else number(a[key]) }}</td>
+  <td data-label="{{ _('Référence') }}">{{ duration(b[key]) if key=='presence_minutes' else number(b[key]) }}</td>
+  <td data-label="{{ _('Écart') }}">{% if change.difference is not none and change.difference>0 %}+{% endif %}{{ duration(change.difference) if key=='presence_minutes' else number(change.difference) }}</td>
+  <td data-label="{{ _('Évolution') }}">{{ '+' if change.percent is not none and change.percent>0 else '' }}{{ rate(change.percent) }}</td></tr>
 {% endfor %}
-</ul></section>
+</tbody></table></div></section>
 {% endmacro %}
 
 <nav class="ofl-stat-nav" aria-label="Vues des bilans">
@@ -45,8 +46,11 @@
 {{ facts_rows([('Comptes inscrits',number(a.registered)),('Comptes actifs',number(a.active))]) }}
 </section></div>
 {{ comparison(['identified','anonymous','people','new_accounts','presence_minutes','animation_attendance'],'Comparaison détaillée') }}
+<section class="admin-section"><h2>{{ _('Bénévolat') }}</h2><p>{{ _('Consultez les passages et les associations aux animations sans les assimiler à des heures de bénévolat.') }}</p>
+<a class="admin-button secondary compact" href="{{ url_for('admin_statistical_periods',vue='benevoles',**common) }}">{{ _('Voir le bilan des bénévoles') }}</a></section>
 <details class="admin-section ofl-stat-method"><summary>Comprendre les indicateurs</summary>
 <p>Les passages totaux réunissent les passages identifiés et les visites anonymes à la borne. Une participation à une animation ne crée aucun passage supplémentaire.</p>
+<p>{{ _('Exemple : une personne vient trois fois au FabLab. Ce sont trois passages et un seul usager unique identifié.') }}</p>
 <p>Le temps de présence provient des sessions terminées. Une référence à zéro ne permet pas de calculer une évolution relative.</p></details>
 
 {% elif view=='fidelisation' %}
@@ -64,8 +68,25 @@
 {{ comparison(['first_visits','returning','regular','visits_per_person'],'Comparer la fidélisation') }}
 <details class="admin-section ofl-stat-method"><summary>Comprendre les indicateurs</summary>
 <p>Un usager est compté comme revenu s’il est déjà venu avant la période ou s’il a effectué au moins deux passages pendant celle-ci. Une première fréquentation est le premier passage enregistré.</p>
+<p>{{ _('Le nombre moyen de passages divise les passages identifiés par le nombre d’usagers identifiés. Par exemple, six passages de deux personnes donnent une moyenne de trois.') }}</p>
 <p>{{ _('Seuil de fréquentation régulière : {0} passages.',regular) }}</p></details>
 
+{% elif view=='benevoles' %}
+<section class="admin-section"><h2>{{ _('Présence et interventions bénévoles') }}</h2>
+<p class="form-help">{{ current_label }} · {{ _('La présence au FabLab n’est pas une mesure du temps de bénévolat.') }}</p>
+{% if volunteer_choices %}
+<form method="get" action="{{ url_for('admin_statistical_periods') }}" class="compact-form">
+<input type="hidden" name="vue" value="benevoles">
+{% for name,value in common.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+<label class="form-field"><span>{{ _('Bénévole') }}</span><select name="benevole"><option value="">{{ _('Ensemble des bénévoles') }}</option>
+{% for person in volunteer_choices %}<option value="{{ person.id }}"{% if person.id==volunteer_person %} selected{% endif %}>{{ person.first_name }} {{ person.last_name }}</option>{% endfor %}</select></label>
+<button class="admin-button secondary compact">{{ _('Afficher') }}</button>
+</form>
+{% endif %}
+{{ facts_rows([('Passages identifiés',number(volunteers.visits)),('Durée des sessions terminées',duration(volunteers.minutes)),
+    ('Animations avec intervenant bénévole associé',number(volunteers.animations)),('Associations à des animations',number(volunteers.associations))]) }}
+<p class="form-help">{{ _('Les associations aux animations ne prouvent pas la présence de l’intervenant. Aucun temps de mission n’est déduit. Les petits groupes sont masqués dans les totaux.') }}</p>
+</section>
 {% else %}
 {% set s=popularity.summary %}{% set previous=animation_reference.summary %}
 <p class="ofl-stat-notice">Animations · Toutes catégories. Le filtre d’usagers ne s’applique pas à cette vue.</p>
@@ -111,5 +132,6 @@
 </div></section>
 <details class="admin-section ofl-stat-method"><summary>Comprendre les indicateurs</summary>
 <p>L’occupation réelle compare les présences constatées à la capacité des animations terminées dont la capacité est connue. Le taux de présence ne compare que les réservations dont le statut de présence est renseigné.</p>
+<p>{{ _('Exemple : pour dix places, six réservations donnent un taux de 60 %. Cinq inscrits présents et trois participants non inscrits donnent une occupation de 80 %.') }}</p>
 <p>Les délais commencent à l’ouverture programmée des inscriptions. Le premier remplissage inclut les places temporairement retenues. Sans jalon enregistré, aucun délai n’est estimé.</p></details>
 {% endif %}

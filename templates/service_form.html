@@ -5,6 +5,7 @@
 {% block body_class %}admin-page{% endblock %}
 {% block page_scripts %}
 <link rel="stylesheet" href="{{ url_for('static',filename='registration-225.css') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='operations-228.css') }}">
 <script defer src="{{ url_for('static',filename='name-picker.js') }}"></script>
 {% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('admin_services') }}">← Activités</a>{% endblock %}
@@ -84,6 +85,7 @@
     </details>
     <div class="form-actions"><button class="admin-button primary" type="submit">{% if service %}Enregistrer les modifications{% else %}Ajouter l’animation{% endif %}</button><a class="admin-button secondary" href="{{ url_for('admin_services') }}">Annuler</a></div>
 </form>
+{% if preparation %}{% include '_animation_preparation.html' %}{% endif %}
 {% if service and admin_access_role == 'admin' %}<details class="service-delete-disclosure"><summary><span aria-hidden="true">⌫</span> Supprimer cette animation</summary><p>Cette action est définitive et retire l’animation des statistiques.</p><form method="post" action="{{ url_for('admin_delete_service',service_id=service.id) }}" class="inline-confirmation-form"><label for="delete-service">Saisissez SUPPRIMER</label><input id="delete-service" name="confirmation" type="text" autocomplete="off" required><button class="admin-button danger" type="submit">Supprimer</button></form></details>{% endif %}
 <script type="application/json" id="existing-slot-capacities">{{ (slot_capacities or [])|tojson }}</script>
 <script src="{{ url_for('static', filename='animation-slots.js') }}" defer></script>

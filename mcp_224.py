@@ -6,9 +6,13 @@ import openfablab_mcp as mcp
 
 PRIVATE=('animations.notes.edit','animations.speakers.edit')
 MAINTENANCE=('maintenance.intervention.edit','maintenance.plan.edit')
+PROFILES=('resources.profile.edit',)
 
 
 def state(db,action,target,fields,*,operation_id=None):
+    if action in PROFILES:
+        from resource_profile_mcp import state as profile
+        return profile(db,target)
     if action in PRIVATE:
         row=mcp.service_row(db,target)
         return {'animation':{'title':row['title']},'organization':organization.state(db,target)}
@@ -24,6 +28,9 @@ def state(db,action,target,fields,*,operation_id=None):
 
 def apply(db,action,target,before,fields,*,key=None):
     try:
+        if action in PROFILES:
+            from resource_profile_mcp import apply as profile
+            return profile(db,target,before,fields),None
         if action in PRIVATE:
             old=before['organization']
             if action=='animations.notes.edit':
@@ -60,6 +67,9 @@ def apply(db,action,target,before,fields,*,key=None):
 
 def undo(db,action,target,before,after):
     try:
+        if action in PROFILES:
+            from resource_profile_mcp import undo as profile
+            return profile(db,target,before,after)
         if action in PRIVATE:
             old=before['organization'];latest=after['organization']
             restored=organization.save(db,target,old['notes'],old['speakers'],latest['revision'])

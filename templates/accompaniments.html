@@ -1,0 +1,173 @@
+{% extends 'base.html' %}
+{% from '_statistics_226.html' import number, duration %}
+{% from '_summary_icons.html' import icon %}
+{% block title %}{{ _(title) }} · OpenFabLab{% endblock %}
+{% block body_class %}admin-page operations-page support-page{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='operations-228.css') }}"><link rel="stylesheet" href="{{ url_for('static',filename='accompaniments.css') }}"><script defer src="{{ url_for('static',filename='accompaniments.js') }}"></script>{% endblock %}
+
+{% macro selection(label,name,items,value,blank='',required=false) %}
+<label class="form-field"><span>{{ _(label) }}{% if required %} *{% endif %}</span><select name="{{ name }}"{% if required %} required{% endif %}>
+{% if blank %}<option value="">{{ _(blank) }}</option>{% endif %}
+{% for id,name in items %}<option value="{{ id }}"{% if id|string==value|string %} selected{% endif %}>{{ _(name) }}</option>{% endfor %}
+</select></label>
+{% endmacro %}
+{% macro field(label,name,value='',kind='text',limit=180,required=false) %}
+<label class="form-field"><span>{{ _(label) }}{% if required %} *{% endif %}</span><input name="{{ name }}" type="{{ kind }}" maxlength="{{ limit }}" value="{{ value if value is not none else '' }}"{% if required %} required{% endif %}></label>
+{% endmacro %}
+{% macro area(label,name,value='',limit=4000) %}
+<label class="form-field"><span>{{ _(label) }}</span><textarea name="{{ name }}" maxlength="{{ limit }}" rows="3">{{ value or '' }}</textarea></label>
+{% endmacro %}
+{% macro post_fields(values) %}
+<input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="revision" value="{{ values.get('revision','') }}">
+{% endmacro %}
+{% macro choices(items,selected='',active_only=true) -%}
+{% for item in items if item.active or not active_only or item.key==selected %}<option value="{{ item.key }}"{% if item.key==selected %} selected{% endif %}>{{ _(item.name) }}{% if not item.active %} · {{ _('Inactif') }}{% endif %}</option>{% endfor %}
+{%- endmacro %}
+{% macro categories_picker(selected) %}
+<fieldset class="support-picks"><legend>{{ _('Catégories d’accompagnement') }}</legend>
+{% for entry in taxonomy.category if entry.active or entry.key in selected %}
+<label class="checkbox-field"><input name="categories" type="checkbox" value="{{ entry.key }}"{% if entry.key in selected %} checked{% endif %}> <span>{{ _(entry.name) }}</span></label>
+{% endfor %}</fieldset>
+{% endmacro %}
+{% macro bars(title,counts,note='') %}
+<section class="admin-section"><h2>{{ _(title) }}</h2>{% if note %}<p class="form-help">{{ _(note) }}</p>{% endif %}
+<ul class="support-bars">{% for name,count in counts.items() %}
+  <li><span>{{ _(name) }}</span><strong>{{ count }}</strong><meter min="0" max="{{ counts.values()|max or 1 }}" value="{{ count }}" aria-hidden="true"></meter></li>
+{% else %}<li>{{ _('Aucune donnée sur cette période.') }}</li>{% endfor %}</ul></section>
+{% endmacro %}
+{% macro entry(item,with_structure=false) %}
+<li class="support-entry" id="echange-{{ item.id }}"><i aria-hidden="true">{{ icon('activity') }}</i>
+<div><h3>{{ item.subject }}</h3>
+{% if with_structure %}<p><a href="{{ url_for('accompaniments.structure',key=item.structure_id) }}" class="admin-button secondary compact">{{ item.structure_name }}</a></p>{% endif %}
+<p class="form-help">{{ item.exchanged_on|date_fr }} · {{ _(item.channel_name) }} · {{ _(directions[item.direction]) }}{% if item.minutes is not none %} · {{ duration(item.minutes) }}{% endif %}</p>
+{% if item.answer %}<p class="support-text">{{ item.answer }}</p>{% endif %}
+{% if item.result %}<p class="support-text">{{ item.result }}</p>{% endif %}
+<span class="status-badge">{{ item.project_title or _('Sans projet') }}</span>
+{% if not with_structure %}
+<p class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('accompaniments.exchange',key=item.id) }}">{{ _('Modifier l’échange') }}</a>
+{% if not item.project_id %}<a class="admin-button secondary compact" href="{{ url_for('accompaniments.project_view',structure_id=item.structure_id,echange=item.id) }}">{{ _('Créer le projet') }}</a>{% endif %}</p>
+{% endif %}
+</div></li>
+{% endmacro %}
+
+{% block content %}
+<div class="support-heading content-heading"><div><p class="eyebrow">{{ _('Activités') }}</p><h1>{{ _(title) }}</h1><p>{{ _('Les sollicitations des acteurs du territoire et l’aide apportée par le FabLab.') }}</p></div>
+{% if view not in ('print','internal') %}<a href="{{ url_for('accompaniments.exchange') }}" class="admin-button primary">{{ icon('activity') }} {{ _('Enregistrer un échange') }}</a>{% endif %}</div>
+{% include '_admin_nav.html' %}{% include '_evolution_nav.html' %}
+<nav class="support-nav" aria-label="{{ _('Accompagnements') }}">
+{% set args=(filter_values or {})|dictsort|rejectattr('1','equalto','')|list if filter_values is defined else [] %}
+{% for id,endpoint,label in [('dashboard','index','Synthèse'),('directory','directory','Structures'),('map','map_view','Territoire'),('settings','settings','Catégories')] %}
+<a class="admin-button {{ 'primary' if view==id else 'secondary' }} compact" href="{{ url_for('accompaniments.'~endpoint,debut=start,fin=end,**dict(args)) if id in ('dashboard','map') and start is defined else url_for('accompaniments.'~endpoint) }}"{% if view==id %} aria-current="page"{% endif %}>{{ _(label) }}</a>
+{% endfor %}</nav>
+{% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% endif %}
+
+{% if view in ('dashboard','map') %}
+<section class="admin-section">
+<form class="support-filter" method="get">
+  {{ field('Du','debut',start,'date',required=true) }}{{ field('Au','fin',end,'date',required=true) }}
+  <label class="form-field"><span>{{ _('Type de structure') }}</span><select name="type"><option value="">{{ _('Tous les types') }}</option>{{ choices(taxonomy.type,filter_values.type,false) }}</select></label>
+  <div class="form-actions"><button class="admin-button primary compact">{{ _('Filtrer') }}</button></div>
+  <details class="settings-disclosure support-advanced"{% if filter_values.structure or filter_values.category or filter_values.channel or filter_values.state or filter_values.territory or filter_values.commune %} open{% endif %}><summary>{{ _('Plus de filtres') }}</summary>
+    <div class="support-filter">
+    <label class="form-field"><span>{{ _('Structure') }}</span><select name="structure"><option value="">{{ _('Toutes') }}</option>
+    {% for item in options|default([]) %}<option value="{{ item.id }}"{% if item.id|string==filter_values.structure %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+    {% for kind,label in [('category','Catégorie'),('channel','Mode d’échange')] %}
+      <label class="form-field"><span>{{ _(label) }}</span><select name="{{ kind }}"><option value="">{{ _('Tous') }}</option>{{ choices(taxonomy[kind],filter_values[kind],false) }}</select></label>
+    {% endfor %}
+    {{ selection('État du projet','state',project_states.items(),filter_values.state,'Tous les états') }}
+    {{ selection('Territoire','territory',scopes.items(),filter_values.territory,'Tous les territoires') }}
+    {{ selection('Commune','commune',data.commune_choices if data else [],filter_values.commune,'Toutes les communes') }}
+    </div>
+  </details>
+{% if view=='map' %}{{ selection('Affichage','mode',[('commune','Par commune'),('site','Établissements vérifiés')],mode,'') }}{% endif %}
+</form></section>
+{% endif %}
+
+{% if view=='dashboard' and data %}
+<section class="annual-summary-grid support-metrics" aria-label="{{ _('Indicateurs des accompagnements') }}">
+{% for key,label in metrics %}<article><strong>{{ number(data.counts[key]) }}</strong><span>{{ _(label) }}</span>
+<details class="support-definition"><summary aria-label="{{ _(label) }} · {{ _('Définition') }}">ⓘ</summary><p>{{ _(definitions[key]) }}</p></details></article>{% endfor %}
+</section>
+<section class="admin-section support-heading">
+  <div><h2>{{ _('Bilan descriptif') }}</h2><p class="form-help">{{ _('Une ligne par projet ou demande indépendante.') }}</p></div>
+  <div class="form-actions">
+    <a class="admin-button secondary compact" href="{{ url_for('accompaniments.internal',debut=start,fin=end,**dict(args)) }}">{{ _('Aperçu du bilan interne') }}</a>
+    <a class="admin-button secondary compact" href="{{ url_for('accompaniments.export',kind='descriptive',debut=start,fin=end,**dict(args)) }}">{{ _('Exporter le CSV') }}</a>
+  </div>
+  <div class="support-full">
+  {% include '_support_descriptions.html' %}
+  {% if not descriptions %}<p>{{ _('Aucun échange sur cette période.') }}</p><a class="admin-button primary compact" href="{{ url_for('accompaniments.exchange') }}">{{ _('Enregistrer un échange') }}</a>{% endif %}
+  <details class="settings-disclosure"><summary>{{ _('Autres exports') }}</summary><div class="form-actions">
+  {% for name,label in [('structures','Structures (CSV)'),('exchanges','Échanges (CSV)'),('projects','Projets (CSV)')] %}
+    <a class="admin-button secondary compact" href="{{ url_for('accompaniments.export',kind=name,debut=start,fin=end,**dict(args)) }}">{{ _(label) }}</a>{% endfor %}
+    <a class="admin-button secondary compact" href="{{ url_for('accompaniments.summary',debut=start,fin=end,**dict(args)) }}">{{ _('Synthèse de diffusion') }}</a>
+  </div></details></div>
+</section>
+{% if descriptions %}
+<div class="support-grid">
+  {% if data.categories %}{{ bars('Principaux besoins',data.categories,'Un échange peut avoir plusieurs catégories.') }}{% endif %}
+  <section class="admin-section"><h2>{{ _('Rayonnement territorial') }}</h2>
+    <dl>{% for key,label in scopes.items() %}<div><dt>{{ _(label) }}</dt><dd>{{ data.territories[key] }}</dd></div>{% endfor %}</dl>
+    <a class="admin-button secondary compact" href="{{ url_for('accompaniments.map_view',debut=start,fin=end,**dict(args)) }}">{{ _('Voir la carte') }}</a>
+  </section>
+</div>
+{% endif %}
+{% elif view=='internal' and data %}
+<section class="admin-section support-print"><div class="support-heading"><div><p class="eyebrow">{{ _('Bilan interne') }}</p><h2>{{ _('Bilan des accompagnements') }}</h2><p>{{ start|date_fr }} – {{ end|date_fr }}</p></div><div class="form-actions support-print-controls">
+<a class="admin-button secondary compact" href="{{ url_for('accompaniments.index',debut=start,fin=end,**dict(args)) }}">{{ _('Retour') }}</a>
+<a class="admin-button secondary compact" href="{{ url_for('accompaniments.internal',debut=start,fin=end,photos='0' if include_photos else '1',**dict(args)) }}">{{ _('Retirer les photos du bilan') if include_photos else _('Inclure les photos privées des projets') }}</a>
+<button type="button" class="admin-button primary compact" data-support-print>{{ _('Imprimer / PDF') }}</button></div></div>
+<dl>{% for key,label in metrics %}<div><dt>{{ _(label) }}</dt><dd>{{ data.counts[key] }}</dd></div>{% endfor %}</dl>
+{% include '_support_descriptions.html' %}</section>
+{% elif view=='print' and diffusion %}
+<section class="admin-section support-print"><h2>{{ _('Synthèse de diffusion') }}</h2>
+  <p>{{ diffusion.start|date_fr }} – {{ diffusion.end|date_fr }}</p>
+  <p>{{ _(diffusion.definition) }}</p>
+  <dl>{% for key,label in diffusion_metrics if key in diffusion.counts %}{% set band=diffusion.counts[key] %}
+    <div><dt>{{ _(label) }}</dt><dd>{{ band[0] ~ '–' ~ band[1] if band else _('Non diffusé') }}</dd></div>{% endfor %}</dl>
+  <h3>{{ _('Catégories d’accompagnement') }}</h3>
+  <dl>{% for label,band in breakdown.categories.items() %}<div><dt>{{ _(label) }}</dt><dd>{{ band[0] }}–{{ band[1] }}</dd></div>
+  {% else %}<div><dt>{{ _('Effectifs insuffisants pour la diffusion') }}</dt><dd>—</dd></div>{% endfor %}</dl>
+  <h3>{{ _('Rayonnement territorial') }}</h3>
+  <dl>{% for key,band in breakdown.territories.items() %}<div><dt>{{ _(scopes[key]) }}</dt><dd>{{ band[0] }}–{{ band[1] }}</dd></div>
+  {% else %}<div><dt>{{ _('Effectifs insuffisants pour la diffusion') }}</dt><dd>—</dd></div>{% endfor %}</dl>
+  <p>{{ _('Les chiffres sont regroupés par tranches. Aucun détail nominatif ni aucune localisation précise ne figure dans cette synthèse.') }}</p>
+  <button type="button" class="admin-button secondary" data-support-print>{{ _('Imprimer') }}</button>
+</section>
+{% elif view=='directory' %}
+<section class="admin-section"><div class="support-heading"><h2>{{ _('Répertoire des structures') }}</h2>
+  <a class="admin-button primary compact" href="{{ url_for('accompaniments.edit_structure') }}">{{ _('Ajouter une structure') }}</a></div>
+  <form method="get" class="support-filter">
+    {{ field('Rechercher par nom ou commune','q',query,'search',120) }}
+    <label class="form-field"><span>{{ _('Type de structure') }}</span><select name="type"><option value="">{{ _('Tous les types') }}</option>{{ choices(taxonomy.type,type_filter,false) }}</select></label>
+    <div class="form-actions"><button class="admin-button secondary compact">{{ _('Rechercher') }}</button></div>
+  </form>
+  <ul class="support-directory">
+  {% for item in items %}<li><div><h3>{{ item.name }}</h3><span class="status-badge">{{ _(item.type_name) }}</span></div>
+    <span>{{ item.city or _('Commune non renseignée') }}</span><span>{{ _('{0} échange' if item.exchanges==1 else '{0} échanges',item.exchanges) }} · {{ _('{0} projet' if item.projects==1 else '{0} projets',item.projects) }}</span>
+    <span>{{ item.latest|date_fr if item.latest else '—' }}</span><a class="admin-button secondary compact" href="{{ url_for('accompaniments.structure',key=item.id) }}">{{ _('Ouvrir la fiche') }}</a></li>
+  {% else %}<li>{{ _('Aucune structure trouvée.') }}</li>{% endfor %}</ul>
+</section>
+{% elif view=='structure' %}
+<section class="admin-section support-heading"><div><h2>{{ item.name }}</h2><p>{{ item.city or _('Commune non renseignée') }}{% if item.epci_name %} · {{ item.epci_name }}{% endif %} · {{ _(scopes[item.scope]) }}</p></div>
+<div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('accompaniments.edit_structure',key=item.id) }}">{{ _('Modifier la structure') }}</a>
+<a class="admin-button primary compact" href="{{ url_for('accompaniments.exchange',structure_id=item.id) }}">{{ _('Enregistrer un échange') }}</a></div></section>
+<div class="support-grid support-split">
+<section class="admin-section"><h2>{{ _('Historique des échanges') }}</h2>
+  <div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('accompaniments.structure',key=item.id) }}">{{ _('Tous') }}</a><a class="admin-button secondary compact" href="{{ url_for('accompaniments.structure',key=item.id,sans_projet='1') }}">{{ _('Sans projet') }}</a></div>
+  <ol class="support-timeline">{% for exchange in history %}{{ entry(exchange) }}{% else %}<li>{{ _('Aucun échange dans cette vue.') }}</li>{% endfor %}</ol>
+</section>
+<section class="admin-section"><h2>{{ _('Projets associés') }}</h2>
+  <ul class="support-projects">{% for project in projects %}<li><h3>{{ project.title }}</h3>
+    <span class="status-badge">{{ _(project_states[project.state]) }}</span>
+    {% if project.result %}<p class="support-text">{{ project.result }}</p>{% endif %}
+    <p>{{ _('{0} échanges',project.exchanges) }}</p>
+    <a class="admin-button secondary compact" href="{{ url_for('accompaniments.project_view',structure_id=item.id,key=project.id) }}">{{ _('Ouvrir le projet') }}</a>
+  </li>{% endfor %}</ul>
+  <div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('accompaniments.project_view',structure_id=item.id) }}">{{ _('Nouveau projet') }}</a><a class="admin-button secondary compact" href="{{ url_for('accompaniments.exchange',structure_id=item.id,projet=1) }}">{{ _('Projet et premier échange') }}</a></div>
+  <details class="settings-disclosure"><summary>{{ _('Fiche privée') }}</summary><p>{{ item.address }} {{ item.postal }} {{ item.city }}</p><p>{{ item.siret or '' }}</p><p>{{ item.contact }}</p><p class="support-text">{{ item.notes }}</p></details>
+</section></div>
+{% elif view in ('edit_structure','exchange','project','settings','map') %}
+{% include '_accompaniments_forms.html' %}
+{% endif %}
+{% endblock %}

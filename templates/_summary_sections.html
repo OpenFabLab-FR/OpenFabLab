@@ -2,10 +2,11 @@
 {% macro entry(item, kind, extra=false) -%}
 <a class="v215-summary-link overview-entry" data-summary-kind="{{ item.kind }}" href="{{ item.url }}"{% if extra %} data-overview-extra hidden{% endif %}>
     <i class="summary-entry-icon">{{ icon(item.kind) }}</i>
-    <span class="summary-entry-copy"><strong>{{ item.title }}</strong>{% if item.detail %}<small>{{ item.detail }}</small>{% endif %}{% if item.hint %}<small>{{ item.hint }}</small>{% endif %}
+    <span class="summary-entry-copy"><strong>{{ item.title }}</strong>{% if item.detail and item.detail != item.title %}<small>{{ item.detail }}</small>{% endif %}{% if item.hint %}<small>{{ item.hint }}</small>{% endif %}
     {% if item.person %}<small class="summary-identity">{{ item.person }}</small>{% endif %}
     {% if item.late %}<small class="summary-due">En retard</small>{% elif item.tentative %}<small class="summary-tentative">Prévisionnel</small>{% endif %}</span>
     {% if kind == 'task' %}{% if item.count is not none %}<b class="v215-summary-number">{{ item.count }}</b>{% endif %}
+    {% elif kind == 'upcoming' %}{% if item.hour %}<time datetime="{{ item.date }}">{{ item.hour }}</time>{% endif %}
     {% elif kind != 'grouped' %}<time datetime="{{ item.date }}">{{ item.display if item.display else (item.date|date_fr if item.date|length==10 else item.date|paris_datetime) }}</time>{% endif %}
     <i class="overview-entry-arrow">{{ icon('chevron') }}</i>
 </a>
@@ -36,7 +37,9 @@
   </div>
   <section class="admin-section overview-panel" aria-labelledby="overview-upcoming-title" data-overview-upcoming>
     <div class="section-heading"><h2 id="overview-upcoming-title"><i class="overview-icon">{{ icon('calendar') }}</i> Prochainement</h2></div>
-    {% for item in summary.upcoming %}{{ entry(item, 'upcoming', loop.index > 6) }}
+    {% for day,items in summary.upcoming|groupby('day') %}
+      <h3 class="ofl-overview-day"><time datetime="{{ day }}">{{ day|date_fr }}</time></h3>
+      {% for item in items %}{{ entry(item, 'upcoming') }}{% endfor %}
     {% else %}<div class="overview-empty">{{ icon('empty') }}<div><strong>Pas d’échéance dans les prochains jours</strong><p>Animations, remises de matériel et rappels à venir.</p></div></div>{% endfor %}
     <p class="overview-calendar-link"><a class="admin-button secondary compact" href="{{ url_for('evolution.calendar') }}">Voir tous les événements</a></p>
   </section>

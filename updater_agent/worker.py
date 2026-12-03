@@ -176,6 +176,8 @@ def main():
     parser.add_argument('--cold',action='store_true')
     parser.add_argument('--prepared-copy',action='store_true')
     parser.add_argument('--diagnostic-id')
+    parser.add_argument('--capture-expirations',action='store_true')
+    parser.add_argument('--started',type=int)
     args=parser.parse_args()
     if args.diagnostic_id is not None and not re.fullmatch('[0-9a-f]{32}',args.diagnostic_id):parser.error('DIAGNOSTIC_ID_INVALID')
     database=Path(args.database);output=Path(args.output)
@@ -194,7 +196,7 @@ def main():
             sys.path.insert(0,args.runtime)
         # No application messages/tracebacks can leak secrets into Docker logs.
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
-            if args.operation=='snapshot':result=snapshot(database,args.schema)
+            if args.operation=='snapshot':result=snapshot(database,args.schema,capture_expirations=args.capture_expirations)
             elif args.operation=='probe':result=probe(database.parent,Path(args.destination),Path(args.runtime),manifest,args.prepared_copy)
             elif args.operation=='probe-copy':
                 destination=Path(args.destination)
@@ -203,7 +205,7 @@ def main():
                 result=dict(success=True,schema=value['schema'])
             elif args.operation=='migrate':result=migrate(database,Path(args.runtime),before,manifest)
             elif args.operation=='compare':result=compare_before_open(database,before,manifest)
-            elif args.operation=='compare-live':result=compare_live(database,before)
+            elif args.operation=='compare-live':result=compare_live(database,before,started=args.started)
             elif args.operation=='write-preflight':result=write_preflight(database,Path(args.project),Path(args.destination),output.parent)
             else:result=backup(database.parent,Path(args.destination),Path(args.project),args.version,args.schema,cold=args.cold,compose=args.compose,override=args.override)
         with step('OUTPUT_PERSIST'):

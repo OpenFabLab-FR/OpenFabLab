@@ -1,0 +1,3 @@
+{% if booking_quota and booking_quota.enabled and booking_quota.admin_override and admin_access_role == 'admin' %}
+<label class="checkbox-field"><input name="quota_override" value="1" type="checkbox"><span>Dérogation au quota de réservations (journalisée)</span></label>
+{% endif %}

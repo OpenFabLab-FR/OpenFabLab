@@ -3,6 +3,7 @@ import json
 from datetime import datetime,timezone,timedelta
 from openfablab import __version__
 from i18n import native
+from outbound_actions import DIAGNOSTIC_WINDOW_SECONDS
 
 def known_timestamp(value):
     try:
@@ -22,8 +23,21 @@ def queue_state(db,environment,now=None):
         CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.state') END AS state
         FROM reservation_outbox WHERE environment=?) SELECT COUNT(*),
         COUNT(CASE WHEN sent_at IS NOT NULL OR (command_type='public_request' AND state IN('confirmed','waitlisted','rejected','cancelled')) THEN 1 END),
-        COUNT(CASE WHEN sent_at IS NULL AND command_type='public_request' AND COALESCE(state,'') NOT IN('confirmed','waitlisted','rejected','cancelled') THEN 1 END) FROM records''',(environment,)).fetchone()
-    counters.update(zip(('legacy','legacy_resolved','legacy_review'),old))
+        COUNT(CASE WHEN sent_at IS NULL AND command_type='public_request' AND COALESCE(state,'') NOT IN('confirmed','waitlisted','rejected','cancelled') THEN 1 END),
+        COUNT(CASE WHEN sent_at IS NULL THEN 1 END) FROM records''',(environment,)).fetchone()
+    counters.update(zip(('legacy','legacy_resolved','legacy_review','legacy_unsent'),old))
+    # Historic private receipts may have been redacted without exposing their
+    # original verdict. Never infer a particular cause from that replacement.
+    recent=dict(db.execute('''SELECT COALESCE(o.outcome,'unknown'),COUNT(*)
+        FROM wordpress_action_receipts r LEFT JOIN wordpress_action_outcomes o
+        USING(environment,action_id)
+        WHERE r.environment=? AND r.created_at>=? AND (
+            o.outcome IS NOT NULL OR CASE WHEN json_valid(r.result_json)
+                THEN json_extract(r.result_json,'$.ok')=0 ELSE 0 END)
+        GROUP BY COALESCE(o.outcome,'unknown')''',
+        (environment,now.timestamp()-DIAGNOSTIC_WINDOW_SECONDS)))
+    business={name:recent.get(name,0) for name in ('capacity','quota','duplicate','closed','eligibility')}
+    incident=db.execute('SELECT active FROM wordpress_sync_incidents WHERE environment=?',(environment,)).fetchone()
     stamp=known_timestamp(row['polled_at']) if row else None
     try:
         parsed=datetime.fromisoformat(stamp.replace('Z','+00:00'))
@@ -32,9 +46,14 @@ def queue_state(db,environment,now=None):
     except (ValueError,TypeError,AttributeError):freshness='unknown'
     return dict(environment=environment,observed_at=stamp,freshness=freshness,
         catalogue_at=known_timestamp(row['catalogue_at']) if row else None,
-        pending=row['pending']+row['processing'] if row and stamp else None,
+        pending=row['pending'] if row and stamp else None,
+        processing=row['processing'] if row and stamp else None,
+        results_at=known_timestamp(row['results_at']) if row else None,
         retrying=row['retrying'] if row and stamp else None,
         failed=row['failed'] if row and stamp else None,
+        business_refusals=sum(business.values()), business=business,
+        technical=recent.get('technical',0), unknown_outcome=recent.get('unknown',0),
+        incident_active=bool(incident and incident[0]),
         error_known=bool(row and row['last_error']),**counters)
 
 def diagnostic(db,now=None,database_path=None):
@@ -68,7 +87,7 @@ def diagnostic(db,now=None,database_path=None):
                 age=(now-datetime.fromisoformat(stamp)).total_seconds()
                 from reservations_sync import sync_interval_seconds
                 fresh=0<=age<=max(240,2*sync_interval_seconds(settings.get('reservation_sync_interval_minutes','1'))+120)
-            state='error' if row['error_known'] else 'observed' if fresh and row['freshness']=='recent' and row['retry_ack']==0 else 'attention'
+            state='error' if row['error_known'] or row['incident_active'] else 'observed' if fresh and row['freshness']=='recent' and row['retry_ack']==0 else 'attention'
             add('wordpress-'+row['environment'],'WordPress '+('Normal' if row['environment']=='production' else 'Test'),state,
                 'Catalogue et relève récents observés.' if state=='observed' else 'Échanges récents incomplets ou erreur connue.',
                 'Vérifiez Normal et Test, HTTPS, l’heure du serveur et la liaison dans Structure. Les refus métier ne prouvent pas une panne.',row['observed_at'])

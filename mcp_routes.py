@@ -42,6 +42,7 @@ ACTIONS = {'animations.create':('＋','Animation créée','create'),
            'animations.publish':('↗','Animation publiée','edit'),
            'animations.unpublish':('↘','Animation retirée de la publication','edit'),
            'resources.edit':('◇','Ressource modifiée','edit'),
+           'resources.profile.edit':('◇','Fiche ressource modifiée','edit'),
            'animations.notes.edit':('✎','Notes internes modifiées','edit'),
            'animations.speakers.edit':('◇','Intervenants modifiés','edit'),
            'maintenance.intervention.edit':('◇','Intervention enregistrée','edit'),
@@ -50,6 +51,7 @@ UNDO_LABELS = {'animations.create':'Création annulée','animations.duplicate':'
                'animations.edit':'Modification annulée','animations.publish':'Publication annulée',
                'animations.unpublish':'Retrait de publication annulé',
                'resources.edit':'Modification de la ressource annulée',
+               'resources.profile.edit':'Fiche ressource restaurée',
                'animations.notes.edit':'Modification des notes annulée',
                'animations.speakers.edit':'Modification des intervenants annulée',
                'maintenance.intervention.edit':'Modification de l’intervention annulée',
@@ -87,7 +89,21 @@ DAY={'type':'string','maxLength':10}
 DATES={'from_date':DAY,'to_date':DAY}
 STATS={**DATES,'reference_from':DAY,'reference_to':DAY,'category':{'type':'string','maxLength':80}}
 RESOURCE_ID={'type':'string','minLength':1,'maxLength':72}
+PROFILE_TEXT={key:{'type':'string','maxLength':size} for key,size in
+              [('manufacturer',120),('model',120),('summary',1600),('manufacturer_url',600),('instructions',1800)]}
+PROFILE_FIELDS=schema(PROFILE_TEXT|{
+    'specs':{'type':'array','maxItems':20,'items':schema({'label':{'type':'string','maxLength':85},
+        'value':{'type':'string','maxLength':180}},('label','value'))},
+    'links':{'type':'array','maxItems':12,'items':schema({'kind':{'type':'string','maxLength':20},'label':{'type':'string','maxLength':100},
+        'url':{'type':'string','maxLength':600},'note':{'type':'string','maxLength':220}},('kind','label','url'))},
+})
 TOOLS = {
+    'accompaniments_annual_statistics': ('accompaniments.statistics',
+        'Tranches agrégées pour une année terminée ou l’instantané autorisé de l’année en cours. Aucun accès aux structures, coordonnées, contacts ou notes.',
+        schema({'year':{'type':'integer','minimum':2000,'maximum':9998},'businesses_only':{'type':'boolean'}},('year',))),
+    'resource_profile_propose':('resources.profile.edit',
+        'Proposer une modification de la fiche déjà publique. Approbation obligatoire. Les listes fournies remplacent celles de leur rubrique.',
+        schema(MUTATION|{'resource_id':RESOURCE_ID,'fields':PROFILE_FIELDS},('request_key','resource_id','fields'))),
     'animations_list': ('animations.read', 'Chercher les animations sur une période donnée.',
         schema({'from_date':{'type':'string','maxLength':10},'to_date':{'type':'string','maxLength':10},
                 'query':{'type':'string','maxLength':100},'limit':{'type':'integer','minimum':1,'maximum':50}},('from_date','to_date'))),
@@ -144,13 +160,14 @@ TOOLS = {
             ('request_key','resource_id','fields'))),
 }
 READ_TOOLS = {'animations_list','animation_details','animation_prepare','resources_list','resource_details','summary_indicators','summary_tasks',
-              'statistics_period','statistics_territorial','calendar_availability','animation_internal_notes','animation_speakers','maintenance_operations'}
+              'statistics_period','statistics_territorial','calendar_availability','animation_internal_notes','animation_speakers','maintenance_operations',
+              'accompaniments_annual_statistics'}
 
 
 def validate(data, spec, name='arguments'):
     kind=spec['type']
     valid=(type(data) is dict if kind=='object' else type(data) is int if kind=='integer'
-           else type(data) is bool if kind=='boolean' else type(data) is str)
+           else type(data) is bool if kind=='boolean' else type(data) is list if kind=='array' else type(data) is str)
     if valid and kind=='object':
         for key in spec['required']:
             if key not in data:
@@ -160,6 +177,10 @@ def validate(data, spec, name='arguments'):
             for key,value in data.items():validate(value,spec['properties'][key],key)
     elif valid and kind=='integer':
         valid=spec['minimum']<=data<=spec['maximum']
+    elif valid and kind=='array':
+        valid=len(data)<=spec['maxItems']
+        if valid:
+            for value in data:validate(value,spec['items'],name)
     elif valid and kind=='string':
         valid=(spec.get('minLength',0)<=len(data)<=spec.get('maxLength',5000) and
                not any(ord(ch)<32 and ch not in '\n\r\t' or 0xD800<=ord(ch)<=0xDFFF for ch in data))
@@ -399,6 +420,8 @@ def register(app, core):
         if scope=='resources.edit':return mcp.setting(db,'module_maintenance','0')=='1'
         if scope.startswith('maintenance.'):return mcp.setting(db,'module_maintenance','0')=='1'
         if scope.startswith('statistics.'):return loaded.get('frequency')
+        if scope=='accompaniments.statistics':
+            return loaded.get('activities') and loaded.get('accompaniments') and mcp.setting(db,'support_mcp_aggregate','0')=='1'
         if scope.startswith('resources.'):return loaded.get('resources') or mcp.setting(db,'module_maintenance','0')=='1'
         return True
 
@@ -438,6 +461,9 @@ def register(app, core):
             elif name in ('statistics_period','statistics_territorial'):
                 from mcp_224 import statistics
                 result=statistics(db,args,territory=name=='statistics_territorial')
+            elif name=='accompaniments_annual_statistics':
+                from accompaniments_reporting import mcp_year
+                result=mcp_year(db,args['year'],args.get('businesses_only',False))
             elif name=='calendar_availability':
                 from mcp_224 import calendar
                 result=calendar(db,args,core)

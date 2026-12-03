@@ -1,17 +1,38 @@
 {% extends 'base.html' %}{% from '_evolution_fields.html' import csrf,field,check,order_controls %}
 {% block title %}Ressources · OpenFabLab{% endblock %}{% block body_class %}admin-page{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='operations-228.css') }}"><script defer src="{{ url_for('static',filename='resource-directory-228.js') }}"></script>{% endblock %}
 {% block content %}
 <section class="content-heading"><p class="eyebrow">Activités</p><h1>Ressources</h1><p>Configurez le matériel, les espaces et les ressources utiles à votre FabLab. Le catalogue de location existant est conservé.</p></section>
 {% include '_admin_nav.html' %}{% include '_evolution_nav.html' %}
-<form method="get" class="compact-form resource-archive-filter"><label class="checkbox-field"><input type="checkbox" name="archived" value="1" {% if show_archived %}checked{% endif %} onchange="this.form.submit()"> Afficher les ressources archivées</label><noscript><button class="admin-button secondary compact">Afficher</button></noscript></form>
-<div class="evolution-cards resource-cards">
-{% for resource in resources %}<section class="admin-section resource-card" id="resource-{{ resource.resource_uuid }}" style="--resource-color:{{ resource.display_color }}">
-<h2><a href="{{ url_for('resource_portal.page',key=resource.resource_uuid) }}">{{ resource.name }}</a>{% if resource.archived_at %} <span class="status-badge">Archivée</span>{% endif %}</h2><p class="resource-summary">{{ resource.type_name }} · {% set availability=resource_availability(resource.resource_uuid) %}<span class="status-badge" data-resource-status="{{ availability.status }}">{{ _(availability.label) }}</span><br>{{ 'Ressource archivée' if resource.archived_at else ('Réservation activée' if resource.active else 'Réservation désactivée') }}{% if resource.active and not resource.archived_at %} · {{ 'Validation manuelle' if resource.approval_required else 'Confirmation automatique' }} · {{ (resource.price_cents|money) ~ ' €' if resource.price_cents else 'Gratuite' }}<br>Habilitation : {{ resource.authorization_name or 'aucune' }}{% endif %}</p>
+<section class="admin-section ofl-resource-toolbar" data-resource-directory-controls>
+  <div class="ofl-resource-filter-row" data-resource-client-controls hidden>
+    <label class="form-field"><span>{{ _('Rechercher une ressource') }}</span><input type="search" data-resource-filter="name" autocomplete="off"></label>
+    <label class="form-field"><span>{{ _('Catégorie') }}</span><select data-resource-filter="category"><option value="">{{ _('Toutes') }}</option>{% for category in resource_types %}<option value="{{ category.name }}">{{ category.name }}</option>{% endfor %}</select></label>
+    <label class="form-field"><span>{{ _('Disponibilité') }}</span><select data-resource-filter="status"><option value="">{{ _('Tous les états') }}</option><option value="available">{{ _('Disponible') }}</option><option value="maintenance">{{ _('En maintenance') }}</option><option value="other">{{ _('Autres indisponibilités') }}</option></select></label>
+  </div>
+  <div class="ofl-resource-toolbar-actions">
+    <form method="get" class="compact-form resource-archive-filter"><label class="checkbox-field"><input type="checkbox" name="archived" value="1" {% if show_archived %}checked{% endif %} onchange="this.form.submit()"> {{ _('Afficher les ressources archivées') }}</label><noscript><button class="admin-button secondary compact">{{ _('Afficher') }}</button></noscript></form>
+    <div class="form-actions" data-resource-client-controls hidden>
+      <button class="admin-button secondary compact" type="button" data-resource-view="cards" aria-pressed="true">{{ _('Cartes') }}</button>
+      <button class="admin-button secondary compact" type="button" data-resource-view="list" aria-pressed="false">{{ _('Liste') }}</button>
+    </div>
+    {% if admin_access_role=='admin' %}<div class="form-actions">
+      <a class="admin-button secondary compact" href="#resource-categories">{{ _('Gérer les catégories') }}</a>
+      <a class="admin-button primary compact" href="#resource-add">{{ _('Ajouter une ressource') }}</a>
+    </div>{% endif %}
+  </div>
+</section>
+<div class="evolution-cards resource-cards ofl-resource-directory" data-resource-directory>
+{% for resource in resources %}{% set availability=resource_availability(resource.resource_uuid) %}<section class="admin-section resource-card" id="resource-{{ resource.resource_uuid }}" style="--resource-color:{{ resource.display_color }}" data-resource-name="{{ resource.name }}" data-resource-category="{{ resource.type_name }}" data-resource-state="{{ 'archived' if resource.archived_at else ('available' if availability.available else availability.status) }}">
+<h2><a href="{{ url_for('resource_portal.page',key=resource.resource_uuid) }}">{{ resource.name }}</a>{% if resource.archived_at %} <span class="status-badge">{{ _('Archivée') }}</span>{% endif %}</h2>
+<div><p class="resource-summary">{{ resource.type_name }} · <span class="status-badge" data-resource-status="{{ availability.status }}">{{ _(availability.label) }}</span></p>
+<p class="form-help">{{ _('Ressource archivée') if resource.archived_at else (_('Réservation activée') if resource.active else _('Réservation désactivée')) }}{% if resource.active and not resource.archived_at %} · {{ _('Validation manuelle') if resource.approval_required else _('Confirmation automatique') }} · {{ (resource.price_cents|money) ~ ' €' if resource.price_cents else _('Gratuite') }}<br>{{ _('Habilitation') }} : {{ resource.authorization_name or _('aucune') }}{% endif %}</p></div>
 <div class="document-actions"><a class="admin-button secondary compact" href="{{ url_for('resource_portal.page',key=resource.resource_uuid) }}">Ouvrir la fiche</a></div>
 </section>{% else %}<p>Aucune ressource configurée.</p>{% endfor %}</div>
+<p class="admin-section" role="status" data-resource-filter-empty hidden>{{ _('Aucune ressource ne correspond à ces filtres.') }}</p>
 {% if admin_access_role=='admin' %}
-<section class="admin-section"><details class="resource-edit" {% if resource_error %}open{% endif %}><summary>＋ Ajouter une ressource</summary><form method="post" class="admin-form">{{ csrf(evolution_csrf,'resource') }}{% set resource=new_resource %}{% include '_resource_fields.html' %}<button class="admin-button primary compact">Ajouter</button></form></details></section>
-<section class="admin-section"><h2>Catégories de ressources</h2><p>Les catégories inactives restent dans l’historique. Réordonnez avec les flèches ou la poignée.</p><p data-order-status role="status" aria-live="polite"></p>
+<section class="admin-section" id="resource-add"><details class="resource-edit" {% if resource_error %}open{% endif %}><summary>＋ Ajouter une ressource</summary><form method="post" class="admin-form">{{ csrf(evolution_csrf,'resource') }}{% set resource=new_resource %}{% include '_resource_fields.html' %}<button class="admin-button primary compact">Ajouter</button></form></details></section>
+<section class="admin-section" id="resource-categories"><h2>Catégories de ressources</h2><p>Les catégories inactives restent dans l’historique. Réordonnez avec les flèches ou la poignée.</p><p data-order-status role="status" aria-live="polite"></p>
 <div class="category-cards" data-order-list data-order-url="{{ url_for('evolution.save_order',kind='resource_types') }}" data-csrf="{{ evolution_csrf }}">
 {% for item in resource_types %}<section class="category-card" data-order-key="{{ item.type_key }}">{{ order_controls(item.name) }}<form method="post" class="compact-form resource-category-form">{{ csrf(evolution_csrf,'type') }}<input type="hidden" name="key" value="{{ item.type_key }}">{{ field('name','Nom',item.name,required=true) }}{{ field('color','Couleur',item.color,'color') }}{{ check('active','Activer cette catégorie',item.active) }}<button class="admin-button secondary compact">Enregistrer</button></form></section>{% endfor %}</div>
 <h3>Créer une catégorie</h3><form method="post" class="compact-form resource-category-form">{{ csrf(evolution_csrf,'type') }}{{ field('name','Nom',required=true) }}{{ field('color','Couleur','#16849c','color') }}{{ check('active','Activer cette catégorie',true) }}<button class="admin-button primary compact">Créer la catégorie</button></form></section>{% endif %}

@@ -2,6 +2,12 @@
 "use strict";
   const __oflT_d713c290=text=>window.OFLTranslate?.(text)||text;
 
+if (document.body.classList.contains('home-theme-christmas')) {
+    const seasonalVisibility=()=>document.body.classList.toggle('winter-paused',document.hidden);
+    document.addEventListener('visibilitychange',seasonalVisibility,{passive:true});
+    seasonalVisibility();
+}
+
 function updateParisClock() {
     const clock = document.querySelector("[data-paris-clock]");
     if (!clock) return;

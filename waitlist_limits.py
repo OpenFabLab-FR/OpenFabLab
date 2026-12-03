@@ -37,7 +37,8 @@ def require_room(db,service,people,slot=None,environment='production'):
     maximum=limit(db,service)
     count=waiting(db,service['service_id'],slot,environment)
     if maximum is not None and count+people>maximum:
-        raise ValueError('La liste d’attente ne peut plus accueillir tout le groupe. Aucune inscription n’a été créée ; réessayez si des places se libèrent.')
+        from outbound_actions import BusinessRefusal
+        raise BusinessRefusal('capacity','La liste d’attente ne peut plus accueillir tout le groupe. Aucune inscription n’a été créée ; réessayez si des places se libèrent.')
 
 def observe(db,service,slot=None,environment='production',notify=True):
     """Called only inside business/configuration transactions, never from sync."""

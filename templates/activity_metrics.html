@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Bilans de fréquentation · OpenFabLab{% endblock %}
 {% block body_class %}admin-page statistics-page operations-page{% endblock %}
-{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}">{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}"><link rel="stylesheet" href="{{ url_for('static',filename='operations-228.css') }}">{% endblock %}
 {% block content %}
 <section class="content-heading">
   <p class="eyebrow">Fréquentation</p><h1>Bilans et comparaisons</h1>
   <p>Comparez deux périodes et distinguez passages, personnes et participations.</p>
 </section>
 {% include "_admin_nav.html" %}{% include "_frequency_nav.html" %}
+{% if modules.accompaniments and modules.activities and admin_access_role=='admin' %}<p><a class="admin-button secondary compact" href="{{ url_for('accompaniments.index',debut=current[0],fin=current[1]) }}">{{ _('Bilan des accompagnements') }}</a></p>{% endif %}
 <section class="admin-section">
   <nav class="ofl-stat-presets" aria-label="Périodes complètes">
   {% for key,label,long_label in [('mois','Mois','Deux mois complets'),('trimestre','Trimestres','Deux trimestres complets'),('annee','Années','Deux années complètes')] %}
@@ -22,12 +23,12 @@
     <fieldset><legend>Période de référence</legend><div class="form-grid">
       <label class="form-field"><span>Du</span><input name="reference_debut" type="date" value="{{ reference[0] }}" required></label>
       <label class="form-field"><span>Au</span><input name="reference_fin" type="date" value="{{ reference[1] }}" required></label></div></fieldset>
-    {% if view=='animations' %}<input type="hidden" name="categorie" value="{{ category }}">
+    {% if view in ('animations','benevoles') %}<input type="hidden" name="categorie" value="{{ category }}">
     {% else %}<label class="form-field"><span>Catégorie d’usagers</span><select name="categorie"><option value="">Toutes</option>{% for item in categories %}<option value="{{ item[0] }}"{% if category==item[0] %} selected{% endif %}>{{ item[1] }}</option>{% endfor %}</select></label>{% endif %}
     {% if view=='fidelisation' %}<label class="form-field"><span>Seuil de fidélité (passages)</span><input type="number" name="seuil" min="2" max="30" value="{{ regular }}"></label>
     {% else %}<input type="hidden" name="seuil" value="{{ regular }}">{% endif %}
     <div class="form-actions"><button class="admin-button primary compact">Comparer</button>
-    {% if result and admin_access_role=='admin' %}<button class="admin-button secondary compact" formaction="{{ url_for('admin_statistical_periods_csv') }}">Exporter le CSV</button>{% endif %}</div>
+    {% if result and admin_access_role=='admin' and view!='benevoles' %}<button class="admin-button secondary compact" formaction="{{ url_for('admin_statistical_periods_csv') }}">Exporter le CSV</button>{% endif %}</div>
   </form>
 </section>
 {% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% endif %}

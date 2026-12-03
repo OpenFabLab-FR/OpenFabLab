@@ -1,0 +1,54 @@
+{% macro hidden(field, value) %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endmacro %}
+{% set action = url_for('admin_animation_preparation', service_id=service.id) %}
+<section class="form-section admin-section ofl-preparation" id="preparation" aria-labelledby="preparation-title">
+  <div class="ofl-preparation-heading"><div><p class="eyebrow">{{ _('Organisation interne') }}</p>
+    <h2 id="preparation-title">{{ _("Préparation de l’animation") }}</h2></div>
+    {% if preparation.tasks %}<div class="ofl-preparation-progress"><strong>{{ preparation.checked }}/{{ preparation.tasks|length }}</strong>
+      <progress value="{{ preparation.checked }}" max="{{ preparation.tasks|length }}" aria-label="{{ _('Tâches terminées') }}"></progress></div>{% endif %}
+  </div>
+  <p class="form-help">{{ _('Ces tâches sont réservées à l’équipe et ne sont pas publiées.') }}</p>
+  <ol class="ofl-preparation-list">
+  {% for label,complete in preparation.tasks %}<li>
+    <form class="ofl-task-row" method="post" action="{{ action }}">
+      {{ hidden('evolution_csrf',evolution_csrf) }}{{ hidden('revision',preparation.revision) }}{{ hidden('position',loop.index0) }}
+      <button class="admin-button secondary compact ofl-task-toggle" name="action" value="toggle" type="submit"
+        aria-pressed="{{ 'true' if complete else 'false' }}" aria-label="{{ label }} : {{ _('Marquer comme à faire') if complete else _('Marquer comme terminée') }}">{{ '✓' if complete else '○' }}</button>
+      <label class="ofl-task-label"><span class="sr-only">{{ _('Intitulé de la tâche') }} {{ loop.index }}</span><input name="label" value="{{ label }}" maxlength="160" required></label>
+      <div class="ofl-task-actions">
+        <button class="admin-button secondary compact" name="action" value="save">{{ _('Enregistrer') }}</button>
+        <button class="admin-button secondary compact" name="action" value="up" aria-label="{{ _('Monter la tâche') }}" {% if loop.first %}disabled{% endif %}>↑</button>
+        <button class="admin-button secondary compact" name="action" value="down" aria-label="{{ _('Descendre la tâche') }}" {% if loop.last %}disabled{% endif %}>↓</button>
+        <button class="admin-button secondary compact" name="action" value="remove" aria-label="{{ _('Retirer la tâche') }}">×</button>
+      </div>
+    </form>
+  </li>{% endfor %}
+  </ol>
+  <form class="ofl-task-add" method="post" action="{{ action }}">
+    {{ hidden('evolution_csrf',evolution_csrf) }}{{ hidden('revision',preparation.revision) }}
+    <label class="form-field"><span>{{ _('Nouvelle tâche') }}</span><input name="label" maxlength="160" required placeholder="{{ _('Vérifier le matériel…') }}"></label>
+    <button class="admin-button primary compact" name="action" value="add">{{ _('Ajouter') }}</button>
+  </form>
+  <details class="settings-disclosure ofl-preparation-templates"><summary>{{ _('Modèles de préparation') }}</summary>
+    <p class="form-help">{{ _('Appliquer un modèle ajoute une copie indépendante de ses tâches.') }}</p>
+    {% for item in preparation_templates %}
+    <details class="settings-disclosure"><summary>{{ item.name }}</summary>
+      <form class="form-grid" method="post" action="{{ action }}">
+        {{ hidden('evolution_csrf',evolution_csrf) }}{{ hidden('revision',preparation.revision) }}{{ hidden('template',item.id) }}{{ hidden('template_revision',item.revision) }}
+        <div><button class="admin-button secondary compact" name="action" value="apply">{{ _('Copier les tâches') }}</button></div>
+      </form>
+      <form class="form-grid" method="post" action="{{ action }}">
+        {{ hidden('evolution_csrf',evolution_csrf) }}{{ hidden('scope','template') }}{{ hidden('key',item.id) }}{{ hidden('revision',item.revision) }}
+        <label class="form-field"><span>{{ _('Nom du modèle') }}</span><input name="name" value="{{ item.name }}" maxlength="80" required></label>
+        <label class="form-field"><span>{{ _('Une tâche par ligne') }}</span><textarea name="tasks" rows="3" maxlength="9660" required>{{ item.tasks }}</textarea></label>
+        <div class="form-actions"><button class="admin-button secondary compact" name="action" value="save">{{ _('Enregistrer le modèle') }}</button><button class="admin-button secondary compact" name="action" value="remove" formnovalidate>{{ _('Retirer le modèle') }}</button></div>
+      </form>
+    </details>
+    {% endfor %}
+    <form class="form-grid" method="post" action="{{ action }}">
+      {{ hidden('evolution_csrf',evolution_csrf) }}{{ hidden('scope','template') }}
+      <label class="form-field"><span>{{ _('Nom du nouveau modèle') }}</span><input name="name" maxlength="80" required></label>
+      <label class="form-field"><span>{{ _('Une tâche par ligne') }}</span><textarea name="tasks" rows="3" maxlength="9660" required></textarea></label>
+      <div><button class="admin-button secondary compact" name="action" value="add">{{ _('Créer un modèle') }}</button></div>
+    </form>
+  </details>
+</section>

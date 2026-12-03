@@ -29,6 +29,25 @@
     {% endfor %}
     {{ indicator('#summary-tasks', 'tasks', summary.action_count, _('Éléments à traiter'), attention=summary.action_count > 0) }}
 </section>
+{% set support_visible=modules.activities and modules.accompaniments and admin_access_role=='admin' %}
+{% if summary.bookings is not none or support_visible %}
+<div class="ofl-summary-shortcuts{{ ' paired' if summary.bookings is not none and support_visible else '' }}">
+{% if summary.bookings is not none %}
+<section class="admin-section overview-panel ofl-overview-bookings" aria-labelledby="bookings-overview-title">
+  <div><h2 id="bookings-overview-title"><i class="overview-icon">{{ icon('calendar') }}</i> {{ _('Réservations à venir') }}</h2>
+    <p class="form-help">{{ _('14 prochains jours') }}</p>
+    <dl>{% for field,label in [('animations','Animations'),('confirmed','Places confirmées'),('available','Places réservables'),('waiting','En attente')] %}
+      <div><dt>{{ _(label) }}</dt><dd>{{ summary.bookings[field] }}</dd></div>{% endfor %}</dl>
+  </div>
+  <a class="admin-button secondary compact" href="{{ url_for('admin_reservation_overview') }}">{{ _('Suivi des réservations') }}</a>
+</section>
+{% endif %}
+{% if support_visible %}<section class="admin-section overview-panel ofl-overview-support" aria-labelledby="support-overview-title">
+  <h2 id="support-overview-title"><i class="overview-icon">{{ icon('activity') }}</i> {{ _('Accompagnements') }}</h2>
+  <p>{{ _('Une entreprise ou une autre structure vous contacte ? Enregistrez directement le besoin et l’aide apportée.') }}</p>
+  <div class="form-actions"><a class="admin-button primary compact" href="{{ url_for('accompaniments.exchange') }}">{{ _('Enregistrer un échange') }}</a>
+  <a class="admin-button secondary compact" href="{{ url_for('accompaniments.directory') }}">{{ _('Voir les structures') }}</a></div>
+</section>{% endif %}</div>{% endif %}
 {% include '_summary_sections.html' %}
 {% if modules.frequency %}<section class="admin-section overview-panel overview-history-section" aria-labelledby="history-title">
     <div class="section-heading"><h2 id="history-title"><i class="overview-icon">{{ icon('history') }}</i> Dernières identifications</h2><a href="{{ url_for('admin_frequency_day') }}">Historique de fréquentation</a></div>
@@ -51,4 +70,4 @@
     {% else %}<div class="overview-empty">{{ icon('empty') }}<p>Aucune identification enregistrée.</p></div>{% endif %}
 </section>{% endif %}
 {% endblock %}
-{% block page_scripts %}{{ super() }}<script src="{{ url_for('static',filename='overview.js') }}" defer></script>{% endblock %}
+{% block page_scripts %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static',filename='operations-228.css') }}"><script src="{{ url_for('static',filename='overview.js') }}" defer></script>{% endblock %}

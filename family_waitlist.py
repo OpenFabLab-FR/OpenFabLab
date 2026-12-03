@@ -240,11 +240,30 @@ def _cutoff(db, service, slot=None):
 
 def settle(db, now=None):
     """Must run under BEGIN IMMEDIATE. Capacity-aware FIFO, indivisible holds."""
-    from family_reservations import effective_service, participants
+    from family_reservations import effective_service, validate_group
     from reservations_sync import booking_capacity_used
     now=now or utcnow()
     for group in db.execute("SELECT * FROM family_booking_groups WHERE status='offer_pending' AND offer_expires_at<=?",(now.isoformat(),)).fetchall():
         transition(db,group['group_uuid'],'expired','expiration',now)
+    # A lost guardian cannot leave an invalid offer consuming a place, nor
+    # silently cancel a child already confirmed. Keep the case for the team.
+    from reservation_notifications import queue
+    for group in db.execute('''SELECT DISTINCT g.* FROM family_booking_groups g JOIN animation_bookings b USING(group_uuid)
+        JOIN family_booking_companions c ON c.child_booking_uuid=b.external_uuid
+        WHERE g.status IN ('confirmed','offer_pending','waitlisted')''').fetchall():
+        rows=_active(db,group['group_uuid'])
+        if not rows:continue
+        try:
+            service=effective_service(db,group['service_id'],group['slot_uuid'],group['environment'],False)
+            validate_group(db,group,rows,service)
+        except (ValueError,TypeError):
+            if group['status']=='offer_pending':
+                db.execute('UPDATE family_booking_groups SET offer_expires_at=NULL,offer_token_hash=NULL WHERE group_uuid=?',(group['group_uuid'],))
+                transition(db,group['group_uuid'],'waitlisted','guardian_review',now,notify=False)
+            db.execute('''INSERT INTO family_booking_history(group_uuid,status,actor,created_at)
+                SELECT ?,'guardian_review','system',? WHERE NOT EXISTS(SELECT 1 FROM family_booking_history
+                WHERE group_uuid=? AND status='guardian_review')''',(group['group_uuid'],now.isoformat(),group['group_uuid']))
+            queue(db,'guardian-review/'+group['group_uuid'],'link_review',group['service_id'],group['environment'])
     for group in db.execute("SELECT g.* FROM family_booking_groups g WHERE g.status='waitlisted' ORDER BY g.created_at,g.rowid").fetchall():
         rows=_active(db,group['group_uuid'])
         if not rows:
@@ -254,7 +273,6 @@ def settle(db, now=None):
             cutoff=_cutoff(db,service,group['slot_uuid'])
             if now>=cutoff:
                 transition(db,group['group_uuid'],'expired','cloture',now);continue
-            from family_reservations import validate_group
             try:
                 validate_group(db,group,rows,service)
             except (ValueError,TypeError):
@@ -266,6 +284,16 @@ def settle(db, now=None):
             # Invalidated relationship/account is not silently confirmed.
             continue
         if len(rows)>service['capacity']-booking_capacity_used(db,group['service_id'],group['slot_uuid']):
+            continue
+        import booking_quota
+        from outbound_actions import BusinessRefusal
+        try:
+            booking_quota.check(db,[r['user_id'] for r in rows],group['environment'],
+                group['service_id'],group['slot_uuid'],'offer_pending',previous='waitlisted',now=now)
+        except BusinessRefusal as error:
+            if error.outcome!='quota':raise
+            # Keep the original queue position. Later eligible groups can fill
+            # the seats, and the next pass rechecks the participant's quota.
             continue
         token=secrets.token_urlsafe(32)
         hours=int(family.setting(db,'reservation_offer_hours','24'))
@@ -331,12 +359,14 @@ def _respond(db,action,now,*,token=None,group_ref=None):
                 rows=_active(db,group['group_uuid'])
                 service=effective_service(db,group['service_id'],group['slot_uuid'],group['environment'],False)
                 if now>=_cutoff(db,service,group['slot_uuid']):
-                    raise ValueError('Les inscriptions sont closes.')
+                    from outbound_actions import BusinessRefusal
+                    raise BusinessRefusal('closed', 'Les inscriptions sont closes.')
                 from family_reservations import validate_group
                 validate_group(db,group,rows,service)
                 from reservations_sync import booking_capacity_used
                 if booking_capacity_used(db,group['service_id'],group['slot_uuid'])>service['capacity']:
-                    raise ValueError('La capacité a changé. Contactez l’équipe.')
+                    from outbound_actions import BusinessRefusal
+                    raise BusinessRefusal('capacity', 'La capacité a changé. Contactez l’équipe.')
             transition(db,group['group_uuid'],'confirmed' if action=='accept' else 'declined','usager',now)
         elif group['status'] not in TERMINAL:
             transition(db,group['group_uuid'],'cancelled','usager',now)

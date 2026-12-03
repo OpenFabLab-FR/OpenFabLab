@@ -231,18 +231,6 @@ def animation_payload(database, service_id, command="upsert", environment=None):
     return payload
 
 
-def enqueue_animation(database, service_id, command="upsert"):
-    payload = animation_payload(database, service_id, command)
-    if payload is None:
-        return
-    database.execute(
-        "INSERT INTO reservation_outbox (environment, command_type, entity_key, "
-        "payload_json, created_at) VALUES (?, ?, ?, ?, ?)",
-        (payload['environment'], command, str(service_id), json.dumps(payload, ensure_ascii=False),
-         datetime.now(timezone.utc).isoformat(timespec="seconds")),
-    )
-
-
 def enqueue_booking_command(database, environment, booking_uuid, action, **details):
     if environment not in ENVIRONMENTS or action not in {
         "present", "absent", "cancel", "confirm", "verify", "link", "unlink", "walkin"

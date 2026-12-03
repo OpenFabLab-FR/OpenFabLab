@@ -87,7 +87,14 @@
     agent.textContent+=' · v'+value.agent_version+' · '+fill('Protocole {0}',value.agent_protocol);
    if(/^V\d+(?:\.\d+){1,2}$/.test(value.web_version||''))root.querySelector('[data-update-installed]').textContent=value.web_version;
    if(following||retries)message.textContent='';
-   upload.querySelector('fieldset').disabled=value.local_zip!==1;
+   const recovered=value.operator_recovery==='PRESERVED_TARGET_ADOPTED';
+   const recoveryPending=value.recovery_required&&!recovered;
+   upload.querySelector('fieldset').disabled=value.local_zip!==1||recoveryPending;
+   root.querySelector('[data-update-operation="prepare"]').disabled=!!recoveryPending;
+   root.querySelector('[data-update-recovery]').hidden=!value.recovery_required;
+   root.querySelector('[data-update-recovery-note]').textContent=t(recovered?
+      'Le service rétabli a été vérifié séparément. L’échec d’origine reste dans l’historique.':
+      'L’application répond, mais l’état OTA doit être vérifié avant une nouvelle installation.');
    if(value.local_zip!==1)message.textContent=t('Cet agent ne prend pas encore en charge l’import ZIP.');
    const history=root.querySelector('[data-update-history]'),list=root.querySelector('[data-update-history-list]');
    list.replaceChildren();
@@ -181,6 +188,7 @@
   else if(!document.hidden&&following)schedule();
  });
  root.querySelectorAll('[data-update-operation]').forEach(button=>button.addEventListener('click',()=>send(button.dataset.updateOperation)));
+ root.querySelector('[data-update-recovery] a').addEventListener('click',()=>{document.getElementById('ota-recovery').open=true;});
  root.querySelectorAll('[data-update-mode]').forEach(button=>button.addEventListener('click',()=>{
   const mode=button.dataset.updateMode;
   for(const item of root.querySelectorAll('[data-update-mode]')){const active=item===button;item.setAttribute('aria-pressed',String(active));item.classList.toggle('primary',active);item.classList.toggle('secondary',!active);}

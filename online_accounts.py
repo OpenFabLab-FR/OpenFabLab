@@ -3,7 +3,7 @@
 Transactions belong to the caller; no email/network side effect takes place in
 an enrollment transaction. An ID, a name or a family contact is not a login.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from contextvars import ContextVar
 import hashlib
@@ -296,6 +296,31 @@ def activate(db,req,owner,now,actor):
     db.execute('DELETE FROM online_requests WHERE id=?',(req['id'],))
     if req['kind']=='claim':
         db.execute("DELETE FROM online_requests WHERE email=? AND kind='claim' AND state='verify'",(email,))
+        # Both requests have independently verified the same unique mailbox.
+        # Automatic closure additionally needs full birth date and both names.
+        for earlier in db.execute("SELECT * FROM online_requests WHERE email=? AND kind='signup' AND state='review' AND expires>?",(email,now)).fetchall():
+            if obsolete_signup(db,earlier,confirmed=None)==owner:
+                close_obsolete(db,earlier,owner,now,'automatic')
+
+
+def obsolete_signup(db,req,confirmed=False):
+    if req['kind']!='signup' or req['state']!='review':return None
+    users=db.execute('SELECT * FROM users WHERE lower(trim(email))=?',(req['email'],)).fetchall()
+    if len(users)!=1 or not users[0]['active']:return None
+    user=users[0];identity=db.execute('SELECT verified_at FROM online_identities WHERE user_id=? AND email=?',(user['id'],req['email'])).fetchone()
+    if not identity or identity[0]<req['created']:return None
+    if confirmed is False:return user['id']  # staff may review this candidate, never infer an identity
+    from participant_search import normalized
+    data=json.loads(req['data'])
+    definite=(bool(user['birth_date']) and user['birth_date']==data.get('birth_date') and
+        all(normalized(user[k]).strip()==normalized(data.get(k)).strip() for k in ('first_name','last_name')))
+    return user['id'] if definite or confirmed is True else None
+
+
+def close_obsolete(db,req,owner,now,actor):
+    access_audit(db,owner,'signup','signup_closed_obsolete',actor,now,req['id'])
+    event(db,'signup_closed_obsolete',req['id'],actor,now)
+    db.execute('DELETE FROM online_requests WHERE id=?',(req['id'],))
 
 def confirm(db,token,browser,now):
     if not isinstance(token,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{43}',token):
@@ -375,6 +400,10 @@ def review(db,rid,decision,existing=None,checked=False,now=None):
     now=int(time.time()) if now is None else now
     req=db.execute("SELECT * FROM online_requests WHERE id=? AND state='review' AND expires>?",(rid,now)).fetchone()
     if not req:raise ValueError('Demande déjà traitée ou expirée.')
+    if decision=='obsolete':
+        if not checked or not (owner:=obsolete_signup(db,req,confirmed=True)):
+            raise ValueError('Vérifiez la correspondance avec cet accès actif avant de clôturer.')
+        close_obsolete(db,req,owner,now,'admin');return
     if decision=='refuse':
         mail(db,'denied',req['email'],now,language=json.loads(req['data']).get('_lang'))
         event(db,'denied',rid,'admin',now)
@@ -494,13 +523,15 @@ def _dispatch(db,data,env,secret,request_key,now):
                         cancel=row['group_uuid'] if row['owner_id']==owner and day>=local_date and
                         row['status'] in ('confirmed','waitlisted','offer_pending') else None)
         from data_collection import public_options
+        from booking_quota import overview as quota_overview
         collection=public_options(db)
         modes=collection['fields']
-        return {'session_seconds':max(0,expires-now),'today':local_date,'autonomy':int(family.setting(db,'family_autonomy_age','15')),
+        return {'session_seconds':max(0,expires-now),'today':local_date,'autonomy':int(family.setting(db,'family_autonomy_age','15')),'guardian_waitlist':True,
             'collection':collection,
             'can_manage_family':family.eligible(db,u),'me':{k:u[k] for k in ('first_name','last_name','email','phone','phone_country_code','postal_code','city','public_id') if modes.get(k)!='hidden'},
             'people':[{k:p[k] for k in ('id','first_name','last_name','public_id')} for p in people],
-            'reservations':[summarize(r) for r in rows]}
+            'reservations':[summarize(r) for r in rows],
+            'booking_quota':quota_overview(db,people,env,datetime.fromtimestamp(now,timezone.utc))}
     if op=='qr':
         from base64 import b64encode
         from welcome_mail import qr_png
@@ -562,8 +593,9 @@ def _dispatch(db,data,env,secret,request_key,now):
         from outbound_actions import public_catalogue
         if not any(a['service_id']==sid for a in public_catalogue(db,env,include_limits=True)):
             raise ValueError('Animation indisponible.')
-        result=bookings.reserve(db,owner,ids,sid,slot or None,request_key,env,'wordpress')
-        return {k:result[k] for k in ('count','status')}
+        result=bookings.reserve(db,owner,ids,sid,slot or None,request_key,env,'wordpress',
+                                guardian_waitlist=data.get('guardian_waitlist') is True)
+        return {k:result[k] for k in ('count','status','guardian_waitlist') if k in result}
     if op in ('cancel','accept_offer','decline_offer'):
         if data.get('consent') is not True or not isinstance(data.get('group'),str) or len(data['group'])>64:
             raise ValueError('Confirmez votre choix pour ce groupe.')

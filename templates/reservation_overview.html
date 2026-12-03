@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% from '_statistics_226.html' import number, rate, stage %}
+{% from '_statistics_226.html' import number, rate, stage, duration %}
 {% block title %}Suivi des réservations · OpenFabLab{% endblock %}
-{% block body_class %}admin-page services-page operations-page{% endblock %}
-{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='territories.css') }}"><link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}">{% endblock %}
+{% block body_class %}admin-page services-page operations-page reservation-overview-228{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='territories.css') }}"><link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}"><link rel="stylesheet" href="{{ url_for('static',filename='operations-228.css') }}">{% endblock %}
 {% block content %}
 <section class="content-heading">
     <p class="eyebrow">Activités</p><h1>Suivi des réservations</h1>
@@ -12,22 +12,53 @@
 {% include "_evolution_nav.html" %}
 <section class="admin-section">
     <form method="get" class="operations-filter">
-        <label class="form-field"><span>Du</span><input type="date" name="debut" value="{{ start }}" required></label>
-        <label class="form-field"><span>Au</span><input type="date" name="fin" value="{{ end }}" required></label>
-        <label class="form-field"><span>État des inscriptions</span><select name="etat"><option value="">Tous les états</option>{% for key,label in states.items() %}<option value="{{ key }}"{% if key==state %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>
-        <button class="admin-button primary compact">Filtrer</button>
+        <label class="form-field"><span>{{ _('Animations du') }}</span><input type="date" name="debut" value="{{ start }}" required></label>
+        <label class="form-field"><span>{{ _('Au') }}</span><input type="date" name="fin" value="{{ end }}" required></label>
+        <label class="form-field"><span>{{ _('État des inscriptions') }}</span><select name="etat"><option value="">{{ _('Tous les états') }}</option>{% for key,label in states.items() %}<option value="{{ key }}"{% if key==state %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>
+        <label class="form-field"><span>{{ _('Animation') }}</span><select name="animation"><option value="">{{ _('Toutes les animations') }}</option>{% for key,title,when in choices %}<option value="{{ key }}"{% if key==animation %} selected{% endif %}>{{ title }} · {{ when|date_fr }}</option>{% endfor %}</select></label>
+        <div class="form-actions"><button class="admin-button primary compact">{{ _('Filtrer') }}</button><a class="admin-button secondary compact" href="{{ url_for('admin_reservation_overview') }}">{{ _('À venir') }}</a></div>
     </form>
 </section>
 {% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% else %}
 <section class="admin-section" aria-labelledby="reservation-summary-title">
-    <h2 id="reservation-summary-title">En un coup d’œil</h2>
+    <h2 id="reservation-summary-title">{{ _('En un coup d’œil') }}</h2>
     <div class="annual-summary-grid">
-    {% for key,label in [('animations','Animations'),('capacity','Places proposées'),('reserved','Places réservées ou retenues'),('available','Places encore réservables'),('full','Animations complètes'),('waiting','Personnes en attente'),('cancelled','Annulations'),('participation','Participations constatées')] %}
-        {% if key!='cancelled' or summary.cancelled %}<article><strong>{{ summary[key] }}</strong><span>{{ _(label) }}</span></article>{% endif %}
+    {% for key,label in [('animations','Animations'),('capacity','Places proposées'),('confirmed','Places confirmées'),('available','Places encore réservables'),('fill','Taux de réservation'),('full','Animations complètes'),('booked','Avec inscription confirmée'),('unbooked','Sans inscription confirmée'),('waiting','Personnes en attente'),('cancelled','Annulations')] %}
+        <article><strong>{% if key=='fill' %}{{ summary.fill ~ ' %' if summary.fill is not none else '—' }}{% else %}{{ summary[key] }}{% endif %}</strong><span>{{ _(label) }}</span></article>
     {% endfor %}
     </div>
-    <p class="form-help">Une proposition en cours retient sa place. Les places libres d’une animation fermée ou pas encore ouverte ne sont pas proposées à la réservation.</p>
+    <p class="form-help">{{ _('Taux : places confirmées divisées par les places proposées. Les propositions en cours retiennent des places sans les confirmer. Une inscription fermée ou pas encore ouverte ne propose pas de places à réserver.') }}</p>
 </section>
+{% if rows %}
+<section class="admin-section" aria-labelledby="reservation-graph-title">
+  <h2 id="reservation-graph-title">{{ _('Évolution et répartition') }}</h2>
+  <div class="ofl-reservation-graphs">
+    <article><h3>{{ _('Inscriptions enregistrées') }}</h3>
+      <p class="form-help">{{ _(daily_label) }} · {{ _('Date de création, annulations comprises. Ce n’est pas le nombre net de places prises.') }}</p>
+      <ol class="ofl-report-bars">{% for day in daily %}<li><span>{{ day.key|date_fr }}</span><meter min="0" max="{{ day.scale }}" value="{{ day.count }}" aria-hidden="true"></meter><strong>{{ day.count }}</strong></li>
+      {% else %}<li>{{ _('Aucune date d’inscription disponible.') }}</li>{% endfor %}</ol>
+    </article>
+    <article><h3>{{ _('Remplissage par journée') }}</h3>
+      <p class="form-help">{{ _('Date de l’animation · places confirmées sur la capacité proposée.') }}</p>
+      <ol class="ofl-report-bars">{% for day,count in days.items() %}<li><span>{{ day|date_fr }}</span>
+        <meter min="0" max="{{ count.capacity or 1 }}" value="{{ [count.confirmed,count.capacity]|min }}" aria-hidden="true"></meter><strong>{{ count.confirmed }}/{{ count.capacity }}</strong></li>{% endfor %}</ol>
+    </article>
+    <article><h3>{{ _('Canaux d’inscription') }}</h3>
+      <p class="form-help">{{ _('{0} inscriptions enregistrées, annulations comprises.',channel_sum) }}</p>
+      <ol class="ofl-report-bars ofl-report-channels">{% for label,count in channels %}<li><span>{{ _(label) }}</span>
+        <meter min="0" max="{{ channel_sum }}" value="{{ count }}" aria-hidden="true"></meter><strong>{{ (100*count/channel_sum)|round|int }} %</strong></li>
+      {% else %}<li>{{ _('Aucune inscription enregistrée.') }}</li>{% endfor %}</ol>
+    </article>
+    <article><h3>{{ _('Délais après l’ouverture') }}</h3>
+      <p class="form-help">{{ _('Médiane mesurée uniquement pour les animations dont les jalons sont disponibles.') }}</p>
+      <dl class="ofl-report-milestones">
+        {% for label,result in [(_('Première réservation'),milestones[0]),(_('Premier remplissage complet'),milestones[1])] %}
+        <div><dt>{{ label }}</dt><dd>{% if result[1] %}{{ duration(result[0],true) }} · {{ _('{0} animation' if result[1]==1 else '{0} animations',result[1]) }}{% else %}{{ _('Non mesuré') }}{% endif %}</dd></div>{% endfor %}
+      </dl>
+    </article>
+  </div>
+</section>
+{% endif %}
 <section class="admin-section" aria-labelledby="reservation-timeline-title">
 <h2 id="reservation-timeline-title">Animations de la période</h2>
 <ul class="ofl-reservation-list">
@@ -43,15 +74,15 @@
             <p><strong>{{ _('Présents au total : {0}',p.actual) }}</strong> · {{ _('dont {0} non inscrits',p.anonymous) }}</p>
             <p class="form-help">{{ _('Occupation réelle') }} : {{ rate(p.occupation) }}{% if p.provisional or p.stage=='ongoing' %} · {{ _('Provisoire') }}{% endif %}</p>
             {% else %}
-            <p>{{ _('{0}/{1} places prises',row.reserved,row.capacity) }}{% if row.state in ('available','waiting','waiting_full','full') %} · {{ _('{0} libres',row.available) }}{% endif %}</p>
+            <p>{{ _('{0}/{1} places confirmées',row.confirmed,row.capacity) }}{% if row.held %} · {{ _('{0} en cours de proposition',row.held) }}{% endif %}{% if row.state in ('available','waiting','waiting_full','full') %} · {{ _('{0} libre' if row.available==1 else '{0} libres',row.available) }}{% endif %}</p>
             <span class="operations-bar" aria-hidden="true"><span style="width:{{ row.progress }}%"></span></span>
-            <p class="form-help">{% if row.waiting_enabled %}{{ _('Attente') }} : {{ row.waiting }}{% if row.waiting_limit is not none %} / {{ row.waiting_limit }}{% else %} · {{ _('Sans limite') }}{% endif %}{% else %}{{ _('Liste d’attente désactivée') }}{% endif %}{% if row.cancelled %} · {{ _('{0} annulation(s)', row.cancelled) }}{% endif %}</p>
+            <p class="form-help">{% if row.waiting_enabled %}{{ _('Attente') }} : {{ row.waiting }}{% if row.waiting_limit is not none %} / {{ row.waiting_limit }}{% else %} · {{ _('Sans limite') }}{% endif %}{% else %}{{ _('Liste d’attente désactivée') }}{% endif %}{% if row.cancelled %} · {{ _('{0} annulation' if row.cancelled==1 else '{0} annulations', row.cancelled) }}{% endif %}</p>
             {% endif %}
         </div>
         <div class="ofl-reservation-state">
-            {% if p.stage in ('ended','ongoing') %}{{ stage(p) }}{% else %}<span class="service-type service-type-animation">{{ _(states[row.state]) }}</span>{% endif %}
-            <a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings',service_id=row.id) }}" aria-label="{{ _('Inscriptions : {0}',row.title) }}">Inscriptions</a>
+            {% if p.stage in ('ended','ongoing') %}{{ stage(p) }}{% else %}<span class="ofl-reservation-badge">{{ _(states[row.state]) }}</span>{% endif %}
         </div>
+        <div class="ofl-reservation-action"><a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings',service_id=row.id) }}" aria-label="{{ _('Inscriptions : {0}',row.title) }}">{{ _('Inscriptions') }}</a></div>
     </li>
 {% else %}<li>Aucune animation ne correspond à ces filtres.</li>{% endfor %}
 </ul>

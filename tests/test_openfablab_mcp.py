@@ -195,6 +195,39 @@ class ConnectorTests(unittest.TestCase):
         blocked=self.call(token,'resource_set_availability',request_key='change-again',resource_id=key,fields={'status':'operational'})
         self.assertEqual(blocked['code'],'MAINTENANCE_WORKFLOW')
 
+    def test_profile_requires_approval_and_never_switches_visibility_or_photo(self):
+        from resource_booking import save_resource
+        from resource_profile import save,read
+        from werkzeug.datastructures import MultiDict
+        token=self.configure(('resources.profile.edit',),False)
+        with self.app.app_context():
+            db=self.db()
+            key=save_resource(db,dict(name='Machine fictive',type_key='machine',active='1'),'admin')
+            save(db,key,MultiDict(dict(publish_profile='1',manufacturer='Atelier fictif',summary='Description initiale.')),None)
+            db.execute("UPDATE resource_profiles SET photo=x'01' WHERE resource_uuid=?",(key,))
+            db.commit()
+        tool='resource_profile_propose'
+        denied=self.call(token,tool,request_key='private',resource_id=key,fields={'published':False})
+        self.assertEqual(denied['code'],'INVALID_ARGUMENT')
+        proposed=self.call(token,tool,request_key='update',resource_id=key,
+            fields={'summary':'Description proposée.','specs':[{'label':'Puissance','value':'20 W'}],
+                    'links':[{'kind':'tutorial','label':'Tutoriel','url':'https://example.invalid/tutoriel'}]})
+        self.assertEqual(proposed['status'],'pending')
+        with self.app.app_context():self.assertEqual(read(self.db(),key)['summary'],'Description initiale.')
+        self.admin_action(proposed['operation_id'],'approve')
+        with self.app.app_context():
+            profile=read(self.db(),key)
+            self.assertEqual(profile['summary'],'Description proposée.')
+            self.assertTrue(profile['published'] and profile['has_photo'])
+        self.admin_action(proposed['operation_id'],'undo')
+        with self.app.app_context():
+            profile=read(self.db(),key)
+            self.assertEqual(profile['summary'],'Description initiale.')
+            self.assertTrue(profile['published'] and profile['has_photo'])
+            self.db().execute('UPDATE resource_profiles SET published=0 WHERE resource_uuid=?',(key,));self.db().commit()
+        blocked=self.call(token,tool,request_key='draft-profile',resource_id=key,fields={'summary':'Brouillon'})
+        self.assertEqual(blocked['code'],'RESOURCE_PROFILE_PRIVATE')
+
     def test_discord_is_generic_and_coalesced_by_group(self):
         from reservation_notifications import message
         token=self.configure(('animations.create',),False)

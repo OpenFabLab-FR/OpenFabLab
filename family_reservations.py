@@ -1,7 +1,7 @@
 """Single transactional booking engine for kiosk, team and optional WP gateway.
 
-Every booking row represents one real person and consumes one seat. No companion
-row or split submission is generated. Historical rows retain their old data.
+Every booking row represents one person. A separately waitlisted child refers
+to a guardian's existing booking; the guardian is never booked twice.
 """
 import hashlib
 import hmac
@@ -15,19 +15,20 @@ from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 import family_model as family
+from outbound_actions import BusinessRefusal
 
 
 def effective_service(db, service_id, slot_uuid=None, environment='production', check_open=True):
     row=db.execute("SELECT s.*,c.* FROM fablab_services s JOIN animation_reservation_config c ON c.service_id=s.id WHERE s.id=? AND s.service_type='animation'",(service_id,)).fetchone()
     if not row or not row['enabled'] or row['environment']!=environment:
-        raise ValueError('Animation indisponible.')
+        raise BusinessRefusal('eligibility', 'Animation indisponible.')
     service=dict(row)
     zone=ZoneInfo(family.setting(db,'structure_timezone','Europe/Paris'))
     start=datetime.fromisoformat(service['service_date']+'T'+(service['start_time'] or '00:00')).replace(tzinfo=zone)
     if service['booking_mode']=='slots':
         slot=db.execute('SELECT * FROM animation_slots WHERE service_id=? AND slot_uuid=? AND active=1',(service_id,slot_uuid)).fetchone()
         if not slot:
-            raise ValueError('Choisissez un créneau ouvert.')
+            raise BusinessRefusal('eligibility', 'Choisissez un créneau ouvert.')
         start=datetime.fromisoformat(slot['starts_at']).astimezone(zone)
         service.update(capacity=slot['capacity'],service_date=start.date().isoformat())
     elif slot_uuid:
@@ -38,7 +39,7 @@ def effective_service(db, service_id, slot_uuid=None, environment='production', 
         if opening and not opening.tzinfo:
             opening=opening.replace(tzinfo=zone)
         if (opening and now<opening) or now>=start-timedelta(minutes=service['close_minutes']):
-            raise ValueError('Les inscriptions à cette animation sont closes.')
+            raise BusinessRefusal('closed', 'Les inscriptions à cette animation sont closes.')
     return service
 
 
@@ -56,7 +57,7 @@ def choices(db, owner_id, today=None):
     return list(result.values())
 
 
-def participants(db, owner_id, ids, service, staff=False):
+def participants(db, owner_id, ids, service, staff=False, *, guardian=None):
     try:
         selected=list(dict.fromkeys(int(i) for i in ids))
     except (TypeError,ValueError):
@@ -67,18 +68,18 @@ def participants(db, owner_id, ids, service, staff=False):
     allowed={u['id']:u for u in choices(db,owner_id,today)} if not staff else {
         u['id']:dict(u) for u in db.execute('SELECT * FROM users WHERE active=1')}
     if not set(selected)<=set(allowed):
-        raise ValueError('Choisissez uniquement des comptes actifs autorisés.')
+        raise BusinessRefusal('eligibility', 'Choisissez uniquement des comptes actifs autorisés.')
     people=[allowed[i] for i in selected]
     for user in people:
         age=family.age(user,today)
         if age is None or age<int(service['minimum_age']):
-            raise ValueError('L’âge minimum de cette animation doit être respecté par chaque participant.')
+            raise BusinessRefusal('eligibility', 'L’âge minimum de cette animation doit être respecté par chaque participant.')
         if family.state(db,user,today)=='dependent':
             guardians={r['id'] for r in family.responsibles(db,user['id']) if family.eligible(db,r,today)}
-            if not guardians & set(selected):
-                raise ValueError(user['first_name']+' doit participer avec un responsable. Sélectionnez également un responsable rattaché à son compte.')
+            if not guardians & (set(selected)|({guardian} if guardian is not None else set())):
+                raise BusinessRefusal('eligibility', user['first_name']+' doit participer avec un responsable. Sélectionnez également un responsable rattaché à son compte.')
     if len(people)>int(service['capacity']):
-        raise ValueError('Le groupe dépasse la capacité totale de cette animation ou de ce créneau.')
+        raise BusinessRefusal('capacity', 'Le groupe dépasse la capacité totale de cette animation ou de ce créneau.')
     return people
 
 
@@ -86,7 +87,9 @@ def result(db, group):
     rows=db.execute('SELECT external_uuid,status FROM animation_bookings WHERE group_uuid=? ORDER BY external_uuid',(group,)).fetchall()
     states={r['status'] for r in rows}
     meta=db.execute('SELECT status FROM family_booking_groups WHERE group_uuid=?',(group,)).fetchone()
+    has_companion=db.execute('SELECT 1 FROM family_booking_companions c JOIN animation_bookings b ON b.external_uuid=c.child_booking_uuid WHERE b.group_uuid=? LIMIT 1',(group,)).fetchone()
     return {'group_uuid':group,'status':meta['status'] if meta else next(iter(states)) if len(states)==1 else 'updated',
+            **({'guardian_waitlist':True} if has_companion else {}),
             'count':len([r for r in rows if r['status'] not in ('cancelled','expired','declined')]),
             'booking_uuids':[r['external_uuid'] for r in rows]}
 
@@ -119,9 +122,9 @@ def guest_person(db, data, service):
             'birth_date':born.isoformat(),'id':None,'public_id':None}
     years=family.age(person,date.fromisoformat(service['service_date']))
     if years<int(service['minimum_age']):
-        raise ValueError('L’âge minimum de cette animation doit être respecté.')
+        raise BusinessRefusal('eligibility', 'L’âge minimum de cette animation doit être respecté.')
     if years<int(family.setting(db,'family_autonomy_age','15')):
-        raise ValueError('Cette personne doit participer avec un responsable. Utilisez le parcours avec compte pour réserver ensemble.')
+        raise BusinessRefusal('eligibility', 'Cette personne doit participer avec un responsable. Utilisez le parcours avec compte pour réserver ensemble.')
     return person
 
 
@@ -132,7 +135,51 @@ def validate_group(db, group, rows, service):
             raise ValueError('Cette demande sans compte est incohérente. Contactez l’équipe.')
         row=rows[0]
         return [guest_person(db,dict(row,birth_date=row['guest_birth_date']),service)]
-    return participants(db,group['owner_id'],[r['user_id'] for r in rows],service,True)
+    guardian=None
+    links= [db.execute('SELECT guardian_booking_uuid FROM family_booking_companions WHERE child_booking_uuid=?',
+                        (r['external_uuid'],)).fetchone() for r in rows]
+    if any(links):
+        if len(rows)!=1:raise BusinessRefusal('eligibility','Vérifiez l’accompagnement de cette inscription.')
+        guardian=_confirmed_guardian(db,rows[0]['user_id'],service,group['slot_uuid'],group['environment'],
+                                     booking_uuid=links[0][0])['user_id']
+    return participants(db,group['owner_id'],[r['user_id'] for r in rows],service,True,guardian=guardian)
+
+
+def _confirmed_guardian(db,child,service,slot,environment,*,group_uuid=None,booking_uuid=None):
+    day=date.fromisoformat(service['service_date'])
+    person=db.execute('SELECT * FROM users WHERE id=? AND active=1',(child,)).fetchone()
+    if not person or family.state(db,person,day)!='dependent':
+        raise BusinessRefusal('eligibility','Cette action concerne un mineur devant être accompagné.')
+    guardians={r['id'] for r in family.responsibles(db,child) if r['active'] and family.eligible(db,r,day)}
+    for row in db.execute('''SELECT external_uuid,user_id,group_uuid FROM animation_bookings
+        WHERE service_id=? AND environment=? AND COALESCE(slot_uuid,'')=?
+        AND status IN ('confirmed','present') ORDER BY created_at,external_uuid''',
+        (service['service_id'],environment,slot or '')):
+        if (row['user_id'] in guardians and (group_uuid is None or group_uuid==row['group_uuid'])
+                and (booking_uuid is None or booking_uuid==row['external_uuid'])):return row
+    raise BusinessRefusal('eligibility','Aucun responsable rattaché et éligible n’est confirmé sur ce créneau.')
+
+
+def _bounds(db,service_id,slot,zone):
+    if slot:
+        row=db.execute('SELECT starts_at,ends_at FROM animation_slots WHERE service_id=? AND slot_uuid=?',(service_id,slot)).fetchone()
+    else:
+        row=db.execute("SELECT service_date||'T'||start_time,service_date||'T'||end_time FROM fablab_services WHERE id=?",(service_id,)).fetchone()
+    if not row or not all(row):return None
+    pair=[datetime.fromisoformat(value) for value in row]
+    return tuple(value if value.tzinfo else value.replace(tzinfo=zone) for value in pair)
+
+
+def _companion_overlap(db,child,service_id,slot,environment):
+    zone=ZoneInfo(family.setting(db,'structure_timezone','Europe/Paris'))
+    bounds=_bounds(db,service_id,slot,zone)
+    if bounds is None:return
+    for row in db.execute('''SELECT b.service_id,b.slot_uuid FROM animation_bookings b JOIN users u ON u.id=?
+        WHERE (b.user_id=u.id OR b.public_id=u.public_id) AND b.environment=?
+        AND b.status IN ('confirmed','present','offer_pending','waitlisted')''',(child,environment)):
+        other=_bounds(db,*row,zone)
+        if other and max(other[0],bounds[0])<min(other[1],bounds[1]):
+            raise BusinessRefusal('eligibility','Une autre inscription de ce participant chevauche ce créneau.')
 
 
 def _same_person(db, person, details, service_id, slot_uuid, environment):
@@ -141,10 +188,10 @@ def _same_person(db, person, details, service_id, slot_uuid, environment):
     for row in db.execute("SELECT b.first_name,b.last_name,b.email,g.contact_email FROM animation_bookings b LEFT JOIN family_booking_groups g USING(group_uuid) WHERE b.service_id=? AND b.environment=? AND COALESCE(b.slot_uuid,'')=? AND b.status NOT IN('cancelled','expired','declined')",(service_id,environment,slot_uuid or '')):
         if (' '.join(unicodedata.normalize('NFKC',row['first_name']).split()).casefold(),
             ' '.join(unicodedata.normalize('NFKC',row['last_name']).split()).casefold())==names and (row['contact_email'] or row['email'] or '').casefold()==details['email'].casefold():
-            raise ValueError('Une inscription existe déjà pour cette personne.')
+            raise BusinessRefusal('duplicate', 'Une inscription existe déjà pour cette personne.')
 
 
-def _store(db, owner_id, people, details, service, slot_uuid, environment, request_key, fingerprint, source):
+def _store(db, owner_id, people, details, service, slot_uuid, environment, request_key, fingerprint, source, quota_override=False, *, companion=None):
     """Only capacity decision/insertion path, under the caller's write lock."""
     import family_waitlist as waiting
     from reservations_sync import booking_capacity_used
@@ -152,23 +199,33 @@ def _store(db, owner_id, people, details, service, slot_uuid, environment, reque
         _same_person(db,person,details,service['service_id'],slot_uuid,environment)
     available=service['capacity']-booking_capacity_used(db,service['service_id'],slot_uuid)
     state='confirmed' if available>=len(people) else 'waitlisted'
+    if companion and state!='waitlisted':
+        raise BusinessRefusal('capacity','Une place est disponible. Actualisez les inscriptions avant de continuer.')
     if state=='waitlisted' and not service['waitlist_enabled']:
-        raise ValueError('Il ne reste pas assez de places pour tout le groupe. La liste d’attente est fermée.')
+        raise BusinessRefusal('capacity', 'Il ne reste pas assez de places pour tout le groupe. La liste d’attente est fermée.')
     if state=='waitlisted':
         from waitlist_limits import require_room
         require_room(db,service,len(people),slot_uuid,environment)
+    import booking_quota
+    overridden=booking_quota.check(db,[person['id'] for person in people],environment,
+                                   service['service_id'],slot_uuid,state,override=quota_override)
     group=str(uuid4());now=family.timestamp()
     if environment=='production':
         from booking_milestones import before_first
         before_first(db,service['service_id'])
     for person in people:
         guest=source=='guest_wordpress'
+        booking_uuid=str(uuid4())
         db.execute('''INSERT INTO animation_bookings(external_uuid,service_id,environment,first_name,last_name,birth_year,email,phone,status,link_status,public_id,user_id,group_uuid,source,is_present,created_at,updated_at,slot_uuid,guest_birth_date)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-            (str(uuid4()),service['service_id'],environment,person['first_name'],person['last_name'],person['birth_year'],None,None,state,
+            (booking_uuid,service['service_id'],environment,person['first_name'],person['last_name'],person['birth_year'],None,None,state,
              'visitor' if guest else 'registered',person['public_id'],person['id'],group,'family_'+source,None,now,now,slot_uuid or None,person['birth_date'] if guest else None))
+        if companion:
+            db.execute('INSERT INTO family_booking_companions VALUES(?,?,?)',(booking_uuid,companion,now))
     db.execute('INSERT INTO family_booking_requests VALUES(?,?,?,?,?,?)',(request_key,fingerprint,owner_id,group,source,now))
     waiting.create_group(db,group,owner_id,service['service_id'],slot_uuid,environment,state,details)
+    if overridden:
+        booking_quota.audit(db,(b[0] for b in db.execute('SELECT external_uuid FROM animation_bookings WHERE group_uuid=?',(group,))),now)
     if environment=='production':
         from booking_milestones import observe
         observe(db,service['service_id'],now,state=='confirmed')
@@ -204,7 +261,7 @@ def reserve_guest(db, data, service_id, slot_uuid, request_key, environment='pro
             raise ValueError('Un numéro de téléphone valide est obligatoire pour réserver.')
         details={'email':email.strip(),'phone':phone.strip(),'name':person['first_name']+' '+person['last_name']}
         if service['capacity']<1:
-            raise ValueError('Cette animation ne propose aucune place.')
+            raise BusinessRefusal('capacity', 'Cette animation ne propose aucune place.')
         return _store(db,None,[person],details,service,slot_uuid,environment,request_key,fingerprint,'guest_wordpress')
 
 
@@ -215,7 +272,6 @@ def delete_animation(db, service_id):
     for anti-replay; requests already queued cannot reserve a deleted service.
     """
     from outbound_actions import transaction
-    from reservations_sync import enqueue_animation
     with transaction(db):
         service = db.execute('SELECT service_type FROM fablab_services WHERE id=?', (service_id,)).fetchone()
         if not service or service['service_type'] != 'animation':
@@ -235,8 +291,7 @@ def delete_animation(db, service_id):
                 raise ValueError('Un dossier d’inscription est lié à une autre animation. La suppression a été interrompue ; vérifiez ce dossier avec l’équipe.')
         db.execute('SAVEPOINT animation_deletion')
         try:
-            # Create the catalogue tombstone before the config disappears.
-            enqueue_animation(db, service_id, command='delete')
+            # The next protocol-4 snapshot omits the deleted animation.
             for group in groups:
                 # Cascades only this group's history and undelivered mail.
                 db.execute('DELETE FROM family_booking_requests WHERE group_uuid=?', (group,))
@@ -259,14 +314,17 @@ def delete_animation(db, service_id):
             db.execute('RELEASE animation_deletion')
 
 
-def reserve(db, owner_id, ids, service_id, slot_uuid, request_key, environment='production', source='kiosk', staff=False):
+def reserve(db, owner_id, ids, service_id, slot_uuid, request_key, environment='production', source='kiosk', staff=False,
+            *, staff_role=None, quota_override=False, guardian_waitlist=False):
     if source not in ('kiosk','wordpress','administration') or not re.fullmatch(r'[A-Za-z0-9_-]{24,100}',str(request_key)):
         raise ValueError('Demande invalide.')
     try:
         selected=sorted(set(int(i) for i in ids))
     except (TypeError,ValueError):
         raise ValueError('Sélection invalide.')
-    fingerprint=hashlib.sha256(json.dumps([owner_id,selected,service_id,slot_uuid or '',environment],separators=(',',':')).encode()).hexdigest()
+    form=[owner_id,selected,service_id,slot_uuid or '',environment]
+    if guardian_waitlist is True:form.append('guardian_waitlist')
+    fingerprint=hashlib.sha256(json.dumps(form,separators=(',',':')).encode()).hexdigest()
     owns_transaction = not db.in_transaction
     if owns_transaction:
         db.execute('BEGIN IMMEDIATE')
@@ -282,15 +340,25 @@ def reserve(db, owner_id, ids, service_id, slot_uuid, request_key, environment='
             if owns_transaction: db.commit()
             return value
         service=effective_service(db,service_id,slot_uuid,environment,check_open=not staff)
-        people=participants(db,owner_id,selected,service,staff)
+        companion=None
+        if guardian_waitlist is True:
+            if len(selected)!=1:raise BusinessRefusal('eligibility','Sélectionnez uniquement l’enfant à inscrire en attente.')
+            if not staff and selected[0] not in {u['id'] for u in choices(db,owner_id,date.fromisoformat(service['service_date']))}:
+                raise BusinessRefusal('eligibility','Ce participant ne peut pas être géré depuis votre compte.')
+            companion=_confirmed_guardian(db,selected[0],service,slot_uuid,environment)
+        people=participants(db,owner_id,selected,service,staff,guardian=companion['user_id'] if companion else None)
         from user_participation import check_new_booking
         check_new_booking(db, selected)
         details=waiting.require_contact(db,owner_id,people)
         for person in people:
             duplicate=db.execute("SELECT 1 FROM animation_bookings WHERE service_id=? AND environment=? AND COALESCE(slot_uuid,'')=? AND (user_id=? OR public_id=?) AND status NOT IN('cancelled','expired','declined')",(service_id,environment,slot_uuid or '',person['id'],person['public_id'])).fetchone()
             if duplicate:
-                raise ValueError('Une inscription existe déjà pour un participant sélectionné.')
-        value=_store(db,owner_id,people,details,service,slot_uuid,environment,request_key,fingerprint,source)
+                raise BusinessRefusal('duplicate', 'Une inscription existe déjà pour un participant sélectionné.')
+        if companion:_companion_overlap(db,selected[0],service_id,slot_uuid,environment)
+        value=_store(db,owner_id,people,details,service,slot_uuid,environment,request_key,fingerprint,source,
+                     quota_override=staff and staff_role=='admin' and quota_override is True,
+                     companion=companion['external_uuid'] if companion else None)
+        if companion:value['guardian_waitlist']=True
         if owns_transaction: db.commit()
         return value
     except Exception:
@@ -351,12 +419,12 @@ def grant(db, token, service_id, environment):
     return row['owner_id']
 
 
-def team_action(db, service_id, booking_uuid, action, role, person_id=None):
+def team_action(db, service_id, booking_uuid, action, role, person_id=None, *, quota_override=False, capacity_override=False):
     """Team rights are checked by the route; business checks remain here."""
     if action in ('present','absent','unknown'):
         from animation_attendance import manual
         return manual(db,service_id,booking_uuid,action,role)
-    if role not in ('admin','moderator') or action not in ('confirm','cancel','remove','add','present','absent','verify'):
+    if role not in ('admin','moderator') or action not in ('confirm','cancel','remove','add','add_waitlist','present','absent','verify'):
         raise ValueError('Action non autorisée pour cette réservation.')
     db.execute('BEGIN IMMEDIATE')
     try:
@@ -368,6 +436,18 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None):
             raise ValueError('Réservation inconnue.')
         group=db.execute("SELECT * FROM animation_bookings WHERE group_uuid=? AND status NOT IN('cancelled','expired','declined')",(booking['group_uuid'],)).fetchall()
         now=family.timestamp()
+        import booking_quota
+        allow_quota_override = role=='admin' and quota_override is True
+        if action=='add_waitlist':
+            try:child=int(person_id)
+            except (TypeError,ValueError):raise BusinessRefusal('eligibility','Sélectionnez un participant actif.') from None
+            service=effective_service(db,service_id,booking['slot_uuid'],booking['environment'])
+            tutor=_confirmed_guardian(db,child,service,booking['slot_uuid'],booking['environment'],group_uuid=booking['group_uuid'])
+            value=reserve(db,tutor['user_id'],[child],service_id,booking['slot_uuid'],secrets.token_urlsafe(32),
+                          booking['environment'],'administration',True,staff_role=role,
+                          quota_override=allow_quota_override,guardian_waitlist=True)
+            db.commit()
+            return value
         if action=='add':
             from user_participation import check_new_booking
             check_new_booking(db, [person_id])
@@ -390,9 +470,13 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None):
             if group[0]['status']=='waitlisted':
                 from waitlist_limits import require_room
                 require_room(db,service,1,booking['slot_uuid'],booking['environment'])
+            quota_bypassed=booking_quota.check(db,[person['id']],booking['environment'],service_id,
+                booking['slot_uuid'],group[0]['status'],override=allow_quota_override)
+            added_uuid=str(uuid4())
             db.execute('''INSERT INTO animation_bookings(external_uuid,service_id,environment,first_name,last_name,birth_year,email,phone,status,link_status,public_id,user_id,group_uuid,source,is_present,created_at,updated_at,slot_uuid)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-                (str(uuid4()),service_id,booking['environment'],person['first_name'],person['last_name'],person['birth_year'],None,None,group[0]['status'],'registered',person['public_id'],person['id'],booking['group_uuid'],'family_administration',None,now,now,booking['slot_uuid']))
+                (added_uuid,service_id,booking['environment'],person['first_name'],person['last_name'],person['birth_year'],None,None,group[0]['status'],'registered',person['public_id'],person['id'],booking['group_uuid'],'family_administration',None,now,now,booking['slot_uuid']))
+            if quota_bypassed:booking_quota.audit(db,[added_uuid],now)
         elif action=='confirm':
             if not group or any(b['status'] not in ('waitlisted','offer_pending') for b in group):
                 raise ValueError('Le groupe ne peut pas être confirmé dans son état actuel.')
@@ -400,10 +484,20 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None):
             meta=db.execute('SELECT * FROM family_booking_groups WHERE group_uuid=?',(booking['group_uuid'],)).fetchone()
             validate_group(db,meta,group,service)
             from reservations_sync import booking_capacity_used
-            if booking_capacity_used(db,service_id,booking['slot_uuid'])+sum(b['status']=='waitlisted' for b in group)>service['capacity']:
+            pending=[b for b in group if b['status']=='waitlisted']
+            over_capacity=booking_capacity_used(db,service_id,booking['slot_uuid'])+len(pending)>service['capacity']
+            if over_capacity and not (role=='admin' and capacity_override is True):
                 raise ValueError('Il ne reste pas assez de places pour confirmer tout le groupe.')
+            if booking_quota.check(db,[b['user_id'] for b in pending],booking['environment'],service_id,
+                    booking['slot_uuid'],'confirmed',previous='waitlisted',override=allow_quota_override):
+                booking_quota.audit(db,[b['external_uuid'] for b in pending],now)
             db.execute("UPDATE animation_bookings SET status='confirmed',updated_at=? WHERE group_uuid=? AND status IN('waitlisted','offer_pending')",(now,booking['group_uuid']))
             waiting.transition(db,booking['group_uuid'],'confirmed',role)
+            if over_capacity:
+                # The responsible person in an already confirmed group is
+                # not part of this transition or its administrative audit.
+                db.executemany('INSERT INTO reservation_actions(booking_uuid,action,actor_role,created_at) VALUES(?,?,?,?)',
+                    [(b['external_uuid'],'confirm_capacity_override',role,now) for b in pending or group])
         elif action=='cancel':
             waiting.transition(db,booking['group_uuid'],'cancelled',role)
             # Local earlier candidates without a valid contact remain readable.

@@ -19,7 +19,7 @@ function ofl_account_languages() {
     static $catalogs;
     if (!isset($catalogs)) {
         $catalogs=json_decode(file_get_contents(OPENFABLAB_RES_PATH.'languages/account.json'),true);
-        foreach (['account-224.json','account-225.json'] as $name) {
+        foreach (['account-224.json','account-225.json','account-228.json','account-229.json'] as $name) {
             $collection=json_decode(file_get_contents(OPENFABLAB_RES_PATH.'languages/'.$name),true);
             foreach ($collection as $language=>$messages) {
                 $catalogs[$language]=array_replace($catalogs[$language]??[],$messages);

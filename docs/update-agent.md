@@ -1,5 +1,15 @@
 # Agent local de mise à jour — installation et secours
 
+## 2.29 : agent 1.3 et protocole local 1
+
+Le ZIP 2.29 exige un agent 1.3 pour la mise à jour intégrée. Le protocole du
+socket local reste 1 ; le niveau 2 du manifeste contrôle la compréhension
+de l’archive, pas le protocole du socket. L’agent 1.2 refuse l’archive avant
+extraction : ne modifiez pas le manifeste pour contourner ce refus.
+Pour une 2.27 avec un agent 1.2 connecté, voir le [kit 1.3](../tools/agent-upgrade-13/README.md).
+Le kit remplace l’agent, pas l’application. Si votre installation n’a pas
+d’agent ou n’a pas un profil compatible, continuez par le parcours manuel.
+
 ## Compatibilité de la stable 2.27
 
 L’agent **1.2**, protocole local **1**, comprend les versions à deux
