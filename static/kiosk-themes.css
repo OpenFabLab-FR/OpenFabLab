@@ -1,0 +1,174 @@
+.settings-view-affichage .page-shell,.moderator-themes-page .page-shell { max-width:1000px; }
+.ofl-display-settings { display:grid;gap:16px; }
+.ofl-display-settings > :is(form,section),.ofl-display-settings form > .form-section { margin:0; }
+.ofl-display-settings > .admin-form + .admin-form { margin-top:0; }
+.ofl-display-settings #attendance-display .form-grid { margin-top:0; }
+.ofl-display-settings .form-section,.moderator-theme-form .form-section { padding:clamp(14px,2.1vw,21px);border-radius:16px; }
+.ofl-display-settings .form-section-heading { margin:0 0 14px; }
+.ofl-display-settings .form-section-heading p,.ofl-picker-heading p { margin:5px 0 0; }
+.ofl-display-settings .form-actions { margin-top:14px;gap:8px; }
+.ofl-display-settings .checkbox-field { margin-top:12px; }
+.ofl-display-settings .form-field small { line-height:1.35; }
+.ofl-display-settings .calendar-color-grid { grid-template-columns:repeat(3,minmax(0,1fr));gap:8px; }
+.ofl-display-settings .calendar-color-row { min-height:42px; }
+.ofl-display-settings .ofl-theme-import-row { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px; }
+.ofl-theme-import-row input[type=file] { min-width:0;padding:7px; }
+.ofl-theme-import-row input::file-selector-button { border:0;border-radius:4px;padding:4px 8px;background:var(--primary-soft);color:var(--primary-dark); }
+.ofl-kiosk-picker { min-width:0; }
+.ofl-picker-heading { display:flex;justify-content:space-between;align-items:flex-start;gap:8px 18px;flex-wrap:wrap; }
+.ofl-theme-current { color:var(--muted);font-size:.84rem; }
+.ofl-theme-current::before { content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#348461;margin-right:6px;vertical-align:middle; }
+.ofl-theme-current strong { color:var(--text); }
+.ofl-kiosk-picker .home-theme-grid { grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px; }
+.ofl-kiosk-picker h3 { margin:0;font-size:.95rem; }
+.ofl-kiosk-picker > h3 { margin-top:16px; }
+.ofl-kiosk-picker .home-theme-choice {
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;
+  justify-items:stretch;align-content:start;gap:6px;padding:6px;border:1px solid var(--border);
+  border-radius:11px;transition:border-color 150ms ease;background:var(--surface);
+}
+.ofl-kiosk-picker .home-theme-choice:hover { transform:none;border-color:var(--primary); }
+.ofl-kiosk-picker .home-theme-choice:has(input:checked) { background:var(--surface-soft);border-color:var(--primary);box-shadow:0 0 0 1px var(--primary); }
+.ofl-kiosk-picker .home-theme-choice:focus-within { outline:2px solid var(--primary);outline-offset:3px; }
+.ofl-kiosk-miniature { width:100%;aspect-ratio:3.35;object-fit:cover;border-radius:5px;display:block;background:var(--surface-soft); }
+.ofl-theme-card-name { display:flex;align-items:center;gap:7px;min-width:0;padding:0 3px 2px;font-size:.86rem;overflow-wrap:anywhere; }
+.ofl-theme-card-name input { accent-color:var(--primary);width:16px;height:16px;margin:0;flex:none; }
+.ofl-theme-tag { margin-left:auto;border-radius:4px;padding:2px 5px;background:var(--primary-soft);color:var(--primary-dark);font-weight:750;font-size:.73rem; }
+.ofl-ambiance-group { margin-top:16px;border-top:1px solid var(--border);padding-top:14px; }
+.ofl-ambiance-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:11px; }
+.ofl-kiosk-picker .ofl-ambiance-card { padding:8px; }
+.ofl-ambiance-card .ofl-kiosk-miniature { aspect-ratio:3.03; }
+.ofl-ambiance-description { margin-left:26px;color:var(--muted);line-height:1.35; }
+.ofl-kiosk-picker .ofl-theme-motion { display:flex;width:fit-content;margin:12px 0 0; }
+.ofl-kiosk-picker [hidden] { display:none!important; }
+.ofl-theme-actionbar { border-top:1px solid var(--border);margin-top:14px;padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap; }
+.ofl-display-settings .ofl-theme-actionbar .form-actions,.ofl-theme-actionbar .form-actions { margin:0;gap:8px; }
+.ofl-theme-pending { line-height:1.35;font-size:.82rem; }
+.ofl-theme-credit { margin:8px 0 0;font-size:.77rem; }
+.ofl-theme-dialog { width:min(94vw,900px);max-height:92dvh;border:1px solid var(--border);border-radius:16px;padding:clamp(12px,2.2vw,22px);color:var(--text);background:var(--surface); }
+.ofl-theme-dialog::backdrop { background:#122935a6; }
+.ofl-theme-dialog [data-kiosk-preview-image] { display:block;width:100%;max-height:68dvh;object-fit:contain;background:var(--surface-soft);border-radius:10px; }
+.ofl-theme-dialog .dialog-heading { display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px; }
+.ofl-kiosk-manager-row { display:grid;grid-template-columns:4rem minmax(0,1fr) auto;gap:.65rem;align-items:start;padding:.75rem 0;border-top:1px solid var(--border); }
+.ofl-kiosk-manager-row > img { width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:.45rem; }
+.ofl-kiosk-manager-row small { display:block;color:var(--muted);overflow-wrap:anywhere; }
+.ofl-kiosk-manager-row details[open] { grid-column:2/-1; }
+@media(max-width:660px) {
+   .ofl-kiosk-picker .home-theme-grid,.ofl-display-settings .calendar-color-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+   .ofl-display-settings .ofl-theme-import-row { grid-template-columns:minmax(0,1fr);justify-items:start; }
+   .ofl-theme-actionbar .form-actions { margin-left:auto; }
+}
+@media(max-width:400px) { .ofl-ambiance-grid { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:430px) { .ofl-display-settings .calendar-color-grid { grid-template-columns:minmax(0,1fr); } }
+@media(orientation:landscape) and (min-width:761px) and (min-height:621px) {
+    /* Keep the kiosk frame fixed, not a long attendance list. Native inner
+       scrolling keeps the arrival and departure controls reachable. */
+    .home-page.home-scroll-locked .page-shell { overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain; }
+}
+
+:is(.home-page,.identification-page) .site-header::after { pointer-events:none; }
+.home-theme-summer :is(.site-header,.site-footer) { background:#e1f3f5;border-color:#a9cdd5;color:#174451;box-shadow:none; }
+.home-theme-summer .site-header::after { background:none; }
+.home-theme-summer :is(.site-header,.site-footer) a { color:#174451; }
+.home-theme-summer .site-header :is(.weather-status,.header-button,.ui-language-menu > summary) { background:#f0fbfc;color:#174451;border-color:#a9cdd5; }
+:is(.ofl-theme-still,.ofl-theme-hidden) .home-theme-scene * { animation-play-state:paused!important; }
+@media(prefers-reduced-motion:reduce) { .home-theme-scene * { animation-play-state:paused!important; } }
+
+.ofl-theme-custom { isolation:isolate;background:var(--ofl-background,#f3f5ef) var(--ofl-backdrop,none) center / cover fixed no-repeat; }
+.ofl-theme-custom :is(.site-header,.site-footer,.page-shell) { position:relative;z-index:2; }
+.ofl-theme-custom .site-header { background:var(--ofl-header);color:var(--ofl-chrome-text); }
+.ofl-theme-custom .site-footer { background:var(--ofl-footer);color:var(--ofl-chrome-text); }
+.ofl-theme-custom .site-header::after { background:none; }
+.ofl-theme-custom :is(.site-header,.site-footer) a { color:var(--ofl-chrome-text); }
+.ofl-theme-custom :is(.header-button,.weather-status,.ui-language-menu > summary) { color:var(--ofl-chrome-text);background:var(--ofl-header);border-color:var(--ofl-border); }
+.ofl-theme-custom :is(.home-title,.live-clock,.identification-heading) {
+    background:var(--ofl-panel);color:var(--ofl-text);border-radius:.5rem;padding:.25rem .55rem;
+}
+.ofl-theme-custom :is(.present-section,.identification-card,.departure-dialog) {
+    background:var(--ofl-panel);color:var(--ofl-text);border-color:var(--ofl-border);
+}
+.ofl-theme-custom .present-section { background-image:linear-gradient(color-mix(in srgb,var(--ofl-panel) 78%,transparent),color-mix(in srgb,var(--ofl-panel) 78%,transparent)),var(--ofl-panel-texture,none);background-size:100% 100%; }
+.ofl-theme-custom .present-section :is(h2,.empty-state,.present-occupancy-value) { background:var(--ofl-panel);border-radius:.25rem; }
+.ofl-theme-custom :is(.counter-primary,.touch-primary,.identifier-form .arrival) { background:var(--ofl-primary);color:var(--ofl-primary-text); }
+.ofl-theme-custom :is(.counter-card:not(.counter-primary),.touch-visitor) { background:var(--ofl-secondary);color:var(--ofl-secondary-text); }
+.ofl-theme-custom .counter-card > span { color:inherit; }
+.ofl-theme-custom .compact-gauge { background:var(--ofl-gauge-track); }
+.ofl-theme-custom .compact-gauge-fill { background:var(--ofl-gauge); }
+.ofl-theme-custom .compact-gauge-fill:not(.is-empty)::after { background:var(--ofl-gauge-tip,none) center/contain no-repeat; }
+.ofl-theme-custom .departure-theme-fill {
+    display:block;height:var(--departure-progress,0%);background:var(--ofl-countdown-fill,none) bottom / 100% auto no-repeat;opacity:.3;
+}
+.ofl-theme-custom .departure-countdown { color:var(--ofl-text);border-radius:50%;border:2px solid var(--ofl-countdown); }
+.ofl-kit-scene { position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1;background:var(--ofl-backdrop,none) center / cover no-repeat; }
+.ofl-kit-scene * { pointer-events:none!important;user-select:none; }
+.ofl-kit-scene .ofl-kit-foreground { position:absolute;inset:0;background:var(--ofl-foreground,none) center / cover no-repeat; }
+.ofl-kit-scene .ofl-kit-layer { position:absolute;inset:0;overflow:hidden; }
+.ofl-kit-scene .ofl-kit-decoration { position:absolute;display:grid; }
+.ofl-kit-decoration img { grid-area:1/1;display:block;width:100%;height:auto; }
+.ofl-kit-decoration.ofl-kit-bottom { bottom:calc(var(--ofl-kit-lane-offset, 0vh) + var(--ofl-kit-footer-lane, 3.5rem)); }
+.ofl-kit-decoration.ofl-kit-ground { bottom:var(--ofl-kit-ground,0px);transform-origin:50% 100%; }
+.ofl-kit-ground img { align-self:end;margin-bottom:calc(-1 * var(--ofl-kit-trim,0%)); }
+.ofl-kit-anchor { position:relative; }
+.ofl-kit-perched { position:absolute;top:auto!important;bottom:calc(100% - .4rem);pointer-events:none; }
+.ofl-kit-cutout .present-section {
+    background:var(--ofl-panel-texture) center / 100% 100% no-repeat;
+    box-shadow:none;border-color:transparent;
+    padding-inline:clamp(1.15rem,4vw,3rem);
+}
+.ofl-kit-cutout .present-section :is(h2,.empty-state,.present-occupancy-value) { background:none; }
+.ofl-kit-cutout .present-section :is(.empty-state,.present-occupancy-value) { color:var(--ofl-text); }
+.ofl-kit-cutout .present-section:has(.present-list > li:nth-child(6)) {
+    /* Preserve the original cutout as the grid grows. Slice the outer edges
+       separately so added rows stretch the middle, not the top and bottom. */
+    background:transparent;
+    border-image:var(--ofl-panel-texture) 20% 5% fill / 1.35rem 1.15rem stretch;
+}
+.ofl-kit-integrated .site-header { background:color-mix(in srgb,var(--ofl-header) 55%,transparent);box-shadow:none;border-bottom:0; }
+.ofl-kit-integrated .site-header .brand-wordmark--openfablab { filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 5px #fff); }
+.ofl-kit-integrated .site-footer { background:color-mix(in srgb,var(--ofl-footer) 92%,transparent); }
+.identification-page.ofl-kit-integrated.ofl-kit-cutout {
+    display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;
+}
+.identification-page.ofl-kit-integrated.ofl-kit-cutout > .page-shell { flex:1 0 auto; }
+.ofl-kit-integrated .site-header :is(.header-button,.weather-status,.ui-language-menu > summary,.identification-home-link) {
+    background:var(--ofl-primary);color:var(--ofl-primary-text);
+}
+.ofl-kit-integrated :is(.qr-identification-card,.manual-identification-card) .arrival {
+    background:var(--ofl-primary);color:var(--ofl-primary-text);
+}
+.ofl-kit-integrated .departure-dialog :is(.departure-cancel,.departure-confirm) {
+    background:var(--ofl-panel);color:var(--ofl-text);border-color:var(--ofl-border);
+}
+.ofl-kit-integrated .departure-dialog .departure-confirm {
+    background:var(--ofl-primary);color:var(--ofl-primary-text);
+}
+@property --ofl-kit-ring { syntax:"<percentage>";inherits:false;initial-value:0%; }
+.ofl-kit-integrated [open] .departure-countdown {
+    border-color:transparent;
+    background:linear-gradient(var(--ofl-panel),var(--ofl-panel)) padding-box,
+        conic-gradient(var(--ofl-countdown) var(--ofl-kit-ring),var(--ofl-gauge-track) 0) border-box;
+    border-width:5px;
+    animation:ofl-kit-ring var(--departure-progress-duration,10s) linear both;
+}
+@keyframes ofl-kit-ring { to { --ofl-kit-ring:100%; } }
+@media(prefers-reduced-motion:reduce) {
+    .ofl-kit-integrated [open] .departure-countdown { animation:none;border-color:var(--ofl-countdown); }
+}
+@media(max-width:620px) { .ofl-kit-integrated { --ofl-kit-footer-lane:4.7rem; } }
+.ofl-kit-cutout :is(.home-title,.live-clock) { background:#f0dfc0; }
+.ofl-kit-cutout .counter-card { border-color:transparent; }
+.ofl-kit-cutout .present-section h2 { position:relative;top:3px; }
+.ofl-kit-cutout .present-list { display:flex;flex-wrap:wrap;gap:8px; }
+.ofl-kit-cutout .present-list li { flex:0 1 auto;min-height:48px;max-width:100%;margin:0; }
+.ofl-kit-cutout .present-person-button { padding:7px 10px;gap:8px;min-height:48px;font-size:.94rem; }
+.ofl-kit-cutout .present-person-button :is(.avatar,.present-name) { flex-shrink:0; }
+.ofl-kit-cutout .present-person-button .present-name { flex-shrink:1;overflow-wrap:anywhere; }
+.ofl-kit-cutout .present-person-button .avatar { width:32px;height:32px;font-size:.8rem; }
+.ofl-kit-cutout .compact-gauge-fill:not(.is-empty)::after { content:"";text-shadow:none; }
+.ofl-kit-cutout .manual-fallback a {
+    display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center;padding:7px 12px;
+    background:#f0dfc0;color:#75371f;border:1px solid var(--ofl-border);border-radius:.5rem;text-decoration:none;
+}
+.ofl-kit-cutout .manual-fallback a:focus-visible { outline:3px solid var(--ofl-primary);outline-offset:3px; }
+.ofl-theme-custom .departure-dialog > .ofl-kit-scene { position:absolute;inset:0;background:none;z-index:2; }
+@media(prefers-reduced-motion:reduce) { .ofl-theme-custom .departure-theme-fill { transition:none; } }

@@ -1,8 +1,8 @@
 # OpenFabLab
 
-**Version stable 2.30** · SQLite **33** · plugin WordPress facultatif **2.30** · agent facultatif **1.3**.
+**2.37 stable** · SQLite 35 · WordPress Reservations 2.36 facultatif · agent 1.3 facultatif.
 
-Les [nouveautés de la 2.30](docs/version-2.30.md) comprennent le Résumé compact, le rayonnement territorial, les rapports et la maintenance WordPress. Suivre le [parcours de mise à jour](docs/upgrade.md).
+[Nouveautés et définitions](docs/version-2.37.md) · [Installation](docs/installation.md) · [Mise à jour](docs/upgrade.md). La [version précédente 2.30](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.30) reste disponible.
 
 **Le logiciel qui facilite l’accueil, l’organisation et le suivi de votre FabLab.**
 
@@ -57,21 +57,20 @@ La borne est conçue pour le tactile et l’administration s’adapte aux petits
    [Synology](docs/installation-synology.md), [Linux](docs/installation-linux.md),
    [Raspberry Pi 64 bits](docs/installation-raspberry-pi.md) ou
    [Windows avec environnement Linux](docs/installation-windows.md).
-2. Téléchargez `OpenFabLab-2.30.zip`, vérifiez son SHA-256 et suivez le
+2. Téléchargez `OpenFabLab-2.37.zip`, vérifiez son SHA-256 et suivez le
    [démarrage sur un stockage neuf](docs/installation.md).
 3. Créez le premier PIN sur le réseau autorisé, suivez l’assistant, puis
    [configurez la borne et ouvrez les modules utiles](docs/prise-en-main-2.16.md).
 
 Pour une instance existante, commencez par une [sauvegarde vérifiée](docs/backup-restore.md)
-et choisissez [la procédure de mise à jour](docs/upgrade.md). Le kit
-d’activation est séparé ; [l’agent](docs/update-agent.md) est facultatif et le
+et choisissez [la procédure de mise à jour](docs/upgrade.md). La diffusion du kit de première activation est différée ; [l’agent](docs/update-agent.md) est facultatif et le
 service web n’accède pas au socket Docker.
 
-Depuis la **2.29** au schéma 33, l’OTA vers la **2.30** ne rejoue aucune
-migration et conserve l’agent 1.3 déjà opérationnel. Sans agent, installez
-directement la 2.30 et suivez le parcours manuel de mise à jour.
-Le [guide WordPress](docs/wordpress.md) décrit les quatre shortcodes de
-Reservations.
+**Avant une mise à jour :** La migration directe depuis OpenFabLab V2.30 vers V2.37 n'a pas été testée. Le paquet OTA V2.37 accepte uniquement SQLite 35 comme schéma source. Une installation V2.30 utilisant SQLite 33 ne peut donc pas être mise à jour directement avec ce paquet OTA.
+
+Le passage 2.36 → 2.37 a réussi sur Synology. L’installation neuve a été vérifiée en Python/WSGI, pas sous Docker sur volume vide. Les ZIP distribués sont exactement ceux validés ; les mentions de candidate dans les documents embarqués sont antérieures à la publication. Si la 2.37 validée est déjà en service, aucune réinstallation n’est nécessaire.
+
+Le [guide WordPress](docs/wordpress.md) présente le relais et ses cinq shortcodes.
 
 ## Participer
 
@@ -84,3 +83,7 @@ sauvegardes. Il ne garantit pas à lui seul la conformité au RGPD :
 la structure reste responsable des informations qu’elle recueille et
 de leur conservation. Il n’y a pas d’intégration de paiement bancaire
 en ligne ; HelloAsso reste à l’étude.
+
+## Remerciements
+
+Merci à Frida Thiele, volontaire au FougèresLab, pour sa contribution à la création des illustrations et des ambiances graphiques d'OpenFabLab. Voir les [crédits et conditions](THIRD_PARTY_NOTICES.md).

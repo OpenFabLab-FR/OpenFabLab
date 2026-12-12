@@ -89,6 +89,12 @@
 .online-request-title .ofl-online-badge{margin-inline-start:auto;flex:none}
 .ofl-online-reason{margin:.65rem 0;padding:.65rem .85rem;border-radius:.65rem;background:var(--primary-soft,#e9f4f6)}
 .ofl-online-reason p{margin:.2rem 0 0}
+.ofl-online-matches{margin-top:.45rem}
+.ofl-online-matches summary{cursor:pointer;font-weight:650}
+.ofl-online-match{padding:.35rem 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.ofl-online-match>a{color:var(--primary-dark);font-weight:700;text-decoration:none}
+.ofl-online-match>a:is(:hover,:focus-visible){text-decoration:underline}
+.ofl-online-match>ul{display:flex;flex-wrap:wrap;gap:.2rem .85rem;margin:.25rem 0;padding:0;list-style:none;font-size:.88rem}
 .ofl-directory-online{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem}
 .ofl-online-history{list-style:none;padding:0}
 .ofl-online-history li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.3rem 1rem;padding:.65rem 0;border-bottom:1px solid var(--border)}

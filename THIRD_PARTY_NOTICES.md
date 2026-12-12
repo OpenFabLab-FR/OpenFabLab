@@ -2,6 +2,14 @@
 
 La licence MIT d'OpenFabLab ne remplace pas les licences ci-dessous. Les logos institutionnels, logos de structures, ancien logo du réseau FabLab, signatures et polices propriétaires de l'installation historique ne sont pas distribués.
 
+## Ambiances graphiques et sonores
+
+Merci à Frida Thiele, volontaire au FougèresLab, pour sa contribution à la création des illustrations et des ambiances graphiques d'OpenFabLab.
+
+Illustrations d’Automne : Frida Thiele autorise leur utilisation et leur redistribution libres dans le cadre du projet OpenFabLab, sans rémunération ni attribution obligatoire. Ce crédit est volontaire. Cette autorisation ne vaut pas cession générale des droits et ne place pas ces dessins sous MIT ou CC0.
+
+Les quatre extraits sonores de Joseph Sardin, LaSonothèque, sont distincts : CC0 1.0, [source et transformations](static/themes/autumn/LICENSE.txt).
+
 ## jsQR 1.4.0 — Apache License 2.0
 
 Auteur : Cosmo Wolfe. Source : [cozmo/jsQR](https://github.com/cozmo/jsQR). Les copies JavaScript sont conservées dans `static/vendor/` et `wordpress/openfablab-reservations/assets/`, accompagnées chacune du texte complet `jsQR-LICENSE.txt`. Le copyright présent dans le composant est conservé. Aucun changement à cette bibliothèque.

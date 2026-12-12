@@ -1,0 +1,35 @@
+{% macro list_rows(rows, states) -%}
+<ul class="overview-booking-list">
+{% for row in rows %}
+  <li class="overview-booking-row" data-registration-state="{{ row.state }}" data-animation-id="{{ row.id }}">
+    <a class="overview-booking-title" href="{{ url_for('admin_animation_bookings', service_id=row.id) }}">{{ row.title }}</a>
+    <span class="overview-booking-count" aria-label="{{ _('{0} places confirmées sur {1}', row.confirmed, row.capacity) }}">{{ row.confirmed }}/{{ row.capacity }}</span>
+    <small class="overview-booking-meta"><time datetime="{{ row.display_start_date }}{{ 'T' ~ row.display_start_time if row.display_start_time }}">{{ row.display_start_date|date_fr }}{% if row.display_start_time %} · {{ row.display_start_time }}{% endif %}</time>
+      {% if row.slots > 1 %} · {{ _('{0} créneaux', row.slots) }}{% endif %}
+      {% if row.held %} · {{ _('{0} temporairement retenue' if row.held==1 else '{0} temporairement retenues', row.held) }}{% endif %}
+    </small>
+    <span class="overview-booking-state"><span class="ofl-reservation-badge">{{ _(states[row.state]) }}</span>{% if row.waiting %} <small>{{ _('{0} en attente', row.waiting) }}</small>{% endif %}</span>
+    {% if row.capacity %}<progress value="{{ row.confirmed_progress }}" max="100" aria-label="{{ _('{0} places confirmées sur {1}', row.confirmed, row.capacity) }}"></progress>{% endif %}
+  </li>
+{% endfor %}
+</ul>
+{%- endmacro %}
+{% set bookings=summary.bookings %}
+{% if bookings.rows %}
+  <div class="overview-booking-window" data-overview-booking-window>
+  {{ list_rows(bookings.rows[:3], bookings.states) }}
+  {% if bookings.rows|length > 3 %}
+    <div id="summary-bookings-more" data-overview-bookings-more hidden>
+      {{ list_rows(bookings.rows[3:], bookings.states) }}
+    </div>
+  {% endif %}
+  </div>
+  {% if bookings.rows|length > 3 %}
+    <div class="overview-bottom-actions">
+      <button type="button" class="overview-quiet-action" data-overview-bookings-toggle data-more="{{ _('Voir plus d’animations ({0})', bookings.rows|length - 3) }}" data-less="{{ _('Voir moins') }}" aria-expanded="false" aria-controls="summary-bookings-more" hidden>{{ _('Voir plus d’animations ({0})', bookings.rows|length - 3) }}</button>
+      <a class="overview-quiet-action" data-overview-bookings-all href="{{ url_for('admin_reservation_overview', debut=bookings.start, fin=bookings.end) }}" hidden>{{ _('Voir le suivi complet') }}</a>
+    </div>
+  {% endif %}
+{% else %}
+  <p class="form-help overview-booking-empty">{{ _('Aucune animation avec réservations sur cette période.') }}</p>
+{% endif %}

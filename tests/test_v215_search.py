@@ -37,6 +37,24 @@ class Search(unittest.TestCase):
         self.assertTrue(groups)
         self.assertTrue(all(len(g['items'])<=8 for g in groups))
         with self.assertRaises(PermissionError):search(self.db,'Fictif','public',modules)
+    def test_settings_matches_and_fragments(self):
+        from settings_groups import SEARCH_SETTINGS
+        from urllib.parse import urlsplit
+        from flask import url_for
+        token=self.login()
+        for q in ["liste d'attente","LISTE D’ATTENTE"]:
+            response=self.client.post('/admin/recherche',data={'q':q,'evolution_csrf':token},environ_overrides={'SCRIPT_NAME':'/stat'})
+            links=[i['url'] for group in response.json['groups'] for i in group['items']]
+            self.assertEqual([urlsplit(l).fragment for l in links[:3]],['waitlist-wp','confirmation-wp','booking-quota-heading'])
+            self.assertTrue(all(l.startswith('/stat/admin/') for l in links))
+        with self.client.application.test_request_context():
+            routes=[(url_for(endpoint),anchor) for endpoint,anchor,*_ in SEARCH_SETTINGS if anchor]
+        for path,anchor in routes:
+            with self.subTest(path=path,anchor=anchor):
+                page=self.client.get(path,follow_redirects=True)
+                self.assertEqual(page.status_code,200)
+                self.assertIn('id="'+anchor+'"',page.text)
+
     def test_script_prefix_preserved_in_http_results(self):
         token=self.login()
         response=self.client.post('/admin/recherche',data={'q':'Fictif','evolution_csrf':token},environ_overrides={'SCRIPT_NAME':'/stat'})

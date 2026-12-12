@@ -84,6 +84,24 @@
       {% elif op.action=='maintenance.intervention.edit' %}{{ difference('Intervention',op.before.record.description if op.before.record else none,op.after.record.description if op.after else op.proposed.description) }}
       {% elif op.action=='maintenance.plan.edit' %}{{ difference('Créneau de maintenance',op.before.record.title if op.before.record else none,op.after.record.title if op.after else op.proposed.title) }}
         {{ difference('Date',op.before.record.starts_on if op.before.record else none,op.after.record.starts_on if op.after else op.proposed.starts_on) }}
+      {% elif op.action=='maintenance.reminder.create' %}
+        {{ difference('Rappel d’entretien',none,op.after.record.subject if op.after else op.proposed.subject) }}
+        {{ difference('Date',none,op.after.record.due_on if op.after else op.proposed.due_on) }}
+      {% elif op.action=='maintenance.release' %}
+        {{ difference('Disponibilité',op.before.resource.status,op.after.resource.status if op.after else 'operational') }}
+        {% if op.proposed.intervention %}
+        {{ difference('Intervention',none,op.proposed.intervention.description) }}
+        {{ difference('Date',none,op.proposed.intervention.performed_on) }}
+        {% else %}{{ difference('Intervention associée',none,op.proposed.intervention_id) }}{% endif %}
+      {% elif op.action=='themes.edit' %}
+        {{ difference('Thème',op.before.settings.home_theme,op.after.settings.home_theme if op.after else op.proposed.get('theme',op.before.settings.home_theme)) }}
+        {% if 'ambiance' in op.proposed %}{{ difference('Ambiance',op.before.settings.winter_intensity if op.before.settings.home_theme=='christmas' else op.before.settings.kiosk_theme_ambiance,op.proposed.ambiance) }}{% endif %}
+        {% if 'motion' in op.proposed %}{{ difference('Animer le décor',none,_('Oui') if op.proposed.motion else _('Non')) }}{% endif %}
+      {% elif op.action.startswith('accompaniments.') %}
+        {% for key,value in op.proposed.items() %}
+        {{ difference({'id':'Fiche','revision':'Révision','type_key':'Type','city':'Commune','name':'Nom','subject':'Objet','title':'Intitulé','state':'État','answer':'Aide apportée','result':'Suite','exchanged_on':'Date','started_on':'Date de début','closed_on':'Date de clôture','minutes':'Durée','categories':'Catégories','structure_id':'Structure','project_id':'Projet','new_structure':'Nouvelle structure','new_project':'Nouveau projet','first_exchange':'Premier échange'}.get(key,key),none,value) }}
+        {% endfor %}
+        {% if op.after %}{{ difference('Fiche',none,op.after.record_id) }}{% endif %}
       {% elif op.action=='resources.profile.edit' %}
         {% for key,label in [('manufacturer','Fabricant'),('model','Modèle'),('summary','Description publique'),('manufacturer_url','Site du fabricant'),('instructions','Informations publiques'),('specs','Caractéristiques'),('links','Liens et tutoriels')] %}
           {% set old=op.before.profile.get(key) %}{% set new=op.after.profile.get(key) if op.after else op.proposed.get(key,old) %}
@@ -108,8 +126,8 @@
       {% if old_visibility != new_visibility %}{{ difference('Masquer avant l’ouverture',_('Oui') if old_visibility else _('Non'),_('Oui') if new_visibility else _('Non')) }}{% endif %}
       {% endif %}
     </dl>
-    {% set can_undo = op.status=='applied' and (op.target_exists or op.resource_name) %}
-    {% if op.status=='applied' and not can_undo %}<p class="form-help">{{ _('Annulation indisponible : la fiche n’existe plus.') }}</p>{% endif %}
+    {% set can_undo = op.status=='applied' and op.action not in non_undoable and (op.target_exists or op.resource_name or op.action=='themes.edit') %}
+    {% if op.status=='applied' and not can_undo %}<p class="form-help">{{ _('Corrigez cette opération depuis sa fiche.') if op.action in non_undoable else _('Annulation indisponible : la fiche n’existe plus.') }}</p>{% endif %}
     {% if op.status=='pending' or can_undo %}
     <form method="post" class="form-actions">
       <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="operation" value="{{ op.id }}">

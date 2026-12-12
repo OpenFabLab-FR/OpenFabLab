@@ -1,8 +1,8 @@
 # Documentation OpenFabLab
 
-Version : **2.30 stable**. Commencez par les [nouveautés](version-2.30.md),
+Version : **2.37 stable**. Commencez par les [nouveautés](version-2.37.md),
 la [mise à jour depuis les versions précédentes](upgrade.md) ou le
-[guide des quatre shortcodes](wordpress.md).
+[guide des cinq shortcodes](wordpress.md).
 
 Voir le guide [Accompagnements](accompagnements.md).
 

@@ -29,28 +29,40 @@
     {% endfor %}
     {{ indicator('#summary-tasks', 'tasks', summary.action_count, _('Éléments à traiter'), attention=summary.action_count > 0) }}
 </section>
-{% set support_visible=modules.activities and modules.accompaniments and admin_access_role=='admin' %}
+{% set support_visible=summary.support is not none %}
 {% if summary.bookings is not none or support_visible %}
 <div class="ofl-summary-shortcuts{{ ' paired' if summary.bookings is not none and support_visible else '' }}">
 {% if summary.bookings is not none %}
 <section class="admin-section overview-panel ofl-overview-bookings" aria-labelledby="bookings-overview-title">
   <div class="ofl-summary-shortcut-header"><div><h2 id="bookings-overview-title"><i class="overview-icon">{{ icon('calendar') }}</i> {{ _('Réservations à venir') }}</h2>
-    <p class="form-help">{{ _('14 prochains jours') }}</p>
-  </div><a class="admin-button secondary compact" href="{{ url_for('admin_reservation_overview') }}">{{ _('Suivi des réservations') }}</a>
+    <p class="form-help">{{ _('{0} prochains jours', summary.bookings.days) }}</p>
+  </div><a class="admin-button secondary compact" href="{{ url_for('admin_reservation_overview', debut=summary.bookings.start, fin=summary.bookings.end) }}">{{ _('Suivi des réservations') }}</a>
   </div>
   <dl>{% for field,label in [('animations','Animations'),('confirmed','Places confirmées'),('available','Places réservables'),('waiting','En attente')] %}
     <div><dt>{{ _(label) }}</dt><dd>{{ summary.bookings[field] }}</dd></div>{% endfor %}</dl>
+  {% include '_summary_bookings.html' %}
 </section>
 {% endif %}
 {% if support_visible %}<section class="admin-section overview-panel ofl-overview-support" aria-labelledby="support-overview-title">
   <div class="ofl-summary-shortcut-header"><h2 id="support-overview-title"><i class="overview-icon">{{ icon('activity') }}</i> {{ _('Accompagnements') }}</h2>
-  <div class="form-actions"><a class="admin-button primary compact" href="{{ url_for('accompaniments.exchange') }}">{{ _('Enregistrer un échange') }}</a>
-  <a class="admin-button secondary compact" href="{{ url_for('accompaniments.directory') }}">{{ _('Voir les structures') }}</a></div></div>
-  <p>{{ _('Une structure vous contacte ? Enregistrez ici son besoin et l’aide apportée.') }}</p>
+    <a class="admin-button secondary compact" href="{{ url_for('accompaniments.index') }}">{{ _('Suivi des accompagnements') }}</a>
+  </div>
+  <dl>{% for field,label,period in [('received','Sollicitations reçues',_('Depuis le 1er janvier')),('structures','Structures accompagnées',_('Depuis le 1er janvier')),('ongoing','Projets en cours',_('Actuellement'))] %}
+    <div><dt>{{ _(label) }} <small>{{ period }}</small></dt><dd>{{ summary.support[field] }}</dd></div>{% endfor %}</dl>
+  {% if summary.support.exchanges %}
+  <p class="form-help overview-caption">{{ _('Derniers échanges') }}</p>
+  {% for exchange in summary.support.exchanges %}
+    <a class="v215-summary-link overview-entry" data-summary-kind="activity" href="{{ url_for('accompaniments.structure',key=exchange.structure_id,_anchor='echange-'~exchange.id) }}">
+      <i class="summary-entry-icon">{{ icon('activity') }}</i><span class="summary-entry-copy"><strong>{{ exchange.name }}</strong><small>{{ exchange.subject }}</small></span>
+      <time datetime="{{ exchange.exchanged_on }}">{{ exchange.exchanged_on|date_fr }}</time><i class="overview-entry-arrow">{{ icon('chevron') }}</i>
+    </a>
+  {% endfor %}
+  {% else %}<div class="overview-empty">{{ icon('empty') }}<p>{{ _('Aucun échange enregistré.') }}</p></div>{% endif %}
+  <div class="overview-bottom-actions"><a class="overview-quiet-action" href="{{ url_for('accompaniments.exchange') }}">+ {{ _('Enregistrer un échange') }}</a></div>
 </section>{% endif %}</div>{% endif %}
 {% include '_summary_sections.html' %}
 {% if modules.frequency %}<section class="admin-section overview-panel overview-history-section" aria-labelledby="history-title">
-    <div class="section-heading"><h2 id="history-title"><i class="overview-icon">{{ icon('history') }}</i> Dernières identifications</h2><a href="{{ url_for('admin_frequency_day') }}">Historique de fréquentation</a></div>
+    <div class="section-heading"><h2 id="history-title"><i class="overview-icon">{{ icon('history') }}</i> Dernières identifications</h2><a class="admin-button secondary compact" href="{{ url_for('admin_frequency_day') }}">Historique de fréquentation</a></div>
     {% macro identification_rows(events) %}
     {% for item in events %}
         {% if item.kind == 'session' %}
@@ -61,7 +73,7 @@
     {% endfor %}
     {% endmacro %}
     {% if recent_identifications %}
-    <div class="table-scroll"><table class="history-table overview-history-table">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="history-title"><table class="overview-history-table">
       <thead><tr><th scope="col">Identité</th><th scope="col">Catégorie</th><th scope="col">Arrivée</th><th scope="col">Départ</th><th scope="col">Durée</th><th scope="col">Méthode</th></tr></thead>
       <tbody>{{ identification_rows(recent_identifications[:8]) }}</tbody>
       {% if recent_identifications|length > 8 %}<tbody id="identifications-more" data-overview-identifications hidden>{{ identification_rows(recent_identifications[8:]) }}</tbody>{% endif %}

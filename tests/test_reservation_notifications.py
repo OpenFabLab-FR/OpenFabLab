@@ -1,4 +1,5 @@
 """Aggregate-only booking notifications, fictional users and simulated sends."""
+import hashlib
 import secrets
 import unittest
 from datetime import timedelta
@@ -122,7 +123,11 @@ class ReservationDiscordTests(unittest.TestCase):
         self.assertEqual(discord.deliver(self.db,self.f.f.f.database_path,uncertain),0)
         self.assertEqual(self.send(),0)
         self.assertEqual(len(calls),1)
-        self.assertEqual(self.db.execute('SELECT state FROM reservation_discord_events').fetchone()[0],'uncertain')
+        # The fixture can already contain other (skipped) events. Select the
+        # event whose transport acknowledgement this test actually lost.
+        key=hashlib.sha256(b'lost-ack').hexdigest()
+        row=self.db.execute('SELECT state,last_error FROM reservation_discord_events WHERE event_key=?',(key,)).fetchone()
+        self.assertEqual(tuple(row),('uncertain','TimeoutError'))
 
     def test_restart_after_claim_never_replays_ambiguous_send(self):
         with self.db:

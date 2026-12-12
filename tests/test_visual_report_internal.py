@@ -19,7 +19,7 @@ class InternalPDFTests(ConsolidationTests):
                 gender=None if missing else [None,'female','male','non_binary'][index%4]
                 city=None if missing or index==0 else f'Commune fictive {index:03d} - Quartier de la rivière et des ateliers'
                 nation=None if missing or index==0 else f'Nationalité fictive {index:03d}'
-                self.db.execute('UPDATE users SET gender=?,birth_year=?,city=?,city_normalized=?,nationality=?,nationality_normalized=? WHERE id=?',
+                self.db.execute('UPDATE users SET gender=?,birth_year=?,birth_date=NULL,city=?,city_normalized=?,nationality=?,nationality_normalized=? WHERE id=?',
                     (gender,None if missing or index==0 else 1980+index%40,city,city,nation,nation,user))
                 self.db.execute('UPDATE users SET category=? WHERE id=?',(category_keys[index%len(category_keys)],user))
                 self.db.execute("INSERT INTO sessions(user_id,check_in,check_out,entry_method) VALUES(?,'2025-08-14T12:00:00+00:00','2025-08-14T13:00:00+00:00','id')",(user,))

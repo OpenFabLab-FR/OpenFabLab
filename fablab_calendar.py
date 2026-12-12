@@ -44,6 +44,14 @@ def position_overlaps(events):
             if lane==len(lanes):lanes.append(item['end_minute'])
             else:lanes[lane]=item['end_minute']
             item['lane']=lane
+        if (len(items)==2 and len(lanes)==2 and
+                {event.get('kind') for event in items}=={'animation','openlab'}):
+            opening=next(event for event in items if event['kind']=='openlab')
+            workshop=next(event for event in items if event['kind']=='animation')
+            if len(opening.get('title',''))<=10 and len(workshop.get('title',''))>24:
+                for event,width in ((opening,39),(workshop,61)):
+                    event.update(width=width,left=0 if event['lane']==0 else 100-width)
+                return
         for item in items:
             item['width']=round(100/len(lanes),4)
             item['left']=round(100*item['lane']/len(lanes),4)
@@ -452,6 +460,7 @@ def calendar_view(db,args,a,current=None):
             'month_weeks':[dict(days=days[i:i+7],maintenance=week_bands(days[i:i+7],'maintenance_span'))
                            for i in range(0,len(days),7)] if view=='month' else [],
             'has_all_day':any(not (event.get('rental_span') or event.get('maintenance_span')) for day in days for event in day['all_day']),
+            'day_widths':[max([122]+[round(8800/e['width']) for e in d['timed'] if e['width']>0]) for d in days],
             'timeline_height':max(180, window_duration), 'window_extended':(window_start,window_end)!=(configured_start,configured_end),
             'visible_start':f'{window_start//60:02d}:{window_start%60:02d}', 'visible_end':f'{window_end//60:02d}:{window_end%60:02d}',
             'current_top':round(100*(minute-window_start)/window_duration,3) if window_start<=minute<=window_end else None,

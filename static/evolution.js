@@ -232,6 +232,40 @@ document.querySelectorAll('[data-order-key] .category-form, [data-order-key] .re
 
 // No auto-play or automatic navigation. A small dialog provides a keyboard/
 // touch equivalent to hover details, with an explicit link to the source page.
+// Use the measured line box, including wrapped time ranges on narrow lanes.
+const timedEvents=document.querySelectorAll('.calendar-event');
+if(timedEvents.length){
+ const tip=document.createElement('div');
+ tip.className='calendar-event-tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');document.body.append(tip);
+ const size=new ResizeObserver(entries=>{
+  for(const {target} of entries){
+   const title=target.querySelector('strong'),hours=target.querySelector('.event-hours');
+   if(!title||!hours)continue;
+   const line=parseFloat(getComputedStyle(title).lineHeight);
+   const free=target.clientHeight-hours.offsetHeight-4;
+   target.style.setProperty('--title-lines',Math.max(1,Math.floor(free/line)));
+  }
+ });
+ const hide=()=>{tip.hidden=true;};
+ for(const item of timedEvents){
+  size.observe(item);
+  const label=item.title;
+  if(!label)continue;
+  item.setAttribute('aria-label',label);
+  item.removeAttribute('title');
+  function show(){
+   const rect=item.getBoundingClientRect();
+   tip.textContent=label;tip.hidden=false;
+   tip.style.left=Math.max(6,Math.min(rect.left,innerWidth-tip.offsetWidth-8))+'px';
+   tip.style.top=(rect.bottom+tip.offsetHeight+8<innerHeight?rect.bottom+4:Math.max(4,rect.top-tip.offsetHeight-4))+'px';
+  }
+  item.addEventListener('mouseenter',show);
+  item.addEventListener('focus',show);
+  for(const event of ['mouseleave','blur','click'])item.addEventListener(event,hide);
+ }
+ window.addEventListener('scroll',hide,true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
+}
 document.querySelectorAll('[data-calendar-detail]').forEach(link => {
   link.addEventListener('click', event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

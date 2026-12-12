@@ -6,7 +6,7 @@
 <section class="content-heading">
   <p class="eyebrow">{{ _('Réglages') }}</p>
   <h1>{{ _('Connecteur MCP') }}</h1>
-  <p>{{ _('Autorisez un assistant à préparer et gérer vos animations sur le réseau local.') }}</p>
+  <p>{{ _('Autorisez un assistant à utiliser les outils OpenFabLab que vous lui attribuez.') }}</p>
 </section>
 {% include "_admin_nav.html" %}
 {% include "_settings_nav.html" %}
@@ -24,21 +24,25 @@
   <input type="hidden" name="action" value="settings">
   <section class="form-section">
     <div class="form-section-heading">
-      <h2>{{ _('Connexion locale') }}</h2>
-      <p>{{ _('Aucun port Internet requis.') }}</p>
+      <h2>{{ _('Connexion au connecteur') }}</h2>
+      <p>{% if remote_mode=='disabled' %}{{ _('Aucune ouverture de port Internet n’est nécessaire en mode local.') }}{% else %}{{ _('Le mode distant nécessite un proxy de confiance HTTPS joignable par les clients autorisés.') }}{% endif %}</p>
     </div>
     <dl class="mcp-connection-status" id="diagnostic-mcp">
       <div><dt>{{ _('Connecteur MCP') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if enabled else 'inactive' }}">{{ _('Activé') if enabled else _('Désactivé') }}</span></dd></div>
-      <div><dt>{{ _('Connexion HTTPS') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if diagnostic.https else 'inactive' }}">{{ _('Reconnue') if diagnostic.https else _('Non reconnue') }}</span></dd></div>
-      <div><dt>{{ _('Réseau local') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if diagnostic.lan else 'inactive' }}">{{ _('Autorisé') if diagnostic.lan else (_('Non vérifié') if diagnostic.lan is none else _('Non autorisé')) }}</span></dd></div>
+      <div><dt>{{ _('Mode configuré') }}</dt><dd>{{ _('Réseau local uniquement') if remote_mode=='disabled' else (_('Réseaux Internet explicitement listés') if remote_mode=='filtered' else _('Adresses Internet changeantes (sans filtre d’adresse)')) }}</dd></div>
+      <div><dt>{{ _('Profil administratif Gestion') }}</dt><dd>{{ _(profile_status) }}</dd></div>
+      <div><dt>{{ _('Autorisation du volume') }}</dt><dd>{{ _(volume_status) }}</dd></div>
+      <div><dt>{{ _('Proxy vu par le navigateur') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if diagnostic.proxy else 'inactive' }}">{{ _('Reconnu') if diagnostic.proxy else _('Non reconnu') }}</span></dd></div>
       <div><dt>{{ _('Clients autorisés') }}</dt><dd><strong>{{ active_clients }}</strong></dd></div>
     </dl>
+    <p class="form-help">{{ _('Ce diagnostic décrit la connexion utilisée par ce navigateur. Il ne vérifie pas à lui seul l’accès depuis Codex.') }}</p>
     {% if connection_error and (enabled or connection) %}<div class="mcp-connection-notice">
-      <p>{{ _(connection_error) }}</p>
+      <p>{% if diagnostic.code=='OUTSIDE_LAN' and remote_mode!='disabled' %}{{ _('Ce navigateur n’est pas reconnu sur le réseau local de gestion des jetons. L’accès des clients MCP distants n’a pas été testé.') }}{% elif diagnostic.code=='HOST' %}{{ _('L’adresse observée ne correspond pas à celle attendue par le contrôle MCP. Vérifiez la cohérence de l’URL publique et de la configuration de confiance. N’exposez pas Gestion sur la route MCP.') }}{% else %}{{ _(connection_error) }}{% endif %}</p>
       {% if help_url %}<a class="admin-button secondary compact" href="{{ help_url }}">{{ _('Ouvrir les réglages en HTTPS') }}</a>{% endif %}
     </div>{% endif %}
     <details class="settings-disclosure mcp-diagnostic"><summary>{{ _('Vérifier la configuration') }}</summary>
-      <p>{{ _('Ce diagnostic décrit la connexion utilisée par ce navigateur. Il ne vérifie pas à lui seul l’accès depuis Codex.') }}</p>
+
+      <p>{{ _('Connexion HTTPS') }} : {{ _('Reconnue') if diagnostic.https else _('Non reconnue') }} · {{ _('Réseau local') }} : {{ _('Autorisé') if diagnostic.lan else (_('Non vérifié') if diagnostic.lan is none else _('Non reconnu')) }}</p>
       {% if diagnostic.proxy %}<p>{{ _('Proxy inversé reconnu.') }}</p>{% endif %}
       {% if diagnostic.source=='nas-file' %}<p>{{ _('Fichier de confiance du NAS pris en compte.') }}</p>{% endif %}
       {% if diagnostic.peer %}<p>{{ _('Adresse vue par OpenFabLab') }} : <code>{{ diagnostic.peer }}</code></p>{% endif %}
@@ -49,13 +53,36 @@
     <div class="form-grid">
       <label class="form-field"><span>{{ _('Adresse du connecteur') }}</span>
         <input id="mcp-url" name="url" type="url" value="{{ connection }}" maxlength="500" placeholder="https://fablab.local/stat/mcp">
-        <small>{{ _('Utilisez une adresse HTTPS locale se terminant par /mcp.') }}</small>
+        <small>{{ _('Utilisez l’adresse HTTPS exacte, port et chemin compris.') }}</small>
       </label>
       <label class="form-field"><span>{{ _('Conservation de l’historique') }}</span>
         <select name="retention">{% for option in options %}<option value="{{ option }}" {{ 'selected' if retention==option }}>{{ option }} {{ _('jours') }}</option>{% endfor %}</select>
         <small>{{ _('Une opération expirée ne peut plus être annulée depuis l’historique.') }}</small>
       </label>
     </div>
+    <details class="settings-disclosure" data-mcp-remote {% if remote_mode!='disabled' %}open{% endif %}>
+      <summary>{{ _('Accès distant facultatif') }}</summary>
+      <p class="form-help">{{ _('Seul le proxy de confiance peut accepter une connexion distante. Le jeton et ses permissions restent obligatoires.') }}</p>
+      {% if remote_mode=='dynamic' %}<p class="form-help">{{ _('Le proxy peut rendre la route joignable depuis toute adresse Internet. Le jeton reste obligatoire.') }}</p>{% endif %}
+      <div class="form-grid">
+        <label class="form-field"><span>{{ _('Réseaux autorisés') }}</span>
+          <select class="mcp-remote-select" name="remote_mode">
+            <option value="disabled"{% if remote_mode=='disabled' %} selected{% endif %}>{{ _('Réseau local uniquement') }}</option>
+            <option value="filtered"{% if remote_mode=='filtered' %} selected{% endif %}>{{ _('Réseaux Internet explicitement listés') }}</option>
+            <option value="dynamic"{% if remote_mode=='dynamic' %} selected{% endif %}>{{ _('Adresses Internet changeantes (sans filtre d’adresse)') }}</option>
+          </select>
+        </label>
+        <label class="form-field" data-mcp-remote-for="filtered"><span>{{ _('Réseaux publics pour le mode filtré') }}</span>
+          <input name="remote_cidrs" maxlength="420" value="{{ remote_cidrs }}" spellcheck="false">
+          <small>{{ _('Séparez les réseaux au format CIDR par des virgules.') }}</small>
+        </label>
+      </div>
+      {% if remote_mode!='dynamic' %}
+      <label class="checkbox-field" data-mcp-remote-for="dynamic"><input type="checkbox" name="confirm_dynamic" value="1">
+        <span>{{ _('Je confirme que le mode sans filtre permet à toute adresse Internet de joindre cette route si le proxy l’autorise.') }}</span>
+      </label>
+      {% endif %}
+    </details>
     <details class="settings-disclosure"><summary>{{ _('Connecter Codex') }}</summary>
       <p>{{ _('Dans Codex, ouvrez les réglages des serveurs MCP. Choisissez Streamable HTTP et copiez l’adresse. Si Codex demande une variable pour le jeton, suivez la procédure macOS du guide.') }}</p>
       {% if connection %}<p><code>codex mcp add openfablab --url "{{ connection }}" --bearer-token-env-var OPENFABLAB_MCP_TOKEN</code></p>{% endif %}
@@ -122,6 +149,7 @@
   {% for client in clients %}
   <details class="settings-disclosure mcp-client">
     <summary><span class="mcp-client-name">{{ client.label }}</span><span class="mcp-state" data-state="{{ 'inactive' if client.revoked else 'ok' }}">{{ _('Révoqué') if client.revoked else _('Autorisé') }}</span></summary>
+    <p>{{ _('Dernière opération réussie connue') }} : {{ mcp_date(client.last_success) if client.last_success else _('Non vérifié') }}</p>
     {% if client.last_used %}<p>{{ _('Dernière utilisation') }} : {{ mcp_date(client.last_used) }}</p>{% endif %}
     {% if not client.revoked %}
     <form method="post" class="admin-form mcp-permissions">
@@ -129,14 +157,17 @@
       <div class="mcp-permission-grid">
         {% for group,title in [
           ('program','Animations et calendrier'),('team','Organisation interne'),
-          ('machines','Ressources et maintenance'),('reports','Administration et statistiques')] %}
+          ('machines','Ressources et maintenance'),('support','Accompagnements'),
+          ('accounts','Demandes de comptes'),('reports','Administration et statistiques')] %}
         <fieldset>
           <legend>{{ _(title) }}</legend>
           {% for scope,label in permissions.items() if
             (group=='program' and (scope=='calendar.read' or (scope.startswith('animations.') and not scope.startswith(('animations.notes.','animations.speakers.'))))) or
             (group=='team' and scope.startswith(('animations.notes.','animations.speakers.'))) or
             (group=='machines' and scope.startswith(('resources.','maintenance.'))) or
-            (group=='reports' and (scope.startswith('statistics.') or scope in ('summary.read','tasks.read','accompaniments.statistics'))) %}
+            (group=='support' and scope.startswith('accompaniments.')) or
+            (group=='accounts' and scope.startswith('accounts.requests.')) or
+            (group=='reports' and (scope.startswith(('statistics.','themes.')) or scope in ('summary.read','tasks.read','diagnostic.read'))) %}
           <label class="checkbox-field"><input name="permissions" type="checkbox" value="{{ scope }}" {{ 'checked' if scope in client.permissions }}><span>{{ _(label) }}</span></label>
           {% endfor %}
         </fieldset>
@@ -147,6 +178,8 @@
         <p class="form-help">{{ _('Ces réglages ne donnent aucun droit supplémentaire. Les protections des inscriptions restent actives.') }}</p>
         <input type="hidden" name="approvals_present" value="1">
         <input type="hidden" name="approval_resources_present" value="1">
+        <input type="hidden" name="approval_231_present" value="1">
+        <input type="hidden" name="approval_accounts_present" value="1">
         {% for key,(title,help) in approval_labels.items() %}
         <label class="checkbox-field mcp-approval-option">
           <input name="{{ 'require_approval' if key=='drafts' else 'approve_'+key }}" type="checkbox" value="1" {{ 'checked' if client.approvals[key] }}>
@@ -158,6 +191,16 @@
       <div class="form-actions"><button class="admin-button primary compact" name="action" value="permissions">{{ _('Enregistrer les permissions') }}</button>
         <button class="admin-button secondary compact" name="action" value="revoke">{{ _('Révoquer cet accès') }}</button></div>
     </form>
+    <details class="settings-disclosure">
+      <summary>{{ _('Renouveler le jeton') }}</summary>
+      <form method="post" class="admin-form">
+        <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="client_id" value="{{ client.id }}">
+        <label class="checkbox-field"><input type="checkbox" name="renew_confirm" value="1" required>
+          <span>{{ _('L’ancien jeton cessera de fonctionner. Les permissions et l’historique seront conservés.') }}</span>
+        </label>
+        <button class="admin-button secondary compact" name="action" value="renew">{{ _('Renouveler le jeton') }}</button>
+      </form>
+    </details>
     {% endif %}
   </details>
   {% else %}<p>{{ _('Aucun client autorisé.') }}</p>{% endfor %}

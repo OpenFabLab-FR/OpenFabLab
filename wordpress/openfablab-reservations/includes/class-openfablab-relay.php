@@ -98,7 +98,7 @@ final class OpenFabLab_Relay {
         ) ENGINE=InnoDB $collation;");
     }
     public static function register() {
-        foreach (['catalogue','poll','results'] as $method) {
+        foreach (['catalogue','poll','results','health'] as $method) {
             register_rest_route('openfablab/v1','/outbound/'.$method,[
                 'methods'=>'POST','callback'=>[__CLASS__,$method],
                 'permission_callback'=>['OpenFabLab_API','private_permission']]);
@@ -165,7 +165,7 @@ final class OpenFabLab_Relay {
         try {
             self::env(['environment'=>$env]);
             $row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.OpenFabLab_Database::table('relay_catalogues').' WHERE environment=%s',$env));
-            if (!$row || $row->received_at<time()-900) { return self::error('Les inscriptions ne sont pas disponibles pour le moment. Réessayez dans quelques instants.'); }
+            if (!$row || $row->received_at<=time()-OpenFabLab_Availability_Clock::CATALOGUE_TTL) { return self::error('Les inscriptions ne sont pas disponibles pour le moment. Réessayez dans quelques instants.'); }
             return self::reply(['environment'=>$env,'updated_at'=>(int)$row->received_at,'animations'=>self::visible_catalogue(json_decode($row->catalogue_json,true)),
                 'notice'=>'Les disponibilités sont indicatives. Votre groupe est confirmé après vérification.']);
         } catch (Throwable $error) { return self::error('Catalogue indisponible.'); }
@@ -349,7 +349,8 @@ final class OpenFabLab_Relay {
             if (($data['protocol_version'] ?? 0)!==4 || ($data['relay_revision'] ?? 0)!==3) { return self::error('Versions incompatibles.',409); }
             $table=OpenFabLab_Database::table('relay_actions');
             $accounts=($data['account_portal_v1']??false)===true;
-            $base=['protocol_version'=>4,'relay_revision'=>3,'outbound_actions_v1'=>true,'interactive_probe_v1'=>true];
+            $base=['protocol_version'=>4,'relay_revision'=>3,'outbound_actions_v1'=>true,'interactive_probe_v1'=>true,
+                'service_health_v1'=>true];
             $fast=$accounts && ($data['interactive_only']??false)===true;
             if ($fast) {
                 // The signed, nonce-protected idle probe does not run housekeeping
@@ -381,6 +382,18 @@ final class OpenFabLab_Relay {
             update_option('openfablab_relay_poll_'.$env,time(),false);
             return $base+['actions'=>$result,'queue'=>self::queue_state($env)];
         } catch (Throwable $error) { $wpdb->query('ROLLBACK'); return self::error('Demandes indisponibles.'); }
+    }
+    public static function health($request) {
+        try {
+            $data=self::body($request,256);
+            $cadence=$data['poll_interval'] ?? null;
+            if (self::env($data)!=='production' || ($data['protocol_version'] ?? 0)!==4 || ($data['relay_revision'] ?? 0)!==3
+                || !is_int($cadence) || $cadence<10 || $cadence>60) {
+                return self::error('Signal de disponibilité invalide.',400);
+            }
+            OpenFabLab_Maintenance::heartbeat($cadence);
+            return self::reply(['ok'=>true]);
+        } catch (Throwable $error) { return self::error('Signal de disponibilité non enregistré.'); }
     }
     public static function results($request) {
         global $wpdb;

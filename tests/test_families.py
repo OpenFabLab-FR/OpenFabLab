@@ -44,7 +44,30 @@ class FamilyTests(unittest.TestCase):
     def book(self,ids,owner=None,key=None,staff=False,slot=None):
         return engine.reserve(self.db,owner or self.a,ids,self.service,slot,key or secrets.token_urlsafe(32),source='administration' if staff else 'kiosk',staff=staff)
 
+    def test_adults_must_have_a_direct_active_permission(self):
+        def permits(owner,member):
+            return member in {p["id"] for p in engine.choices(self.db,owner)}
+        self.assertFalse(permits(self.a,self.b))  # shared children are not consent
+        first=family.link(self.db,self.b,self.a)
+        family.link(self.db,self.other,self.b)
+        self.assertTrue(permits(self.a,self.b))
+        self.assertFalse(permits(self.b,self.a))
+        self.assertFalse(permits(self.a,self.other))
+        reverse=family.reciprocal(self.db,self.b,first)
+        self.assertEqual(reverse,family.reciprocal(self.db,self.a,first))
+        self.assertTrue(permits(self.b,self.a))
+        with self.assertRaises(ValueError):
+            family.reciprocal(self.db,self.c,family.link(self.db,self.c,self.a))
+        self.db.commit()
+        self.assertEqual(self.book([self.a],owner=self.b)['count'],1)
+        family.end_link(self.db,reverse,self.b)
+        self.assertFalse(permits(self.b,self.a))
+        self.assertTrue(permits(self.a,self.b))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM animation_bookings").fetchone()[0],1)
+
     def test_real_people_one_seat_each(self):
+        family.link(self.db,self.b,self.a)
+        self.db.commit()
         for ids in ([self.a],[self.a,self.c],[self.a,self.c,self.d],[self.a,self.b,self.c,self.d],[self.teen],[self.older]):
             with self.subTest(ids=ids):
                 value=self.book(ids,owner=ids[0])

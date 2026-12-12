@@ -1,0 +1,110 @@
+{
+  "format": 2,
+  "id": "autumn",
+  "name": "Automne",
+  "version": "1.2",
+  "author": "Frida",
+  "license": "Voir LICENSE.txt",
+  "sound_credit": "Joseph Sardin · LaSonothèque · CC0",
+  "description": "Deux ambiances illustrées par Frida : forêt de bouleaux et chemin automnal.",
+  "min_app": "2.32",
+  "preview": "media/apercu.webp",
+  "default": "foret-animee",
+  "ambiances": [
+    {
+      "id": "foret-animee",
+      "name": "Forêt animée",
+      "preview": "media/preview-forest.webp",
+      "description": "Bouleaux, écureuil, vent et feuilles.",
+      "background": "media/foret.webp",
+      "foreground": "media/troncs.webp",
+      "panel_texture": "media/papier.webp",
+      "gauge_tip": "media/gland.webp",
+      "countdown_fill": "media/tas-feuilles.webp",
+      "countdown_steps": ["media/pas-feuilles-1.wav", "media/pas-feuilles-2.wav", "media/pas-feuilles-3.wav", "media/pas-feuilles-4.wav"],
+      "chrome_style": "integrated",
+      "paper_style": "cutout",
+      "colors": {
+        "background": "#d4cda9", "panel": "#fffbed", "text": "#433323",
+        "primary": "#687300", "secondary": "#8e4227", "header": "#4c512c", "footer": "#61371f",
+        "chrome_text": "#fffbea", "gauge": "#687300", "gauge_track": "#fff5e3", "countdown": "#a75224", "border": "#9d8567"
+      },
+      "scenes": {
+        "home": {"normal_ms": 15000, "special_ms": 18000, "every": 5},
+        "identify": {"normal_ms": 15000, "special_ms": 18000, "every": 5}
+      },
+      "decorations": [
+        {"image": "media/oiseau-olive.webp", "screen": "home", "layer": "front", "x": 76, "y": 0, "width": 11, "min_px": 24, "max_px": 55, "anchor": "counter"},
+        {"image": "media/oiseau-clair.webp", "screen": "home", "layer": "front", "x": 82, "y": 0, "width": 13, "min_px": 28, "max_px": 68, "anchor": "visitor"},
+        {
+          "image": "media/vent.webp", "screen": "home", "layer": "back", "x": 0, "y": 0, "width": 100,
+          "tracks": {
+            "normal": [{"at":0,"x":-100,"opacity":0},{"at":4000,"x":-100,"opacity":0},{"at":5200,"x":-76,"opacity":100},{"at":12800,"x":76,"opacity":100},{"at":14000,"x":100,"opacity":0},{"at":15000,"x":100,"opacity":0}],
+            "special": [{"at":0,"x":-100,"opacity":0},{"at":7000,"x":-100,"opacity":0},{"at":8200,"x":-76,"opacity":100},{"at":15800,"x":76,"opacity":100},{"at":17000,"x":100,"opacity":0},{"at":18000,"x":100,"opacity":0}]
+          }
+        },
+        {
+          "image": "media/feuille.webp", "screen": "home", "layer": "front", "x": 70, "y": 0, "width": 3, "min_px": 24, "max_px": 48, "anchor": "ground", "ground_trim_bps": 50, "jitter_x": 9,
+          "tracks": {
+            "normal": [{"at":0,"x":-12,"y":-48,"opacity":0},{"at":11000,"x":-12,"y":-48,"angle":-35,"opacity":0},{"at":11400,"x":-7,"y":-41,"angle":40},{"at":11900,"x":-10,"y":-30,"angle":-40},{"at":12700,"x":-2,"y":-11,"angle":35},{"at":13500,"angle":-12,"scale_y":75},{"at":14000,"angle":-12,"scale_y":75},{"at":15000,"angle":-12,"scale_y":75,"opacity":0}],
+            "special": [{"at":0,"x":-12,"y":-48,"opacity":0},{"at":14000,"x":-12,"y":-48,"angle":-35,"opacity":0},{"at":14400,"x":-7,"y":-41,"angle":40},{"at":14900,"x":-10,"y":-30,"angle":-40},{"at":15700,"x":-2,"y":-11,"angle":35},{"at":16500,"angle":-12,"scale_y":75},{"at":17000,"angle":-12,"scale_y":75},{"at":18000,"angle":-12,"scale_y":75,"opacity":0}]
+          }
+        },
+        {
+          "image": "media/course-1.webp", "screen": "home", "layer": "front", "x": 100, "y": 0, "width": 9, "min_px": 72, "max_px": 136, "anchor": "ground", "ground_trim_bps": 188,
+          "frames": ["media/course-2.webp","media/course-3.webp","media/course-4.webp","media/course-5.webp","media/course-6.webp","media/course-7.webp","media/pose-1.webp","media/pose-2.webp"],
+          "frame_ms": 130, "loop_frames": 7,
+          "tracks": {
+            "normal": [{"at":0,"x":0,"pose":-1},{"at":4000,"x":-125,"pose":-1},{"at":4001,"x":-125,"opacity":0},{"at":15000,"x":-125,"opacity":0}],
+            "special": [{"at":0,"x":0,"pose":-1},{"at":2500,"x":-57,"pose":7},{"at":3500,"x":-57,"pose":7},{"at":4500,"x":-57,"pose":8},{"at":5000,"x":-57,"pose":-1},{"at":7000,"x":-125},{"at":7001,"x":-125,"opacity":0},{"at":18000,"x":-125,"opacity":0}]
+          }
+        },
+        {
+          "image": "media/gland.webp", "screen": "home", "layer": "front", "x": 100, "y": 0, "width": 2, "min_px": 16, "max_px": 25, "anchor": "ground", "ground_trim_bps": 416,
+          "tracks": {
+            "normal": [{"at":0,"opacity":0},{"at":15000,"opacity":0}],
+            "special": [{"at":0,"x":-4},{"at":2500,"x":-54,"y":-3,"angle":720},{"at":3500,"x":-54,"y":-3,"angle":720},{"at":4500,"x":-62,"angle":1010},{"at":5000,"x":-65,"angle":1080},{"at":7000,"x":-126,"angle":1800,"opacity":0},{"at":18000,"x":-126,"opacity":0}]
+          }
+        },
+        {
+          "image": "media/course-1.webp", "screen": "identify", "layer": "front", "x": 100, "y": 0, "width": 9, "min_px": 72, "max_px": 136, "anchor": "ground", "ground_trim_bps": 188,
+          "frames": ["media/course-2.webp","media/course-3.webp","media/course-4.webp","media/course-5.webp","media/course-6.webp","media/course-7.webp","media/pose-1.webp","media/pose-2.webp"],
+          "frame_ms": 130, "loop_frames": 7,
+          "tracks": {
+            "normal": [{"at":0,"x":0,"pose":-1},{"at":4000,"x":-125,"pose":-1},{"at":4001,"x":-125,"opacity":0},{"at":15000,"x":-125,"opacity":0}],
+            "special": [{"at":0,"x":0,"pose":-1},{"at":2500,"x":-57,"pose":7},{"at":3500,"x":-57,"pose":7},{"at":4500,"x":-57,"pose":8},{"at":5000,"x":-57,"pose":-1},{"at":7000,"x":-125},{"at":7001,"x":-125,"opacity":0},{"at":18000,"x":-125,"opacity":0}]
+          }
+        },
+        {
+          "image": "media/gland.webp", "screen": "identify", "layer": "front", "x": 100, "y": 0, "width": 2, "min_px": 16, "max_px": 25, "anchor": "ground", "ground_trim_bps": 416,
+          "tracks": {
+            "normal": [{"at":0,"opacity":0},{"at":15000,"opacity":0}],
+            "special": [{"at":0,"x":-4},{"at":2500,"x":-54,"y":-3,"angle":720},{"at":3500,"x":-54,"y":-3,"angle":720},{"at":4500,"x":-62,"angle":1010},{"at":5000,"x":-65,"angle":1080},{"at":7000,"x":-126,"angle":1800,"opacity":0},{"at":18000,"x":-126,"opacity":0}]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chemin-fixe",
+      "name": "Chemin fixe",
+      "preview": "media/preview-path.webp",
+      "description": "Paysage orange, sans animation décorative.",
+      "background": "media/chemin.webp",
+      "panel_texture": "media/papier.webp",
+      "gauge_tip": "media/gland.webp",
+      "countdown_fill": "media/tas-feuilles.webp",
+      "countdown_steps": ["media/pas-feuilles-1.wav", "media/pas-feuilles-2.wav", "media/pas-feuilles-3.wav", "media/pas-feuilles-4.wav"],
+      "chrome_style": "integrated",
+      "paper_style": "cutout",
+      "colors": {
+        "background": "#e4c4a9", "panel": "#fff3e7", "text": "#563923",
+        "primary": "#ad3d19", "secondary": "#8e4227", "header": "#6d3425", "footer": "#61371f",
+        "chrome_text": "#fff8eb", "gauge": "#ad3d19", "gauge_track": "#fff5e3", "countdown": "#ab4d1f", "border": "#ac7d66"
+      },
+      "decorations": [
+        {"image": "media/oiseau.webp", "screen": "home", "layer": "front", "x": 76, "y": 0, "width": 11, "min_px": 24, "max_px": 55, "anchor": "counter"},
+        {"image": "media/ecureuil-fixe.webp", "screen": "home", "layer": "front", "x": 73, "y": 0, "width": 22, "min_px": 48, "max_px": 125, "anchor": "visitor"}
+      ]
+    }
+  ]
+}

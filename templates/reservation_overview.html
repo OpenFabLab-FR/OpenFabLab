@@ -67,6 +67,9 @@
     <li class="ofl-reservation-list-row" data-registration-state="{{ row.state }}">
         <div>
             <h3>{{ row.title }}</h3>
+            {% if admin_access_role == 'admin' and p.stage!='ended' %}
+            <a class="admin-button secondary compact" href="{{ url_for('admin_service_form',service_id=row.id,_anchor='preparation') }}">{{ _('Préparation') }}{% if row.preparation[1] %} · {{ row.preparation[0] }}/{{ row.preparation[1] }}{% endif %}</a>
+            {% endif %}
             <p class="form-help">{{ row.service_date|date_fr }} · {{ row.start_time or '—' }}–{{ row.end_time or '—' }}{% if row.slots %} · {{ row.slots }} {{ _('créneaux') }}{% endif %}</p>
         </div>
         <div class="ofl-reservation-load">
@@ -76,7 +79,7 @@
             {% else %}
             <p>{{ _('{0}/{1} places confirmées',row.confirmed,row.capacity) }}{% if row.held %} · {{ _('{0} en cours de proposition',row.held) }}{% endif %}{% if row.state in ('available','waiting','waiting_full','full') %} · {{ _('{0} libre' if row.available==1 else '{0} libres',row.available) }}{% endif %}</p>
             <span class="operations-bar" aria-hidden="true"><span style="width:{{ row.progress }}%"></span></span>
-            <p class="form-help">{% if row.waiting_enabled %}{{ _('Attente') }} : {{ row.waiting }}{% if row.waiting_limit is not none %} / {{ row.waiting_limit }}{% else %} · {{ _('Sans limite') }}{% endif %}{% else %}{{ _('Liste d’attente désactivée') }}{% endif %}{% if row.cancelled %} · {{ _('{0} annulation' if row.cancelled==1 else '{0} annulations', row.cancelled) }}{% endif %}</p>
+            <p class="form-help">{% if row.waiting_enabled %}{{ _('Liste d’attente ouverte') if row.state=='waiting' else _('Liste d’attente activée') }} : {{ row.waiting }}{% if row.waiting_limit is not none %} / {{ row.waiting_limit }}{% else %} · {{ _('Sans limite') }}{% endif %}{% else %}{{ _('Liste d’attente désactivée') }}{% endif %}{% if row.cancelled %} · {{ _('{0} annulation' if row.cancelled==1 else '{0} annulations', row.cancelled) }}{% endif %}</p>
             {% endif %}
         </div>
         <div class="ofl-reservation-state">

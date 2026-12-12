@@ -2,13 +2,13 @@
 /**
  * Plugin Name: OpenFabLab Reservations
  * Description: Catalogue public et relais sécurisé sortant du moteur OpenFabLab.
- * Version: 2.30
+ * Version: 2.36
  * Requires PHP: 8.1
  * License: MIT
  * Text Domain: openfablab-reservations
  */
 if (!defined('ABSPATH')) { exit; }
-define('OPENFABLAB_RES_VERSION','2.30');
+define('OPENFABLAB_RES_VERSION','2.36');
 define('OPENFABLAB_RES_SCHEMA_VERSION','2.8.2-relay3');
 define('OPENFABLAB_RES_FILE',__FILE__);
 define('OPENFABLAB_RES_PATH',plugin_dir_path(__FILE__));
@@ -40,8 +40,10 @@ add_action('plugins_loaded',function() {
     if (get_option('openfablab_res_schema_version')!==OPENFABLAB_RES_SCHEMA_VERSION) { openfablab_res_install(); }
 });
 add_action('rest_api_init',['OpenFabLab_API','register']);
+add_action('rest_api_init',['OpenFabLab_Maintenance','register']);
 add_action('init',['OpenFabLab_Public','register_shortcodes']);
 add_action('openfablab_relay_maintenance',['OpenFabLab_Relay','maintenance']);
+add_action('openfablab_relay_maintenance',['OpenFabLab_Maintenance','evaluate']);
 add_action('admin_menu',['OpenFabLab_Admin','menu']);
 add_action('admin_enqueue_scripts',['OpenFabLab_Admin','assets']);
 add_action('admin_post_openfablab_connection_secret',['OpenFabLab_Admin','regenerate']);

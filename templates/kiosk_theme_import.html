@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Vérification du thème · OpenFabLab{% endblock %}
+{% block body_class %}admin-page settings-page{% endblock %}
+{% block content %}
+<section class="content-heading"><h1>Archive de thème vérifiée</h1></section>
+{% include "_admin_nav.html" %}
+<section class="form-section">
+  <div class="form-section-heading"><h2>{{ proposition.name }}</h2>
+    <p>{{ proposition.author }} · {{ proposition.version }} · {{ proposition.license }}</p>
+  </div>
+  <p>{{ proposition.ambiances|map(attribute='name')|join(' · ') }}</p>
+  {% if previous %}<p>{{ _('Cette archive remplace la version {0}.',previous.version) }}</p>
+  {% else %}<p>Le nouveau thème ne sera pas activé après son importation.</p>{% endif %}
+  <form method="post" class="admin-form" action="{{ url_for('kiosk_theme_import') }}" enctype="multipart/form-data">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <input type="hidden" name="proof" value="{{ proof }}">
+    <label class="form-field"><span>Sélectionnez à nouveau la même archive pour confirmer.</span><input name="theme_file" type="file" accept=".zip,application/zip" required></label>
+    <div class="form-actions"><button class="admin-button primary" name="step" value="apply">Confirmer l’importation</button><a class="admin-button secondary" href="{{ url_for('admin_settings_display',_anchor='custom-themes') }}">Annuler</a></div>
+  </form>
+</section>
+{% endblock %}

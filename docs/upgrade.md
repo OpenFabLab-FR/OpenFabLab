@@ -1,12 +1,27 @@
 # Mettre à jour OpenFabLab
 
-## Stable 2.30 depuis la 2.29
+## Mise à jour vers la 2.37 stable
+
+La migration directe depuis OpenFabLab V2.30 vers V2.37 n'a pas été testée. Le paquet OTA V2.37 accepte uniquement SQLite 35 comme schéma source. Une installation V2.30 utilisant SQLite 33 ne peut donc pas être mise à jour directement avec ce paquet OTA.
+
+Aucun parcours intermédiaire depuis la 2.30 n’est qualifié ici. Ne forcez pas la mise à jour, même si GitHub signale une version plus récente. Si vous avez déjà la 2.37 validée, ne la réinstallez pas.
+
+Source de la recette : application 2.36 RC1 au schéma 35, agent 1.3 connecté, protocole local 1. Importer le ZIP applicatif vérifié, jamais le ZIP WordPress ni le kit de première activation. Un niveau de manifeste 2 n’est pas un protocole local 2.
+
+1. Prévoir une fenêtre sans écritures. En présence du relais, suspendre les actions publiques avec la maintenance WordPress, laisser finir les demandes en vol et vérifier les deux canaux. Écarter toute opération OTA non résolue.
+2. Vérifier les empreintes des ZIP. Conserver le paquet source, le plugin précédent et une sauvegarde privée complète indépendante vérifiée, ainsi que la configuration et les clés hors du dossier de données. Vérifier espace disque, accès et sauvegardes. Ne pas modifier le profil Gestion pendant l’opération.
+3. Dans Réglages → Système et sauvegardes → Système et mises à jour, importer OpenFabLab-2.37.zip. Vérifier 2.36 → 2.37 et 35 → 35 avant de confirmer. Aucune migration de schéma, aucun changement de Compose ou de kit.
+4. Attendre UPDATE_SUCCESS. Vérifier santé, version et schéma, agent, reçus PRE et POST, données et liens, accès, profil et clients existants, affichage de la borne. Conserver Reservations 2.36, contrôler le relais et le parcours de réservation avant de sortir de maintenance. Ne pas faire de test d’écriture sur des comptes réels.
+5. En cas d’échec, maintenir la suspension, préserver l’état courant, les reçus et journaux. Ne pas supprimer de verrou, relancer une opération incertaine ni forcer une ancienne version. Tester sur une copie isolée le runtime 2.36 avec son PRE 35 et sa configuration correspondante. Si une écriture a eu lieu après PRE, pas de restauration automatique : faire une nouvelle sauvegarde de l’état courant et réconcilier les changements, réservations et demandes du relais avant toute décision. Un retour applicatif exige aussi le rétablissement du plugin et des réglages compatibles.
+
+Sans agent, ne transposez pas les procédures anciennes à la 2.37. Conservez une sauvegarde complète, votre configuration et le runtime précédent. Limitez tout essai de remplacement manuel à une copie isolée compatible (SQLite 35), sans intégrations actives ; la bascule manuelle en production ne fait pas partie de cette recette.
+
+## Historique : 2.30 depuis la 2.29
 
 La 2.30 vérifie **SQLite 33** comme schéma source et cible. Depuis la
 2.29 publique ou une 2.29 privée qualifiée, l’agent **1.3**, protocole
 local **1**, reste inchangé. Faites d’abord une sauvegarde indépendante.
-Dans **Système et mises à jour**, choisissez **Version officielle GitHub**,
-vérifiez les versions et préparez la 2.30 ; ou importez
+Dans **Système et mises à jour**, pour cette version historique, importez
 [`OpenFabLab-2.30.zip`](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.30)
 après contrôle de son SHA-256. Aucune migration n’est attendue. Confirmez
 l’installation et vérifiez PRE, POST, `UPDATE_SUCCESS`, l’accès au service

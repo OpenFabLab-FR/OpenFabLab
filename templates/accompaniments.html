@@ -24,10 +24,21 @@
 {% for item in items if item.active or not active_only or item.key==selected %}<option value="{{ item.key }}"{% if item.key==selected %} selected{% endif %}>{{ _(item.name) }}{% if not item.active %} · {{ _('Inactif') }}{% endif %}</option>{% endfor %}
 {%- endmacro %}
 {% macro categories_picker(selected) %}
-<fieldset class="support-picks"><legend>{{ _('Catégories d’accompagnement') }}</legend>
+<fieldset class="support-picks support-choices"><legend>{{ _('Catégories d’accompagnement') }}</legend>
 {% for entry in taxonomy.category if entry.active or entry.key in selected %}
 <label class="checkbox-field"><input name="categories" type="checkbox" value="{{ entry.key }}"{% if entry.key in selected %} checked{% endif %}> <span>{{ _(entry.name) }}</span></label>
 {% endfor %}</fieldset>
+{% endmacro %}
+{% set reference_labels={'name':'Nom de la structure','type':'Type de structure','contact':'Nom du contact',
+  'address':'Adresse postale','postal':'Code postal','city':'Commune','email':'Adresse e-mail','phone':'Téléphone'} %}
+{% macro common_coordinates(record) %}
+{% set reference_fields=record.common_coordinates or record %}
+<dl class="support-coordinate-list">
+  {% for key in ('contact','address','postal','city','email','phone') if reference_fields[key] %}
+    <div><dt>{{ _(reference_labels[key]) }}</dt><dd>{{ reference_fields[key] }}</dd></div>
+  {% endfor %}
+  {% if record.siret %}<div><dt>{{ _('SIRET') }}</dt><dd>{{ record.siret }}</dd></div>{% endif %}
+</dl>
 {% endmacro %}
 {% macro bars(title,counts,note='') %}
 <section class="admin-section"><h2>{{ _(title) }}</h2>{% if note %}<p class="form-help">{{ _(note) }}</p>{% endif %}
@@ -40,6 +51,8 @@
 <div><h3>{{ item.subject }}</h3>
 {% if with_structure %}<p><a href="{{ url_for('accompaniments.structure',key=item.structure_id) }}" class="admin-button secondary compact">{{ item.structure_name }}</a></p>{% endif %}
 <p class="form-help">{{ item.exchanged_on|date_fr }} · {{ _(item.channel_name) }} · {{ _(directions[item.direction]) }}{% if item.minutes is not none %} · {{ duration(item.minutes) }}{% endif %}</p>
+{% if item.task %}<p><strong>{{ _('Action terminée') if item.done else _('Prochaine action') }}{% if item.due %} · {{ item.due|date_fr }}{% endif %}</strong> · {{ item.task }}</p>{% endif %}
+{% if item.summary %}<p class="support-text">{{ item.summary }}</p>{% endif %}
 {% if item.answer %}<p class="support-text">{{ item.answer }}</p>{% endif %}
 {% if item.result %}<p class="support-text">{{ item.result }}</p>{% endif %}
 <span class="status-badge">{{ item.project_title or _('Sans projet') }}</span>
@@ -58,7 +71,7 @@
 {% for id,endpoint,label in [('dashboard','index','Synthèse'),('directory','directory','Structures'),('map','map_view','Territoire'),('settings','settings','Catégories')] %}
 <a class="admin-button {{ 'primary' if view==id else 'secondary' }} compact" href="{{ url_for('accompaniments.'~endpoint,debut=start,fin=end,**dict(args)) if id in ('dashboard','map') and start is defined else url_for('accompaniments.'~endpoint) }}"{% if view==id %} aria-current="page"{% endif %}>{{ _(label) }}</a>
 {% endfor %}</nav>
-{% if admin_access_role=='admin' and view not in ('print','internal','exchange') %}<a href="{{ url_for('accompaniments.exchange') }}" class="admin-button primary compact">{{ icon('activity') }} {{ _('Enregistrer un échange') }}</a>{% endif %}</div>
+{% if admin_access_role=='admin' and view not in ('print','internal','exchange','structure','edit_structure','project') %}<a href="{{ url_for('accompaniments.exchange') }}" class="admin-button primary compact">{{ icon('activity') }} {{ _('Enregistrer un échange') }}</a>{% endif %}</div>
 {% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% endif %}
 
 {% if view in ('dashboard','map') %}
@@ -85,9 +98,18 @@
 
 {% if view=='dashboard' and data %}
 <section class="annual-summary-grid support-metrics" aria-label="{{ _('Indicateurs des accompagnements') }}">
-{% for key,label in metrics %}<article><strong>{{ number(data.counts[key]) }}</strong><span>{{ _(label) }}</span>
+{% for key,label in dashboard_metrics %}<article><strong>{{ number(data.counts[key]) }}</strong><span>{{ _(label) }}</span>
 <details class="support-definition"><summary aria-label="{{ _(label) }} · {{ _('Définition') }}">ⓘ</summary><p>{{ _(definitions[key]) }}</p></details></article>{% endfor %}
 </section>
+{% if data.exchanges %}<div class="support-grid support-split">
+<section class="admin-section"><h2>{{ _('Derniers échanges') }}</h2>
+  <ol class="support-timeline">{% for item in data.exchanges[:4] %}{{ entry(item,true) }}{% endfor %}</ol>
+</section>
+<div class="support-aside">
+  {{ bars('Types de structures',data.kinds) }}
+  {{ bars('Modes d’échange',data.channels) }}
+</div>
+</div>{% endif %}
 <section class="admin-section support-heading">
   <div><h2>{{ _('Bilan descriptif') }}</h2><p class="form-help">{{ _('Une ligne par projet ou demande indépendante.') }}</p></div>
   <div class="form-actions">
@@ -138,7 +160,7 @@
 <section class="admin-section"><div class="support-heading"><h2>{{ _('Répertoire des structures') }}</h2>
   <a class="admin-button primary compact" href="{{ url_for('accompaniments.edit_structure') }}">{{ _('Ajouter une structure') }}</a></div>
   <form method="get" class="support-filter">
-    {{ field('Rechercher par nom ou commune','q',query,'search',120) }}
+    {{ field('Structure, commune, objet, résumé, catégorie ou projet','q',query,'search',120) }}
     <label class="form-field"><span>{{ _('Type de structure') }}</span><select name="type"><option value="">{{ _('Tous les types') }}</option>{{ choices(taxonomy.type,type_filter,false) }}</select></label>
     <div class="form-actions"><button class="admin-button secondary compact">{{ _('Rechercher') }}</button></div>
   </form>
@@ -149,24 +171,42 @@
   {% else %}<li>{{ _('Aucune structure trouvée.') }}</li>{% endfor %}</ul>
 </section>
 {% elif view=='structure' %}
-<section class="admin-section support-heading"><div><h2>{{ item.name }}</h2><p>{{ item.city or _('Commune non renseignée') }}{% if item.epci_name %} · {{ item.epci_name }}{% endif %} · {{ _(scopes[item.scope]) }}</p></div>
+<p><a class="support-quiet-link" href="{{ url_for('accompaniments.directory') }}">‹ {{ _('Retour aux structures') }}</a></p>
+<section class="admin-section support-heading"><div><h2>{{ item.name }} {% if billing and item.billing_client_id %}<span class="status-badge">{{ _('Facturation') }}</span>{% endif %}</h2><p>{{ _(item.type_name) }} · {{ item.city or _('Commune non renseignée') }}{% if item.epci_name %} · {{ item.epci_name }}{% endif %} · {{ _(scopes[item.scope]) }}</p></div>
 <div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('accompaniments.edit_structure',key=item.id) }}">{{ _('Modifier la structure') }}</a>
 <a class="admin-button primary compact" href="{{ url_for('accompaniments.exchange',structure_id=item.id) }}">{{ _('Enregistrer un échange') }}</a></div></section>
+<div class="annual-summary-grid support-metrics support-structure-metrics">
+  {% for count,label in structure_metrics %}<article><strong>{{ count }}</strong><span>{{ _(label) }}</span></article>{% endfor %}
+</div>
 <div class="support-grid support-split">
 <section class="admin-section"><h2>{{ _('Historique des échanges') }}</h2>
   <div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('accompaniments.structure',key=item.id) }}">{{ _('Tous') }}</a><a class="admin-button secondary compact" href="{{ url_for('accompaniments.structure',key=item.id,sans_projet='1') }}">{{ _('Sans projet') }}</a></div>
   <ol class="support-timeline">{% for exchange in history %}{{ entry(exchange) }}{% else %}<li>{{ _('Aucun échange dans cette vue.') }}</li>{% endfor %}</ol>
 </section>
-<section class="admin-section"><h2>{{ _('Projets associés') }}</h2>
+<div class="support-aside">
+<section class="admin-section"><div class="support-heading"><h2>{{ _('Projets associés') }}</h2>
+  <a class="support-quiet-link" href="{{ url_for('accompaniments.project_view',structure_id=item.id) }}">{{ _('Nouveau projet') }}</a></div>
   <ul class="support-projects">{% for project in projects %}<li><h3>{{ project.title }}</h3>
     <span class="status-badge">{{ _(project_states[project.state]) }}</span>
     {% if project.result %}<p class="support-text">{{ project.result }}</p>{% endif %}
-    <p>{{ _('{0} échanges',project.exchanges) }}</p>
+    <p>{{ _('{0} échange' if project.exchanges==1 else '{0} échanges',project.exchanges) }}</p>
     <a class="admin-button secondary compact" href="{{ url_for('accompaniments.project_view',structure_id=item.id,key=project.id) }}">{{ _('Ouvrir le projet') }}</a>
   </li>{% endfor %}</ul>
-  <div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('accompaniments.project_view',structure_id=item.id) }}">{{ _('Nouveau projet') }}</a><a class="admin-button secondary compact" href="{{ url_for('accompaniments.exchange',structure_id=item.id,projet=1) }}">{{ _('Projet et premier échange') }}</a></div>
-  <details class="settings-disclosure"><summary>{{ _('Fiche privée') }}</summary><p>{{ item.address }} {{ item.postal }} {{ item.city }}</p><p>{{ item.siret or '' }}</p><p>{{ item.contact }}</p><p class="support-text">{{ item.notes }}</p></details>
-</section></div>
+  <div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('accompaniments.exchange',structure_id=item.id,projet=1) }}">{{ _('Projet et premier échange') }}</a></div>
+</section>
+<section class="admin-section"><h2>{{ _('Coordonnées') }}</h2>
+  {% if item.linked %}<p class="form-help">{{ _('Référence commune avec Facturation.') }}</p>{% endif %}
+  {{ common_coordinates(item) }}
+  {% if item.separate_address %}<p>{{ _('Adresse postale professionnelle distincte') }} : {{ item.address }} {{ item.postal }} {{ item.city }}</p>{% endif %}
+  {% if item.reference_conflicts %}<a class="support-quiet-link" href="{{ url_for('accompaniments.edit_structure',key=item.id) }}">{{ _('Coordonnées à vérifier') }}</a>{% endif %}
+  {% if item.notes %}<details class="settings-disclosure"><summary>{{ _('Notes internes') }}</summary><p class="support-text">{{ item.notes }}</p></details>{% endif %}
+</section>
+{% if billing %}<section class="admin-section"><div class="support-heading"><h2>{{ _('Facturation associée') }}</h2>
+  {% if item.billing_client_id %}<a class="support-quiet-link" href="{{ url_for('admin_billing_client_form',client_id=item.billing_client_id) }}">{{ _('Ouvrir la fiche') }}</a>{% endif %}</div>
+  {% if item.billing_client_id %}<details class="settings-disclosure"><summary>{{ _('Dossiers de facturation') }} · {{ dossiers|length }}</summary>
+    <ul class="support-projects">{% for dossier in dossiers %}<li><a class="admin-button secondary compact" href="{{ url_for('admin_billing_detail',record_id=dossier.id) }}">{{ dossier.title }} · {{ dossier.invoice_number or dossier.quote_number }}</a></li>{% endfor %}</ul>
+  </details>{% elif billing %}<p><a class="admin-button secondary compact" href="{{ url_for('client_categories.new',structure=item.id) }}">{{ _('Créer une fiche de Facturation') }}</a></p>{% endif %}
+</section>{% endif %}</div></div>
 {% elif view in ('edit_structure','exchange','project','settings','map') %}
 {% include '_accompaniments_forms.html' %}
 {% endif %}

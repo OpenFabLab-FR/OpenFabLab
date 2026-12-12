@@ -69,6 +69,27 @@ class Portal(unittest.TestCase):
         with self.assertRaises(ValueError):self.call('confirm',ticket=t)
         self.browser='a'*64;self.now+=1801
         with self.assertRaises(ValueError):self.call('confirm',ticket=t)
+    def test_adult_delegate_overview_reserve_cancel_and_privacy(self):
+        import family_model as family
+        self.bind(self.f.a)
+        self.assertEqual(self.call('overview')['booking_adults'],[])
+        with self.db:
+            key=family.link(self.db,self.f.b,self.f.a)
+            family.reciprocal(self.db,self.f.a,key)
+        view=self.call('overview')
+        self.assertEqual([p['id'] for p in view['booking_adults']],[self.f.b])
+        self.assertEqual(set(view['booking_adults'][0]),{'id','first_name','last_name'})
+        with self.assertRaises(ValueError):self.call('qr',person=self.f.b)
+        self.assertEqual(self.call('reserve',participants=[self.f.b],service_id=self.f.service,consent=True),
+                         {'count':1,'status':'confirmed'})
+        booking=self.call('overview')['reservations'][0]
+        self.assertIsNone(booking['calendar'])
+        self.assertEqual(self.call('cancel',group=booking['cancel'],consent=True)['status'],'cancelled')
+        with self.db:family.end_link(self.db,key,self.f.a)
+        self.assertEqual(self.call('overview')['booking_adults'],[])
+        with self.assertRaises(ValueError):
+            self.call('reserve',participants=[self.f.b],service_id=self.f.service,consent=True)
+
     def test_family_scope_and_atomic_booking(self):
         self.bind(self.f.a)
         people=self.call('overview')['people']

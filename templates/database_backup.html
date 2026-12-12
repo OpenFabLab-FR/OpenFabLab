@@ -18,7 +18,7 @@
 <form method="post" class="admin-form structure-settings-form" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ pin_csrf_token }}">
     <section class="form-section">
-        <div class="form-section-heading"><h2>Identité de la structure</h2><p>OpenFabLab est le logiciel ; ces coordonnées décrivent le FabLab qui l’utilise.</p></div>
+        <div class="form-section-heading"><h2 id="structure-id">Identité de la structure</h2><p>OpenFabLab est le logiciel ; ces coordonnées décrivent le FabLab qui l’utilise.</p></div>
         <div class="form-grid two-columns">
             {% for key, label in (('name', 'Nom de la structure'), ('short_name', 'Nom court'), ('description', 'Description'), ('address', 'Adresse'), ('city', 'Commune'), ('postal_code', 'Code postal'), ('email', 'E-mail'), ('phone', 'Téléphone'), ('website', 'Site web'), ('privacy_policy_url', 'Page de gestion des données'), ('country', 'Pays'), ('timezone', 'Fuseau horaire'), ('latitude', 'Latitude du FabLab'), ('longitude', 'Longitude du FabLab'), ('color', 'Couleur principale')) %}
             <label class="form-field"><span>{{ label }}</span><input name="{{ key }}" type="{% if key == 'email' %}email{% elif key in ('website', 'privacy_policy_url') %}url{% elif key == 'color' %}color{% else %}text{% endif %}" value="{{ structure_settings[key] }}" maxlength="{{ 254 if key == 'email' else 240 }}" {% if key in ('name', 'short_name', 'timezone') %}required{% endif %}></label>
@@ -40,7 +40,7 @@
         <p class="form-help">Une nouvelle installation doit compléter ces champs avant d’émettre des documents officiels. Le RIB reste réservé aux factures.</p>
     </section>
     <section class="form-section">
-        <div class="form-section-heading"><h2>Modules</h2><p>Un module désactivé masque ses fonctions sans effacer les données. Les réservations publiques nécessitent Activités ; les créneaux et locations nécessitent Facturation.</p></div>
+        <div class="form-section-heading"><h2 id="modules-ofl">Modules</h2><p>Un module désactivé masque ses fonctions sans effacer les données. Les réservations publiques nécessitent Activités ; les créneaux et locations nécessitent Facturation.</p></div>
         {% for key, label in module_labels.items() %}
         <label class="checkbox-field"><input name="module_{{ key }}" type="checkbox" value="1" {% if module_settings[key] %}checked{% endif %}><span><strong>{{ label }}</strong></span></label>
         {% endfor %}
@@ -68,16 +68,15 @@
 {% elif settings_view == 'wordpress' %}
 {% include '_wordpress_settings_panel.html' %}
 {% elif settings_view == 'affichage' %}
+<div class="ofl-display-settings">
 <form id="display-options" method="post" action="{{ url_for('admin_update_options', settings_view='affichage') }}" class="admin-form options-main-form settings-save-form">
     <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
     <input type="hidden" name="display_card" value="theme">
-    <section class="form-section options-section" id="affichage">
-        <div class="form-section-heading"><h2>Thème de la borne</h2><p>Thème actuel : <strong>{{ home_themes[home_theme].label }}</strong></p></div>
+    <section class="form-section options-section" id="affichage" aria-labelledby="ofl-theme-title">
         {% include "_theme_picker.html" %}
-        <p role="status" class="form-help" data-theme-unsaved data-active-theme="{{ home_theme }}" hidden>Ce thème ne sera actif qu’après enregistrement.</p>
-        <div class="form-actions"><button class="admin-button primary compact" type="submit">Enregistrer le thème</button></div>
     </section>
 </form>
+{% include '_theme_manager.html' %}
 {% include '_calendar_colors.html' %}
 <form id="attendance-options" method="post" action="{{ url_for('admin_update_options',settings_view='affichage') }}" class="admin-form">
 <section class="form-section" id="attendance-display"><div class="form-section-heading"><h2>Affichage de la fréquentation</h2></div>
@@ -86,7 +85,7 @@
 <label class="form-field" id="anonymous-visitor-color"><span>Couleur des visiteurs anonymes</span><input name="anonymous_visitor_color" type="color" value="{{ anonymous_visitor_color }}" aria-label="Couleur des visiteurs anonymes"></label>
 <label class="form-field" id="attendance-reference"><span>Seuil de fréquentation de référence (personnes)</span><input type="number" name="attendance_reference" min="1" max="10000" value="{{ attendance_reference }}" required><small>Un indicateur visuel, sans limitation des entrées.</small></label>
 </div><label class="checkbox-field compact-checkbox"><input name="openlab_attendance_show_decimals" type="checkbox" value="1" {% if show_attendance_decimals %}checked{% endif %}><span>Afficher les décimales dans les graphiques d’affluence</span></label>
-<div class="form-actions"><button class="admin-button primary compact" type="submit">Enregistrer l’affichage de la fréquentation</button></div>
+<div class="form-actions"><button class="admin-button primary compact" type="submit">{{ _('Enregistrer l’affichage') }}</button></div>
 </section>
 </form>
 <form method="post" action="{{ url_for('admin_update_options', settings_view='affichage') }}" class="admin-form">
@@ -101,6 +100,7 @@
         <div class="form-actions"><button class="admin-button primary compact" type="submit">Enregistrer les préférences</button></div>
     </section>
 </form>
+</div>
 {% elif settings_view == 'borne' %}
 {% include '_home_title.html' %}
 {% include '_sound_settings.html' %}
@@ -162,7 +162,24 @@
 </form>
 {% if contact_notice is defined %}{% include '_contact_notice.html' %}{% endif %}
 <section class="admin-form options-main-form">
-    <section class="form-section automatic-backup-section"><div class="form-section-heading"><p class="eyebrow">Copie de sécurité planifiée</p><h2>Sauvegarde automatique</h2><p>Crée régulièrement un instantané cohérent de la base dans le dossier de sauvegarde du NAS.</p></div><label class="checkbox-field"><input form="data-retention-options" name="automatic_backup_enabled" type="checkbox" value="1" {% if automatic_backup.enabled %}checked{% endif %}><span><strong>Activer la sauvegarde automatique</strong></span></label><div class="automatic-backup-grid"><label><span>Intervalle entre deux sauvegardes</span><span class="number-with-unit"><input form="data-retention-options" name="automatic_backup_interval_days" type="number" min="1" max="365" value="{{ automatic_backup.interval_days }}" required><span>jour(s)</span></span></label><label><span>Sous-dossier des sauvegardes NAS</span><input form="data-retention-options" name="automatic_backup_subdirectory" type="text" maxlength="120" value="{{ automatic_backup.subdirectory }}" required></label></div><p class="form-help">Ce sous-dossier se trouve dans le répertoire de sauvegarde monté par votre administrateur. La valeur par défaut est OpenFabLab ; vous pouvez la personnaliser.</p><p class="form-help">Dossier complet : <strong>{{ automatic_backup.display_path }}</strong></p></section>
+    <section class="form-section automatic-backup-section" id="sauvegarde-automatique">
+        <div class="form-section-heading"><p class="eyebrow">Copie de sécurité planifiée</p><h2>Sauvegarde automatique</h2><p>Crée régulièrement un instantané cohérent de la base.</p></div>
+        <label class="checkbox-field"><input form="data-retention-options" name="automatic_backup_enabled" type="checkbox" value="1" {% if automatic_backup.enabled %}checked{% endif %}><span><strong>Activer la sauvegarde automatique</strong></span></label>
+        <div class="automatic-backup-grid">
+            <label><span>Intervalle entre deux sauvegardes</span><span class="number-with-unit"><input form="data-retention-options" name="automatic_backup_interval_days" type="number" min="1" max="365" value="{{ automatic_backup.interval_days }}" required><span>jour(s)</span></span></label>
+            <label><span>Sous-dossier des sauvegardes</span><input form="data-retention-options" name="automatic_backup_subdirectory" type="text" maxlength="120" value="{{ automatic_backup.subdirectory }}" required></label>
+        </div>
+        <dl class="ofl-backup-paths">
+            <div><dt>Racine accessible à OpenFabLab</dt><dd><code>{{ automatic_backup.root }}</code></dd></div>
+            <div><dt>Destination enregistrée</dt><dd><code>{{ automatic_backup.destination }}</code></dd></div>
+            {% if automatic_backup.display_path %}<div><dt>Chemin déclaré sur l’hôte (indicatif)</dt><dd><code>{{ automatic_backup.display_path }}</code></dd></div>{% endif %}
+        </dl>
+        <form method="post" action="{{ url_for('admin_probe_backup_location') }}" class="ofl-backup-probe">
+            <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+            <button type="submit" class="admin-button secondary compact">Tester l’emplacement</button>
+            <p class="form-help">Vérifie l’écriture et l’espace disponible dans le dossier enregistré. Ne crée ni dossier ni sauvegarde.</p>
+        </form>
+    </section>
     <div class="form-actions"><button form="data-retention-options" class="admin-button primary" type="submit">Enregistrer les options</button></div>
 </section>
 <details class="settings-disclosure" id="manual-backups"><summary>Exports et sauvegardes manuelles</summary>

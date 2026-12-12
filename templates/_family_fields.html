@@ -3,6 +3,41 @@
   {% for warning in family_warnings %}<p class="family-warning" role="status">{{ warning }}</p>{% endfor %}
   {% if family_status %}<p class="family-status">{{ family_status }}</p>{% endif %}
   {% if family_managed_contacts %}<p>Coordonnées de réservation gérées par {% for person in family_managed_contacts %}<a href="{{ url_for('admin_edit_user',user_id=person.user_id) }}">{{ person.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if form_mode == 'edit' and not kiosk %}
+  <div id="family-links">
+    {% for link in family_links %}
+    {% set person = link.person %}
+    <div class="linked-person" data-family-member="{{ person.id }}">
+      <span class="family-initials" aria-hidden="true">{{ (person.first_name or '')[:1]|upper }}{{ (person.last_name or '')[:1]|upper }}</span>
+      <div>
+        <a href="{{ url_for('admin_edit_user',user_id=person.id) }}">{{ person.first_name }} {{ person.last_name }}</a>
+        <small>{% if link.adult %}
+          {% if link.mutual %}{{ _('Adulte · réservations réciproques') }}
+          {% elif link.incoming %}{{ _('Cet adulte peut réserver pour cette fiche') }}
+          {% else %}{{ _('Cette fiche peut réserver pour cet adulte') }}{% endif %}
+        {% else %}{{ _('Responsable autorisé') if link.incoming else _('Enfant ou membre rattaché') }}{% endif %}
+        {% if not person.active %} · {{ _('Inactif') }}{% endif %}</small>
+      </div>
+      <details>
+        <summary>{{ _('Gérer les autorisations') }}</summary>
+        {% if link.can_pair %}
+        <label class="checkbox-field"><input form="pair-{{ person.id }}" type="checkbox" name="confirmed" value="1" required>{{ _('Accord des deux adultes vérifié') }}</label>
+        <button form="pair-{{ person.id }}" type="submit" class="admin-button secondary compact">{{ _('Autoriser les réservations réciproques') }}</button>
+        {% endif %}
+        {% for key, source, target in [(link.incoming, person, user), (link.outgoing, user, person)] if key %}
+        <div class="family-direction">
+          <span>{{ source.first_name }} {{ source.last_name }} → {{ target.first_name }} {{ target.last_name }}</span>
+          <button form="unlink-{{ key }}" type="submit" class="admin-button danger compact" name="confirmed" value="1">{{ _('Retirer ce sens de réservation') if link.adult else _('Supprimer le lien familial') }}</button>
+        </div>
+        {% endfor %}
+      </details>
+    </div>
+    {% else %}<p class="form-help">Aucun lien familial.</p>{% endfor %}
+    {% if admin_access_role == 'admin' %}
+    <a class="admin-button secondary compact" href="{{ url_for('evolution.users_settings', _anchor='ages-autonomie-familles') }}">{{ _('Âges, autonomie et familles') }}</a>
+    {% endif %}
+  </div>
+  {% endif %}
   {% for responsible in selected_responsibles %}<label class="family-choice" data-selected-responsible><input type="checkbox" name="responsible_ids" value="{{ responsible.id }}" checked><span>{{ responsible.first_name }} {{ responsible.last_name }}<small>Responsable sélectionné</small></span></label>{% endfor %}
   {% if kiosk %}
   <details {% if request.form.get('is_minor')=='1' %}open{% endif %}><summary>Identifier un responsable</summary><p>Le responsable identifié pourra réserver des animations pour sa famille. Ses coordonnées ne seront pas affichées.</p>
@@ -10,7 +45,7 @@
     <button class="admin-button secondary compact" name="family_step" value="verify" formnovalidate>Identifier le responsable</button>
   </details>
   {% else %}
-  <details {% if responsible_search_results is defined %}open{% endif %}><summary>Ajouter un responsable</summary><div class="family-search"><label class="form-field"><span>Nom, prénom ou identifiant</span><input name="responsible_search" maxlength="80" value="{{ request.form.get('responsible_search','') }}" autocomplete="off"></label><button class="admin-button secondary compact" name="family_step" value="search" formnovalidate>Rechercher</button></div>
+  <details {% if responsible_search_results is defined %}open{% endif %}><summary>{{ _('Ajouter un adulte autorisé à réserver') if user is defined and user and (user|family_age or 0)>=18 else _('Ajouter un responsable') }}</summary><div class="family-search"><label class="form-field"><span>Nom, prénom ou identifiant</span><input name="responsible_search" maxlength="80" value="{{ request.form.get('responsible_search','') }}" autocomplete="off"></label><button class="admin-button secondary compact" name="family_step" value="search" formnovalidate>Rechercher</button></div>
     <p class="form-help">Responsables actifs à partir de {{ family_settings.family_responsible_age }} ans, avec les coordonnées requises.</p>
     {% for responsible in responsible_search_results|default([]) %}<label class="family-choice"><input type="checkbox" name="responsible_ids" value="{{ responsible.id }}"><span>{{ responsible.first_name }} {{ responsible.last_name }}<small>Identifiant {{ responsible.public_id }}</small></span></label>{% else %}{% if responsible_search_results is defined %}<p>Aucun responsable éligible trouvé.</p>{% endif %}{% endfor %}
   </details>

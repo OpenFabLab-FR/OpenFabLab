@@ -4,7 +4,7 @@
 {% block content %}
 <section class="content-heading"><h1>Système et mises à jour</h1><p>Préparer, vérifier, puis choisir quand installer.</p></section>
 {% include '_admin_nav.html' %}{% include '_settings_nav.html' %}
-<section class="admin-section v215-updates" data-updates data-url="{{ url_for('v215.updates') }}" data-csrf="{{ evolution_csrf }}" data-automatic="{{ '1' if configured and automatic else '0' }}">
+<section id="ota-update" class="admin-section v215-updates" data-updates data-url="{{ url_for('v215.updates') }}" data-csrf="{{ evolution_csrf }}" data-automatic="{{ '1' if configured and automatic else '0' }}">
 <div class="v215-update-heading"><div><p class="eyebrow">Version installée</p><h2>OpenFabLab <span data-update-installed>{{ config.APP_VERSION }}</span></h2></div><span class="status-badge" data-update-agent>{{ 'Connexion à l’agent…' if configured else 'Mise à jour manuelle' }}</span></div>
 <p class="form-help">{{ _('Application accessible') }}</p>
 <section data-update-recovery hidden class="v215-fold-content">

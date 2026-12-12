@@ -1,4 +1,14 @@
 'use strict';
+document.querySelectorAll('[data-mcp-remote]').forEach(panel=>{
+    const select=panel.querySelector('[name=remote_mode]');
+    const update=()=>panel.querySelectorAll('[data-mcp-remote-for]').forEach(label=>{
+        const hidden=label.dataset.mcpRemoteFor!==select.value;
+        label.hidden=hidden;
+        label.querySelector('input').disabled=hidden;
+    });
+    select.addEventListener('change',update);
+    update();
+});
 document.querySelectorAll('.mcp-approval-option').forEach(option => {
     const input=option.querySelector('input[type=checkbox]'), badge=option.querySelector('[data-approval-on]');
     if (!input || !badge) return;

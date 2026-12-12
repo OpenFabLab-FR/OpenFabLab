@@ -1,23 +1,72 @@
-<fieldset class="home-theme-picker">
-    <legend>Thème de la page d’accueil</legend>
-    <p class="form-help">Le thème habille l’accueil, l’accès usager et le compte à rebours de départ.</p>
-    <div class="home-theme-grid">
-        {% for key, theme in home_themes.items() %}<label class="home-theme-choice home-theme-preview-{{ key }}"><input name="home_theme" type="radio" value="{{ key }}" {% if home_theme == key %}checked{% endif %}><span class="home-theme-miniature" aria-hidden="true"><span></span><span></span><span></span></span><span class="home-theme-copy"><strong>{{ theme.label }}</strong><small>{{ theme.description }}</small></span></label>{% endfor %}
-    </div>
-    {% if admin_access_role in ('admin','moderator') %}
-    <details class="settings-disclosure winter-options" {% if home_theme=='christmas' %}open{% endif %}>
-      <summary>{{ _('Ambiance de Noël') }}</summary>
-      <input type="hidden" name="winter_present" value="1">
-      <div class="winter-preview-grid">
-        {% for key,label,hint in [('light','Léger','Neige discrète sur une interface proche du thème classique.'),('full','Complet','Nuit nordique, aurores et rennes stylisés.')] %}
-        <label class="form-field winter-preview winter-preview-{{ key }}">
-          <span class="winter-preview-scene" aria-hidden="true"></span>
-          <span><input type="radio" name="winter_intensity" value="{{ key }}"{% if winter_intensity==key %} checked{% endif %}> <strong>{{ _(label) }}</strong></span>
-          <small>{{ _(hint) }}</small>
-        </label>
-        {% endfor %}
+<link rel="stylesheet" href="{{ url_for('static',filename='kiosk-themes.css') }}">
+<script src="{{ url_for('static',filename='kiosk-themes.js') }}" defer></script>
+{% set active = theme_picker.active %}
+{% set variant = theme_picker.variant %}
+{% macro card(theme) -%}
+  <label class="home-theme-choice">
+    <img class="ofl-kiosk-miniature" src="{{ theme.preview }}" alt="" decoding="async">
+    <span class="ofl-theme-card-name"><input name="home_theme" type="radio" value="{{ theme.id }}" data-name="{{ theme.name }}" {% if theme.id==active.id %}checked{% endif %}>
+      <strong>{{ theme.name }}</strong>{% if theme.id==active.id %}<small class="ofl-theme-tag">{{ _('Actif') }}</small>{% endif %}</span>
+  </label>
+{%- endmacro %}
+<div class="ofl-kiosk-picker" data-kiosk-theme-picker data-current-theme="{{ active.id }}" data-current-variant="{{ variant.id }}" data-current-motion="{{ 1 if active.animate else 0 }}">
+  <div class="form-section-heading ofl-picker-heading">
+    <div><h2 id="ofl-theme-title">{{ _('Thème de la borne') }}</h2><p>{{ _('Le thème habille l’accueil, l’accès usager et le compte à rebours de départ.') }}</p></div>
+    <p class="ofl-theme-current"><span>{{ _('Actif :') }}</span> <strong>{{ active.name }}{% if variant.name %} — {{ variant.name }}{% endif %}</strong></p>
+  </div>
+  <div class="home-theme-grid" role="radiogroup" aria-labelledby="ofl-theme-title">
+    {% for theme in theme_picker.official %}{{ card(theme) }}{% endfor %}
+  </div>
+  {% if theme_picker.custom %}
+  <h3 id="ofl-other-themes">{{ _('Thèmes personnalisés') }}</h3>
+  <div class="home-theme-grid" role="radiogroup" aria-labelledby="ofl-other-themes">
+    {% for theme in theme_picker.custom %}{{ card(theme) }}{% endfor %}
+  </div>
+  {% endif %}
+  {% for theme in theme_picker.official + theme_picker.custom %}
+    {% set current = theme.variants|selectattr('id','equalto',theme.variant)|first %}
+    {% set enabled = theme.id==active.id %}
+    <div class="ofl-ambiance" data-kiosk-theme-options="{{ theme.id }}" data-preview="{{ current.preview }}" data-variant="{{ current.id }}" data-variant-name="{{ current.name }}" data-motion="{{ 1 if current.motion else 0 }}" data-credit="{{ theme.credit }}" {% if not enabled %}hidden{% endif %}>
+      {% if theme.id=='christmas' %}<input type="hidden" name="winter_present" value="1"{% if not enabled %} disabled{% endif %}>{% endif %}
+      {% if theme.variants|length>1 %}
+      <div class="ofl-ambiance-group">
+        <h3 id="ambiance-{{ theme.id }}">{{ _('Ambiance') }} — {{ theme.name }}</h3>
+        <div class="ofl-ambiance-grid" role="radiogroup" aria-labelledby="ambiance-{{ theme.id }}">
+          {% for item in theme.variants %}
+          <label class="home-theme-choice ofl-ambiance-card">
+            <img class="ofl-kiosk-miniature" src="{{ item.preview }}" alt="" loading="lazy" decoding="async">
+            <span class="ofl-theme-card-name"><input name="{{ theme.variant_name }}" type="radio" value="{{ item.id }}" data-kiosk-ambiance data-name="{{ item.name }}" data-preview="{{ item.preview }}" data-motion="{{ 1 if item.motion else 0 }}"{% if current.id==item.id %} checked{% endif %}{% if not enabled %} disabled{% endif %}>
+              <strong>{{ item.name }}</strong>{% if enabled and item.id==variant.id %}<small class="ofl-theme-tag">{{ _('Actif') }}</small>{% endif %}</span>
+            {% if item.description %}<small class="ofl-ambiance-description">{{ item.description }}</small>{% endif %}
+          </label>
+          {% endfor %}
+        </div>
       </div>
-      <label class="checkbox-field"><input type="checkbox" name="winter_motion" value="1"{% if winter_motion %} checked{% endif %}> <span>{{ _('Animer le décor de Noël') }}</span></label>
-    </details>
-    {% endif %}
-</fieldset>
+      {% endif %}
+      {% if theme.variants|selectattr('motion')|list %}
+      <label class="checkbox-field ofl-theme-motion" data-kiosk-motion{% if not current.motion %} hidden{% endif %}>
+        <input type="checkbox" name="{{ theme.motion_name }}" value="1"{% if theme.animate %} checked{% endif %}{% if not enabled or not current.motion %} disabled{% endif %}><span>{{ _('Animer le décor') }}</span>
+        {% if theme.id!='christmas' %}<input type="hidden" name="theme_motion_present_{{ theme.id }}" value="1"{% if not enabled or not current.motion %} disabled{% endif %}>{% endif %}
+      </label>
+      {% endif %}
+    </div>
+  {% endfor %}
+  <div class="ofl-theme-actionbar">
+    <div class="form-help ofl-theme-pending" aria-live="polite">
+      <div data-kiosk-pending hidden>{{ _('Sélection :') }} <strong data-kiosk-choice-name></strong><br>{{ _('Modification non enregistrée.') }}</div>
+      <span data-kiosk-unchanged>{{ _('Aucune modification en attente.') }}</span>
+    </div>
+    <div class="form-actions">
+      <a class="admin-button secondary compact" data-kiosk-preview href="{{ variant.preview }}" target="_blank" rel="noopener">{{ _('Prévisualiser') }}</a>
+      <button class="admin-button primary compact" type="submit" data-kiosk-theme-save>{{ _('Enregistrer le thème') }}</button>
+    </div>
+  </div>
+  <p class="form-help ofl-theme-credit" data-kiosk-credit{% if not active.credit %} hidden{% endif %}>{{ active.credit }}</p>
+  <dialog class="ofl-theme-dialog" data-kiosk-dialog aria-labelledby="ofl-preview-title">
+    <div class="dialog-heading"><div><h2 id="ofl-preview-title" data-kiosk-preview-title>{{ _('Prévisualiser') }}</h2><p class="form-help">{{ _('Borne · données fictives') }}</p></div>
+      <button type="button" class="admin-button secondary compact" data-kiosk-preview-close>{{ _('Fermer') }}</button>
+    </div>
+    <img alt="{{ _('Aperçu de la borne') }}" data-kiosk-preview-image>
+    <p class="form-help">{{ _('Aperçu statique : aucune donnée ni aucun réglage ne sont modifiés.') }}</p>
+  </dialog>
+</div>

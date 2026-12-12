@@ -1,4 +1,7 @@
-.support-page > .page-shell { width:min(1400px,calc(100% - 28px)); }
+.support-page > .page-shell { width:min(1200px,calc(100% - 28px)); }
+.support-page .content-heading { margin-block:1.15rem; }
+.support-page .content-heading h1 { font-size:clamp(2rem,4vw,2.5rem); }
+.support-page .page-shell .admin-section { padding:clamp(.85rem,2vw,1.2rem); }
 .support-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.85rem; }
 .support-heading .admin-button svg { width:1rem;height:1rem; }
 .support-toolbar { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem .8rem;margin:0 0 1rem; }
@@ -15,8 +18,21 @@
 .support-metrics article { min-width:0; padding:.75rem; }
 .support-metrics span { overflow-wrap:anywhere; }
 .support-form { display:grid; gap:.8rem; }
+.support-exchange-card { width:min(100%,55rem);margin-inline:auto; }
+.support-exchange-card [hidden] { display:none!important; }
+.support-exchange-card label,.support-exchange-card input { min-width:0;max-width:100%; }
+.support-exchange-card textarea { resize:vertical;min-height:5.25rem; }
+.support-quick-new,.support-extra { margin: .55rem 0 0;padding:.7rem 0 0;border-top:1px solid var(--border); }
+.support-exchange-card [data-support-status] { margin:.3rem 0; }
+.support-suggestions { list-style:none;margin:.25rem 0 .45rem;padding:0;border:1px solid var(--border);border-radius:.7rem; }
+.support-suggestions button { width:100%;padding:.55rem .7rem;border:0;border-bottom:1px solid var(--border);
+    text-align:start;display:grid;min-height:44px;background:var(--surface);color:var(--text);font:inherit; }
+.support-suggestions li:last-child button { border-bottom:0; }
+.support-suggestions button:is(:hover,:focus-visible) { background:var(--surface-soft);border-radius:.5rem; }
+.support-suggestions small { color:var(--muted); }
+.support-chosen { padding:.65rem .8rem;background:var(--surface-soft);border-radius:.65rem; }
 .support-form :is(h2,p) { margin:0; }
-.support-page :is(select,input:not([type=checkbox])) { min-height:2.6rem; }
+.support-page :is(select,input:not([type=checkbox],[type=radio])) { min-height:2.6rem; }
 .support-page select { appearance:none; padding:.55rem 2rem .55rem .65rem; width:100%;
     background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%2351646a' stroke-width='1.5'/%3E%3C/svg%3E") right .55rem center/14px no-repeat;
 }
@@ -73,6 +89,29 @@
 .support-page input[type=date] { display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box; }
 .support-filter > .form-field,.support-two > .form-field { min-width:0; }
 .support-commune-results { display:flex;flex-wrap:wrap;gap:.3rem; }
+.support-form [hidden] { display:none!important; }
+.support-choices { display:flex;flex-wrap:wrap;gap:.4rem; }
+.support-choices label { display:inline-flex;align-items:center;gap:.4rem;margin:0;padding:.4rem .65rem;
+    min-height:40px;border:1px solid var(--border);border-radius:.5rem;background:var(--surface);
+    cursor:pointer;font-size:.86rem;
+}
+.support-choices label:has(input:checked) { border-color:var(--primary);background:var(--primary-soft);color:var(--primary-dark);font-weight:700; }
+.support-choices .checkbox-field:not(:has(input:checked)) { background:var(--surface); }
+.support-choices label input { margin:0;accent-color:var(--primary);flex-shrink:0; }
+.support-choices label:focus-within { outline:2px solid var(--primary);outline-offset:2px; }
+.support-quiet-link { color:var(--primary-dark);text-decoration:none;font-weight:700; }
+.support-quiet-link:is(:hover,:focus-visible) { text-decoration:underline; }
+.support-reference { border-bottom:1px solid var(--border);padding-bottom:.65rem; }
+.support-reference h3,.support-aside h2 { margin:0; }
+.support-aside { display:grid;gap:.7rem;min-width:0; }
+.support-aside > .admin-section { margin:0;min-width:0; }
+.support-structure-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.support-page dl.support-coordinate-list div { display:grid;grid-template-columns:minmax(5.5rem,1fr) minmax(0,2fr); }
+.support-coordinate-list dd { overflow-wrap:anywhere; }
+@media(max-width:550px) {
+    .support-structure-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .support-structure-metrics article { padding:.5rem; }
+}
 @media(max-width:750px) {
     .support-grid,.support-grid.support-split { grid-template-columns:minmax(0,1fr); }
     .support-directory li { grid-template-columns:minmax(0,1fr) auto; gap:.3rem; }

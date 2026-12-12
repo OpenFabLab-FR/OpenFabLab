@@ -523,6 +523,11 @@ function configureCommuneSuggestions() {
                 cityInput.value = communes[0];
                 autoFilledCity = communes[0];
                 status.textContent = `${__oflT_d713c290("Commune renseignée automatiquement : ")}${communes[0]}.`;
+            } else if (communes.length === 1) {
+                const comparable = value => value.normalize("NFKD").replace(/\p{M}/gu, "")
+                    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+                status.textContent = comparable(cityInput.value) === comparable(communes[0])
+                    ? __oflT_d713c290("Commune trouvée.") : communes[0];
             } else if (communes.length > 1) {
                 status.textContent = `${communes.length}${__oflT_d713c290(" communes trouvées : choisissez la commune proposée dans le champ.")}`;
             } else if (payload.available === false) {
@@ -798,6 +803,7 @@ function configureDemographicStatisticsFilters() {
         }
         if (meanAgeElement) {
             const ages = filteredUsers
+                .filter((user) => user.age != null)
                 .map((user) => Number(user.age))
                 .filter((age) => Number.isFinite(age) && age >= 0);
             meanAgeElement.textContent = ages.length
@@ -831,9 +837,11 @@ function configureOpenLabAttendanceScale() {
         const scaleToggle = root.querySelector("[data-attendance-scale-toggle]");
         const visitorsToggle = root.querySelector("[data-attendance-visitors-toggle]");
         const status = root.querySelector("[data-attendance-scale-state]");
-        if (!scaleToggle && !visitorsToggle) return;
+        const allHours = root.querySelector("[data-show-all-hours]");
+        if (allHours) root.querySelector("[data-hours-control]").hidden = false;
 
         const update = () => {
+            root.classList.toggle("compact-hours", !!allHours && !allHours.checked);
             const usesWeeklyScale = scaleToggle?.checked ?? false;
             root.classList.toggle("uses-weekly-scale", usesWeeklyScale);
             root.classList.toggle(
@@ -847,6 +855,44 @@ function configureOpenLabAttendanceScale() {
             }
         };
 
+        allHours?.addEventListener("change", update);
+        root.querySelectorAll("[data-expand-hours]").forEach((button) => {
+            button.addEventListener("click", () => {
+                const card = button.closest(".openlab-traffic-card");
+                allHours.checked = true;
+                update();
+                const target = card?.querySelector(".outside-hours") || root.querySelector(".extra-day [data-peak], .outside-hours") || allHours;
+                const peak = card?.querySelector("[data-peak].outside-hours") || target;
+                peak.focus();
+                peak.scrollIntoView({block: "nearest", inline: "center"});
+            });
+        });
+
+        root.querySelectorAll(".openlab-traffic-card").forEach((card) => {
+            const scroll = card.querySelector(".openlab-traffic-scroll");
+            const peakColumn = card.querySelector("[data-peak]");
+            function centerPeak() {
+                if (!peakColumn?.offsetWidth || scroll.scrollWidth <= scroll.clientWidth) return;
+                const x = peakColumn.getBoundingClientRect().left - scroll.getBoundingClientRect().left;
+                if (x < 0 || x + peakColumn.offsetWidth > scroll.clientWidth) {
+                    scroll.scrollLeft += x - (scroll.clientWidth - peakColumn.offsetWidth) / 2;
+                }
+            }
+            requestAnimationFrame(centerPeak);
+            allHours?.addEventListener("change", centerPeak);
+            const detail = (e) => {
+                const slot = e.target.closest(".traffic-bar-column");
+                if (!slot) return;
+                card.querySelector("[data-range-label]").textContent = slot.dataset.range;
+                card.querySelector("[data-user-label]").textContent = " · " + slot.querySelector("[data-users] small").textContent;
+                card.querySelector("[data-arrival-label]").textContent = " · " + slot.querySelector(".flow-arrivals small").textContent;
+            };
+            card.addEventListener("focusin", detail);
+            card.addEventListener("click", detail);
+            allHours?.addEventListener("change", () => {
+                card.querySelectorAll(".traffic-legend b, [data-range-label]").forEach(el => el.textContent = "");
+            });
+        });
         scaleToggle?.addEventListener("change", update);
         visitorsToggle?.addEventListener("change", update);
         update();

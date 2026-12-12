@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -164,6 +164,10 @@ HOME_THEMES = {
     "steampunk": {
         "label": __ui_native__("Steampunk"),
         "description": __ui_native__("Un atelier mécanique haut de gamme, entre cuivre, laiton et engrenages animés."),
+    },
+    "autumn": {
+        "label": __ui_native__("Automne"),
+        "description": __ui_native__("Forêt de bouleaux ou chemin automnal, illustrés par Frida."),
     },
 }
 MODULE_LABELS = {
@@ -483,7 +487,7 @@ def create_app(test_config=None):
             "OPENFABLAB_BACKUP_ROOT", os.environ.get("COMPTEUR_BACKUP_ROOT", str(BASE_DIR / "Saves"))
         ),
         BACKUP_DISPLAY_ROOT=os.environ.get(
-            "OPENFABLAB_BACKUP_DISPLAY_ROOT", os.environ.get("COMPTEUR_BACKUP_DISPLAY_ROOT", str(BASE_DIR / "Saves"))
+            "OPENFABLAB_BACKUP_DISPLAY_ROOT", os.environ.get("COMPTEUR_BACKUP_DISPLAY_ROOT", "")
         ),
         DISCORD_WEBHOOK_FILE=os.environ.get("OPENFABLAB_DISCORD_WEBHOOK_FILE") or os.environ.get("COMPTEUR_DISCORD_WEBHOOK_FILE"),
     )
@@ -1883,7 +1887,7 @@ def normalize_text_key(value):
     return " ".join(words_only.split()) or None
 
 
-def upsert_billing_client(database, values, existing_client_id=None, timestamp=None):
+def upsert_billing_client(database, values, existing_client_id=None, timestamp=None, *, directory_edit=False):
     """Crée ou actualise la fiche client liée à un devis."""
     normalized_contact = normalize_text_key(values.get("client_contact"))
     if not normalized_contact:
@@ -1926,6 +1930,15 @@ def upsert_billing_client(database, values, existing_client_id=None, timestamp=N
             from client_categories import selected
             database.execute('UPDATE billing_clients SET category_key=? WHERE id=?',
                 (selected(database,values['client_category']),client_id))
+        return client_id
+
+    if not directory_edit and database.execute(
+        'SELECT 1 FROM sqlite_master WHERE name=? AND type=?',('support_structures','table')
+    ).fetchone() and database.execute(
+        'SELECT 1 FROM support_structures WHERE billing_client_id=?',(client_id,)
+    ).fetchone():
+        # A document has its own address snapshot; it must not change a
+        # reference shared with another module.
         return client_id
 
     database.execute(
@@ -2218,26 +2231,46 @@ def validate_user_form(form, database, current_user_id=None, public_enrollment=F
     return data, errors
 
 
-def find_possible_user_duplicates(database, user_data):
+def find_possible_user_duplicates(database, user_data, *, evidence=False):
     """Ne restitue que les données autorisées à la vérification d'un homonyme."""
     matches = []
     wanted_name = (normalize_text_key(user_data["first_name"]), normalize_text_key(user_data["last_name"]))
-    wanted_email = (user_data.get("email") or "").casefold()
+    wanted_email = (user_data.get("email") or "").strip().casefold()
     wanted_phone = re.sub(r"\D", "", user_data.get("phone") or "")
     wanted_country = user_data.get("phone_country_code") or "+33"
+    def comparable_date(value):
+        try:return date.fromisoformat(value) if value else None
+        except (ValueError,TypeError):return None
+    def comparable_year(value):
+        try:
+            year=int(value)
+            return year if 1850<=year<=date.today().year else None
+        except (ValueError,TypeError):return None
     rows = database.execute(
-        "SELECT public_id, first_name, last_name, active, email, phone_country_code, phone FROM users"
+        "SELECT id, public_id, first_name, last_name, active, email, phone_country_code, phone, birth_date, birth_year FROM users ORDER BY id"
     ).fetchall()
     for row in rows:
-        same_name = (normalize_text_key(row["first_name"]), normalize_text_key(row["last_name"])) == wanted_name
-        same_email = bool(wanted_email and (row["email"] or "").casefold() == wanted_email)
+        name = (normalize_text_key(row["first_name"]), normalize_text_key(row["last_name"]))
+        same_name = all(wanted_name) and name == wanted_name
+        email = (row["email"] or "").strip().casefold()
+        same_email = bool(wanted_email and email == wanted_email)
         same_phone = bool(
             wanted_phone and row["phone_country_code"] == wanted_country
             and re.sub(r"\D", "", row["phone"] or "") == wanted_phone
         )
         if same_name or same_email or same_phone:
-            matches.append({"public_id": row["public_id"], "first_name": row["first_name"],
-                            "last_name": row["last_name"], "active": bool(row["active"])})
+            match={"public_id": row["public_id"], "first_name": row["first_name"],
+                   "last_name": row["last_name"], "active": bool(row["active"])}
+            if evidence:
+                birthday,known=map(comparable_date,(user_data.get('birth_date'),row['birth_date']))
+                year,older=map(comparable_year,(user_data.get('birth_year'),row['birth_year']))
+                birth=('same' if birthday==known else 'different') if birthday and known else (
+                    'different' if year and older and year!=older else 'unknown')
+                match.update(id=row['id'],same_name=bool(same_name),same_email=same_email,same_phone=same_phone,
+                    firstname='same' if wanted_name[0] and name[0]==wanted_name[0] else 'different',
+                    surname='same' if wanted_name[1] and name[1]==wanted_name[1] else 'different',
+                    birth=birth,email=('same' if same_email else 'different') if email and wanted_email else 'unknown')
+            matches.append(match)
     return matches
 
 
@@ -2993,6 +3026,20 @@ def attendance_display_count(value, show_decimals=False):
     return int(decimal_value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
+def demographic_age(user, reference):
+    """Age at period close, or at observation for an unfinished period."""
+    if user["birth_date"]:
+        try:
+            born = date.fromisoformat(user["birth_date"])
+        except (ValueError, TypeError):
+            return None, "unknown"
+        if born <= reference:
+            return reference.year - born.year - ((reference.month, reference.day) < (born.month, born.day)), "exact"
+    elif user["birth_year"] and 0 < user["birth_year"] <= reference.year:
+        return reference.year - user["birth_year"], "estimated"
+    return None, "unknown"
+
+
 def build_single_day_attendance_bars(
     local_day,
     session_intervals,
@@ -3028,9 +3075,8 @@ def build_single_day_attendance_bars(
             if bucket_start <= created_at.astimezone(zone) < bucket_end
         )
         bucket_seconds = (bucket_end_minutes - bucket_start_minutes) * 60
-        users = round(occupied_seconds / bucket_seconds, 1) if bucket_seconds else 0.0
+        users = occupied_seconds / bucket_seconds if bucket_seconds else 0.0
         visitors = float(visitor_arrivals)
-        people = round(users + visitors, 1)
         start_hour, start_minute = divmod(bucket_start_minutes, 60)
         end_hour, end_minute = divmod(bucket_end_minutes, 60)
         bars.append(
@@ -3044,19 +3090,18 @@ def build_single_day_attendance_bars(
                 ),
                 "average_users": users,
                 "average_visitors": visitors,
-                "average_people": people,
             }
         )
 
     user_values = [bar["average_users"] for bar in bars]
-    combined_values = [bar["average_people"] for bar in bars]
+    arrivals_values = [bar["average_visitors"] for bar in bars]
     user_peak_value = max(user_values, default=0)
-    combined_peak_value = max(combined_values, default=0)
+    arrivals_peak_value = max(arrivals_values, default=0)
     for bar in bars:
         user_ratio = bar["average_users"] / user_peak_value if user_peak_value else 0
-        combined_ratio = (
-            bar["average_people"] / combined_peak_value
-            if combined_peak_value
+        arrivals_ratio = (
+            bar["average_visitors"] / arrivals_peak_value
+            if arrivals_peak_value
             else 0
         )
         bar["display_average_users"] = attendance_display_count(
@@ -3065,40 +3110,37 @@ def build_single_day_attendance_bars(
         bar["display_average_visitors"] = attendance_display_count(
             bar["average_visitors"], show_decimals
         )
-        bar["display_average_people"] = attendance_display_count(
-            bar["average_people"], show_decimals
-        )
-        bar["daily_height_percentage"] = round(user_ratio * 100, 1)
+        bar["daily_height_percentage"] = user_ratio * 100
         bar["weekly_height_percentage"] = bar["daily_height_percentage"]
         bar["daily_color"] = attendance_graph_color(
             bar["average_users"], user_values
         )
         bar["weekly_color"] = bar["daily_color"]
-        bar["combined_daily_height_percentage"] = round(combined_ratio * 100, 1)
-        bar["combined_weekly_height_percentage"] = bar[
-            "combined_daily_height_percentage"
+        bar["arrivals_daily_height_percentage"] = round(arrivals_ratio * 100, 1)
+        bar["arrivals_weekly_height_percentage"] = bar[
+            "arrivals_daily_height_percentage"
         ]
-        bar["combined_daily_color"] = attendance_graph_color(
-            bar["average_people"], combined_values
+        bar["arrivals_daily_color"] = attendance_graph_color(
+            bar["average_visitors"], arrivals_values
         )
-        bar["combined_weekly_color"] = bar["combined_daily_color"]
+        bar["arrivals_weekly_color"] = bar["arrivals_daily_color"]
         bar["is_daily_peak"] = attendance_peak_is_distinct(
             user_values, bar["average_users"]
         )
         bar["is_weekly_peak"] = bar["is_daily_peak"]
-        bar["is_combined_daily_peak"] = attendance_peak_is_distinct(
-            combined_values, bar["average_people"]
+        bar["is_arrivals_daily_peak"] = attendance_peak_is_distinct(
+            arrivals_values, bar["average_visitors"]
         )
-        bar["is_combined_weekly_peak"] = bar["is_combined_daily_peak"]
+        bar["is_arrivals_weekly_peak"] = bar["is_arrivals_daily_peak"]
 
     peak = max(bars, key=lambda bar: bar["average_users"], default=None)
-    combined_peak = max(bars, key=lambda bar: bar["average_people"], default=None)
+    arrivals_peak = max(bars, key=lambda bar: bar["average_visitors"], default=None)
     return {
         "bars": bars,
         "peak": peak if peak and peak["average_users"] > 0 else None,
-        "combined_peak": (
-            combined_peak
-            if combined_peak and combined_peak["average_people"] > 0
+        "arrivals_peak": (
+            arrivals_peak
+            if arrivals_peak and arrivals_peak["average_visitors"] > 0
             else None
         ),
     }
@@ -3125,6 +3167,8 @@ def build_day_attendance_graph(database, local_day, session_rows, visitor_rows):
         local_end = session_end.astimezone(PARIS_TIMEZONE)
         start_value = local_start.hour * 60 + local_start.minute
         end_value = local_end.hour * 60 + local_end.minute
+        if session_end == day_end:
+            end_value = 1440
         if local_end.second or local_end.microsecond:
             end_value += 1
         range_starts.append((start_value // 15) * 15)
@@ -3187,7 +3231,7 @@ def load_statistics(database, selected_year):
         read_setting(database, "openlab_attendance_show_decimals", "0") == "1"
     )
     is_total_period = selected_year == "total"
-    age_reference_year = now_local.year if is_total_period else selected_year
+    age_reference = now_local.date() if is_total_period else min(now_local.date(), date(selected_year, 12, 31))
     session_rows = database.execute(
         """
         SELECT sessions.id, sessions.user_id, sessions.check_in, sessions.check_out,
@@ -3197,7 +3241,7 @@ def load_statistics(database, selected_year):
                COALESCE(users.first_name, 'Ancien') AS first_name,
                COALESCE(users.last_name, 'usager') AS last_name,
                sessions.statistical_category AS category,
-               users.postal_code AS postal_code,
+               users.postal_code AS postal_code, users.birth_date AS birth_date,
                CASE WHEN users.id IS NOT NULL
                     THEN users.birth_year ELSE sessions.statistical_birth_year END AS birth_year,
                CASE WHEN users.id IS NOT NULL
@@ -3321,18 +3365,14 @@ def load_statistics(database, selected_year):
         order=["female", "male", "non_binary", None],
     )
 
-    known_ages = [
-        age_reference_year - user["birth_year"]
-        for user in visited_users.values()
-        if user["birth_year"]
-    ]
+    ages = [demographic_age(user, age_reference) for user in visited_users.values()]
+    known_ages = [value for value, precision in ages if value is not None]
     mean_age = round(sum(known_ages) / len(known_ages), 1) if known_ages else None
     age_groups = []
-    for user in visited_users.values():
-        if not user["birth_year"]:
+    for age, precision in ages:
+        if age is None:
             age_groups.append("unknown")
             continue
-        age = age_reference_year - user["birth_year"]
         if age < 18:
             age_groups.append("under_18")
         elif age <= 25:
@@ -3403,7 +3443,7 @@ def load_statistics(database, selected_year):
 
     demographic_users = []
     for user in visited_users.values():
-        age = age_reference_year - user["birth_year"] if user["birth_year"] else None
+        age, precision = demographic_age(user, age_reference)
         if age is None:
             age_group = "unknown"
         elif age < 18:
@@ -3521,6 +3561,9 @@ def load_statistics(database, selected_year):
     )
 
     attendance_schedule = load_openlab_schedule(database)
+    # Fenêtre d’affichage seulement : agréger d’abord sur les journées entières.
+    usual_hours = {s["weekday"]: (s["start"], s["end"])
+                   for s in attendance_schedule if s["active"]}
     sessions_by_date = defaultdict(list)
     for item in selected_sessions:
         if item["check_out"] is not None:
@@ -3528,6 +3571,26 @@ def load_statistics(database, selected_year):
     visitors_by_date = defaultdict(list)
     for item in selected_visitors:
         visitors_by_date[item["local_date"]].append(item["created_at"])
+
+    # Ne pas tronquer les horaires exceptionnels ni les jours sans horaires réguliers.
+    for slot in attendance_schedule:
+        observed = []
+        for day, entries in sessions_by_date.items():
+            if day.weekday() == slot["weekday"]:
+                for item in entries:
+                    start = item["check_in"].astimezone(zone)
+                    end = item["check_out"].astimezone(zone)
+                    observed.extend([start.hour * 60 + start.minute,
+                                     1439 if end.date() > day else max(0, end.hour * 60 + end.minute - int(not (end.second or end.microsecond)))])
+        for day, arrivals in visitors_by_date.items():
+            if day.weekday() == slot["weekday"]:
+                observed.extend(t.astimezone(zone).hour * 60 + t.astimezone(zone).minute for t in arrivals)
+        if observed:
+            if slot["active"]:
+                observed.extend([slot["start_minutes"], slot["end_minutes"] - 1])
+            low, high = min(observed) // 15 * 15, (max(observed) // 15 + 1) * 15
+            slot.update(active=True, start_minutes=low, end_minutes=high,
+                        start=f"{low//60:02d}:{low%60:02d}", end=f"{high//60:02d}:{high%60:02d}")
 
     hourly_attendance_days = []
     for schedule_day in attendance_schedule:
@@ -3537,7 +3600,7 @@ def load_statistics(database, selected_year):
         open_lab_dates = [
             local_date
             for local_date, attendance in daily_attendance.items()
-            if attendance["users"] and local_date.weekday() == weekday
+            if (attendance["users"] or attendance["visitors"]) and local_date.weekday() == weekday
         ]
         bars = []
         for bucket_start_minutes in range(
@@ -3581,16 +3644,15 @@ def load_statistics(database, selected_year):
 
             bucket_seconds = (bucket_end_minutes - bucket_start_minutes) * 60
             average_users = (
-                round(occupied_seconds / (bucket_seconds * len(open_lab_dates)), 1)
+                occupied_seconds / (bucket_seconds * len(open_lab_dates))
                 if open_lab_dates and bucket_seconds
                 else 0.0
             )
             average_visitors = (
-                round(visitor_arrivals / len(open_lab_dates), 1)
+                visitor_arrivals / len(open_lab_dates)
                 if open_lab_dates
                 else 0.0
             )
-            average_people = round(average_users + average_visitors, 1)
             start_hour, start_minute = divmod(bucket_start_minutes, 60)
             end_hour, end_minute = divmod(bucket_end_minutes, 60)
             bars.append(
@@ -3604,41 +3666,40 @@ def load_statistics(database, selected_year):
                     ),
                     "average_users": average_users,
                     "average_visitors": average_visitors,
-                    "average_people": average_people,
                 }
             )
         peak = max(bars, key=lambda bar: bar["average_users"], default=None)
-        combined_peak = max(
-            bars, key=lambda bar: bar["average_people"], default=None
+        arrivals_peak = max(
+            bars, key=lambda bar: bar["average_visitors"], default=None
         )
-        average_visitors = (
-            round(
-                sum(
-                    daily_attendance[local_date]["visitors"]
-                    for local_date in open_lab_dates
-                )
-                / len(open_lab_dates),
-                1,
-            )
-            if open_lab_dates
-            else 0.0
+        mean_arrivals = (
+            sum(daily_attendance[d]["visitors"] for d in open_lab_dates)
+            / len(open_lab_dates) if open_lab_dates else 0.0
         )
+        full = (schedule_day["start"], schedule_day["end"])
+        usual = usual_hours.get(weekday, full)
+        for bar in bars:
+            bar["outside"] = bar["end"] <= usual[0] or bar["start"] >= usual[1]
         hourly_attendance_days.append(
             {
+                "usual": usual,
+                "extended": usual != full,
+                "extra_day": bool(usual_hours) and weekday not in usual_hours,
+                "mean_arrivals": mean_arrivals,
                 "weekday": weekday,
                 "label": schedule_day["label"],
                 "start": schedule_day["start"],
                 "end": schedule_day["end"],
                 "open_labs": len(open_lab_dates),
-                "average_visitors": average_visitors,
+                "average_visitors": round(mean_arrivals, 1),
                 "display_average_visitors": attendance_display_count(
-                    average_visitors, show_attendance_decimals
+                    mean_arrivals, show_attendance_decimals
                 ),
                 "bars": bars,
                 "peak": peak if peak and peak["average_users"] > 0 else None,
-                "combined_peak": (
-                    combined_peak
-                    if combined_peak and combined_peak["average_people"] > 0
+                "arrivals_peak": (
+                    arrivals_peak
+                    if arrivals_peak and arrivals_peak["average_visitors"] > 0
                     else None
                 ),
             }
@@ -3649,27 +3710,24 @@ def load_statistics(database, selected_year):
         for day in hourly_attendance_days
         for bar in day["bars"]
     ]
-    weekly_combined_values = [
-        bar["average_people"]
+    weekly_arrivals_values = [
+        bar["average_visitors"]
         for day in hourly_attendance_days
         for bar in day["bars"]
     ]
     weekly_attendance_peak = max(weekly_user_values, default=0)
-    weekly_combined_peak = max(weekly_combined_values, default=0)
+    weekly_arrivals_peak = max(weekly_arrivals_values, default=0)
     for day in hourly_attendance_days:
         daily_user_values = [bar["average_users"] for bar in day["bars"]]
-        daily_combined_values = [bar["average_people"] for bar in day["bars"]]
+        daily_arrivals_values = [bar["average_visitors"] for bar in day["bars"]]
         daily_attendance_peak = max(daily_user_values, default=0)
-        daily_combined_peak = max(daily_combined_values, default=0)
+        daily_arrivals_peak = max(daily_arrivals_values, default=0)
         for bar in day["bars"]:
             bar["display_average_users"] = attendance_display_count(
                 bar["average_users"], show_attendance_decimals
             )
             bar["display_average_visitors"] = attendance_display_count(
                 bar["average_visitors"], show_attendance_decimals
-            )
-            bar["display_average_people"] = attendance_display_count(
-                bar["average_people"], show_attendance_decimals
             )
             daily_ratio = (
                 bar["average_users"] / daily_attendance_peak
@@ -3681,35 +3739,35 @@ def load_statistics(database, selected_year):
                 if weekly_attendance_peak
                 else 0
             )
-            combined_daily_ratio = (
-                bar["average_people"] / daily_combined_peak
-                if daily_combined_peak
+            arrivals_daily_ratio = (
+                bar["average_visitors"] / daily_arrivals_peak
+                if daily_arrivals_peak
                 else 0
             )
-            combined_weekly_ratio = (
-                bar["average_people"] / weekly_combined_peak
-                if weekly_combined_peak
+            arrivals_weekly_ratio = (
+                bar["average_visitors"] / weekly_arrivals_peak
+                if weekly_arrivals_peak
                 else 0
             )
-            bar["daily_height_percentage"] = round(daily_ratio * 100, 1)
-            bar["weekly_height_percentage"] = round(weekly_ratio * 100, 1)
+            bar["daily_height_percentage"] = daily_ratio * 100
+            bar["weekly_height_percentage"] = weekly_ratio * 100
             bar["daily_color"] = attendance_graph_color(
                 bar["average_users"], daily_user_values
             )
             bar["weekly_color"] = attendance_graph_color(
                 bar["average_users"], weekly_user_values
             )
-            bar["combined_daily_height_percentage"] = round(
-                combined_daily_ratio * 100, 1
+            bar["arrivals_daily_height_percentage"] = round(
+                arrivals_daily_ratio * 100, 1
             )
-            bar["combined_weekly_height_percentage"] = round(
-                combined_weekly_ratio * 100, 1
+            bar["arrivals_weekly_height_percentage"] = round(
+                arrivals_weekly_ratio * 100, 1
             )
-            bar["combined_daily_color"] = attendance_graph_color(
-                bar["average_people"], daily_combined_values
+            bar["arrivals_daily_color"] = attendance_graph_color(
+                bar["average_visitors"], daily_arrivals_values
             )
-            bar["combined_weekly_color"] = attendance_graph_color(
-                bar["average_people"], weekly_combined_values
+            bar["arrivals_weekly_color"] = attendance_graph_color(
+                bar["average_visitors"], weekly_arrivals_values
             )
             bar["is_daily_peak"] = attendance_peak_is_distinct(
                 daily_user_values, bar["average_users"]
@@ -3717,23 +3775,21 @@ def load_statistics(database, selected_year):
             bar["is_weekly_peak"] = attendance_peak_is_distinct(
                 weekly_user_values, bar["average_users"]
             )
-            bar["is_combined_daily_peak"] = attendance_peak_is_distinct(
-                daily_combined_values, bar["average_people"]
+            bar["is_arrivals_daily_peak"] = attendance_peak_is_distinct(
+                daily_arrivals_values, bar["average_visitors"]
             )
-            bar["is_combined_weekly_peak"] = attendance_peak_is_distinct(
-                weekly_combined_values, bar["average_people"]
+            bar["is_arrivals_weekly_peak"] = attendance_peak_is_distinct(
+                weekly_arrivals_values, bar["average_visitors"]
             )
 
-    # Conserve le profil réel de chaque OpenLab afin d'identifier la journée
-    # ayant atteint le plus haut pic. Le record peut changer lorsque les
-    # arrivées de visiteurs sont incluses dans le graphique.
+    # Deux classements indépendants, sur les intervalles réellement observés.
     schedule_by_weekday = {
         day["weekday"]: day for day in attendance_schedule if day["active"]
     }
     record_candidates = []
     for local_date, attendance in daily_attendance.items():
         schedule_day = schedule_by_weekday.get(local_date.weekday())
-        if not attendance["users"] or schedule_day is None:
+        if schedule_day is None or not (attendance["users"] or attendance["visitors"]):
             continue
 
         profile = build_single_day_attendance_bars(
@@ -3750,7 +3806,7 @@ def load_statistics(database, selected_year):
         )
         bars = profile["bars"]
         peak = profile["peak"]
-        combined_peak = profile["combined_peak"]
+        arrivals_peak = profile["arrivals_peak"]
 
         record_candidates.append(
             {
@@ -3764,15 +3820,15 @@ def load_statistics(database, selected_year):
                 "end": schedule_day["end"],
                 "bars": bars,
                 "peak": peak if peak and peak["average_users"] > 0 else None,
-                "combined_peak": (
-                    combined_peak
-                    if combined_peak and combined_peak["average_people"] > 0
+                "arrivals_peak": (
+                    arrivals_peak
+                    if arrivals_peak and arrivals_peak["average_visitors"] > 0
                     else None
                 ),
                 "total_visitors": attendance["visitors"],
-                "user_load": round(sum(bar["average_users"] for bar in bars), 1),
-                "combined_load": round(
-                    sum(bar["average_people"] for bar in bars), 1
+                "user_load": sum(bar["average_users"] for bar in bars),
+                "arrivals_load": round(
+                    sum(bar["average_visitors"] for bar in bars), 1
                 ),
             }
         )
@@ -3786,15 +3842,15 @@ def load_statistics(database, selected_year):
         ),
         default=None,
     )
-    combined_record = max(
+    arrivals_record = max(
         (
             candidate
             for candidate in record_candidates
-            if candidate["combined_peak"]
+            if candidate["arrivals_peak"]
         ),
         key=lambda candidate: (
-            candidate["combined_peak"]["average_people"],
-            candidate["combined_load"],
+            candidate["arrivals_peak"]["average_visitors"],
+            candidate["arrivals_load"],
             candidate["date_ordinal"],
         ),
         default=None,
@@ -3853,6 +3909,9 @@ def load_statistics(database, selected_year):
         "gender_rows": gender_rows,
         "age_rows": age_rows,
         "mean_age": mean_age,
+        "age_reference": age_reference,
+        "age_counts": {kind: sum(source == kind for _, source in ages)
+                       for kind in ("exact", "estimated", "unknown")},
         "city_rows": city_rows,
         "nationality_rows": nationality_rows,
         "city_export_rows": city_export_rows,
@@ -3862,9 +3921,10 @@ def load_statistics(database, selected_year):
         "busiest_weekdays": busiest_weekdays,
         "openlab_attendance": {
             "days": hourly_attendance_days,
+            "has_extras": any(d["extra_day"] or d["extended"] for d in hourly_attendance_days),
             "record": {
                 "users": user_record,
-                "combined": combined_record,
+                "arrivals": arrivals_record,
             },
         },
         "history": history,
@@ -4140,13 +4200,18 @@ def home_state_signature(database):
     ).fetchone()
     from machine_maintenance import public_machines
     machines_hash=hashlib.sha256(json.dumps(public_machines(database,True),sort_keys=True).encode()).hexdigest()
+    theme=load_home_theme(database)
+    from kiosk_themes import BUILTINS, installed
+    custom=installed(current_database_path(),theme) if theme not in BUILTINS else None
     return "|".join(
         str(value)
         for value in (
             sessions["open_count"], sessions["last_id"],
             sessions["last_check_in"], sessions["last_check_out"],
             visitors["day_count"], visitors["last_id"],
-            load_home_theme(database),
+            theme,custom['version'] if custom else '',
+            read_setting(database,'kiosk_theme_ambiance',''),read_setting(database,'kiosk_theme_motion','1'),
+            read_setting(database,'winter_intensity','full'),read_setting(database,'winter_motion','1'),
             read_setting(database,'kiosk_sound_enabled','1'),
             read_setting(database,'kiosk_sound_volume','50'),
             read_setting(database,'kiosk_sound_ambience','auto'),
@@ -4181,7 +4246,9 @@ def home_scroll_lock_enabled(database):
 def load_home_theme(database):
     """Retourne un thème d’accueil connu, avec repli sûr sur le classique."""
     theme = read_setting(database, "home_theme", "classic")
-    return theme if theme in HOME_THEMES else "classic"
+    if theme in HOME_THEMES:return theme
+    from kiosk_themes import installed
+    return theme if installed(current_database_path(),theme) else "classic"
 
 
 def discord_webhook_path():
@@ -5627,9 +5694,14 @@ def normalize_backup_subdirectory(value):
 
 
 def automatic_backup_directory(application, subdirectory):
-    """Résout le dossier réel en restant dans la racine montée par le NAS."""
+    """Résout le dossier réel sous la racine autorisée par l’hébergement."""
     root = Path(application.config["BACKUP_ROOT"]).expanduser().resolve()
-    candidate = root.joinpath(*subdirectory.split("/")).resolve()
+    candidate = root
+    for part in normalize_backup_subdirectory(subdirectory).split("/"):
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise ValueError("Un lien symbolique n’est pas autorisé dans le sous-dossier de sauvegarde.")
+    candidate=candidate.resolve()
     if candidate != root and root not in candidate.parents:
         raise ValueError("Le dossier de sauvegarde n'est pas autorisé.")
     return candidate
@@ -5649,12 +5721,16 @@ def load_automatic_backup_settings(database, application):
         subdirectory = normalize_backup_subdirectory(subdirectory)
     except ValueError:
         subdirectory = "OpenFabLab"
-    display_root = Path(application.config["BACKUP_DISPLAY_ROOT"])
+    root = Path(application.config["BACKUP_ROOT"]).expanduser().resolve()
+    display_root = application.config["BACKUP_DISPLAY_ROOT"]
+    parts = subdirectory.split("/")
     return {
         "enabled": read_setting(database, "automatic_backup_enabled", "0") == "1",
         "interval_days": interval_days,
         "subdirectory": subdirectory,
-        "display_path": str(display_root.joinpath(*subdirectory.split("/"))),
+        "root": str(root),
+        "destination": str(root.joinpath(*parts)),
+        "display_path": str(Path(display_root).joinpath(*parts)) if display_root else "",
         "last_attempt": read_setting(database, "automatic_backup_last_attempt"),
         "last_success": read_setting(database, "automatic_backup_last_success"),
         "last_filename": read_setting(database, "automatic_backup_last_filename"),
@@ -5662,8 +5738,36 @@ def load_automatic_backup_settings(database, application):
     }
 
 
+def probe_automatic_backup_directory(application, subdirectory):
+    """Probe the saved destination only; never create a folder or archive."""
+    if not all(hasattr(os, name) for name in ('O_DIRECTORY', 'O_NOFOLLOW', 'fstatvfs')):
+        raise OSError("Le contrôle sécurisé du dossier nécessite un hébergement compatible.")
+    parts=normalize_backup_subdirectory(subdirectory).split("/")
+    root=Path(application.config["BACKUP_ROOT"]).expanduser().resolve()
+    flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
+    directory=os.open(root,flags)
+    try:
+        for part in parts:
+            sub=os.open(part,flags,dir_fd=directory)
+            os.close(directory)
+            directory=sub
+        name='.openfablab-test-'+secrets.token_hex(12)
+        handle=os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=directory)
+        try:
+            with os.fdopen(handle,'wb') as temporary:
+                temporary.write(b'OpenFabLab storage probe\n')
+                temporary.flush()
+                os.fsync(temporary.fileno())
+        finally:
+            os.unlink(name,dir_fd=directory)
+        usage=os.fstatvfs(directory)
+        return usage.f_bavail*usage.f_frsize
+    finally:
+        os.close(directory)
+
+
 def run_automatic_backup(database, application, now=None, force=False):
-    """Crée un instantané SQLite périodique dans le dossier monté du NAS."""
+    """Crée un instantané SQLite périodique dans le répertoire autorisé."""
     settings = load_automatic_backup_settings(database, application)
     if not settings["enabled"]:
         return None
@@ -5694,9 +5798,6 @@ def run_automatic_backup(database, application, now=None, force=False):
     write_setting(database, "automatic_backup_last_attempt", attempt_time)
     database.commit()
 
-    target_directory = automatic_backup_directory(
-        application, settings["subdirectory"]
-    )
     local_time = current_time.astimezone(PARIS_TIMEZONE)
     filename = (
         "openfablab-sauvegarde-"
@@ -5704,6 +5805,7 @@ def run_automatic_backup(database, application, now=None, force=False):
     )
     temporary_path = None
     try:
+        target_directory=automatic_backup_directory(application,settings["subdirectory"])
         target_directory.mkdir(parents=True, exist_ok=True)
         temporary_path = target_directory / f".{filename}.tmp-{secrets.token_hex(4)}"
         with DATABASE_MAINTENANCE_LOCK:
@@ -6383,6 +6485,7 @@ def register_admin_protection(application):
                 "runtime_version": runtime_version, "footer_version": footer_version,
                 "winter_intensity": 'light' if read_setting(database,'winter_intensity','full')=='light' else 'full',
                 "winter_motion": read_setting(database,'winter_motion','1')=='1',
+                "builtin_theme_motion": read_setting(database,'kiosk_theme_motion','1')=='1',
                 "modules": load_modules(database), 'user_categories': categories(database, True)}
 
     @application.before_request
@@ -6445,6 +6548,10 @@ def register_admin_protection(application):
 
 
 def register_routes(application):
+    from kiosk_theme_routes import register as register_kiosk_themes
+    from kiosk_themes import (BUILTINS, catalogue as kiosk_theme_catalogue, choice as kiosk_theme_choice,
+                              declarative as kiosk_theme_declarative)
+    register_kiosk_themes(application,get_database,write_setting)
     """Déclare les pages et les actions de la version actuelle."""
 
     @application.get("/static/icons/compteur-fablab-<int:size>.png")
@@ -7345,13 +7452,32 @@ def register_routes(application):
 
     def theme_options(form):
         theme=form.get('home_theme','')
-        if theme not in HOME_THEMES:raise ValueError('Choisissez un thème de la borne.')
+        custom=kiosk_theme_declarative(current_database_path(),theme)
+        if theme not in HOME_THEMES and not custom:raise ValueError('Choisissez un thème de la borne.')
         result={'home_theme':theme}
+        if custom:
+            target=form.get('theme_ambiance_'+theme,read_setting(get_database(),'kiosk_theme_ambiance',''))
+            if target and target not in {a['id'] for a in custom['ambiances']} and 'theme_ambiance_'+theme in form:
+                raise ValueError('Choisissez une ambiance de ce thème.')
+            result['kiosk_theme_ambiance']=kiosk_theme_choice(custom,target)['id']
+        selected=kiosk_theme_choice(custom,result.get('kiosk_theme_ambiance')) if custom else None
+        from kiosk_themes import has_motion
+        if (('theme_motion_present_'+theme in form or 'theme_motion_'+theme in form)
+                and theme not in ('classic','dark','christmas')
+                and (not selected or has_motion(selected))):
+            result['kiosk_theme_motion']='1' if form.get('theme_motion_'+theme)=='1' else '0'
         if theme=='christmas' and form.get('winter_present')=='1':
             intensity=form.get('winter_intensity')
             if intensity not in ('light','full'):raise ValueError('Choisissez une intensité de Noël.')
             result.update(winter_intensity=intensity,winter_motion='1' if form.get('winter_motion')=='1' else '0')
         return result
+
+    def display_theme_options(database):
+        from kiosk_theme_routes import picker_options
+        custom=kiosk_theme_catalogue(current_database_path())
+        current=load_home_theme(database)
+        return dict(home_theme=current,custom_themes=custom,
+                    theme_picker=picker_options(database,HOME_THEMES,current,custom))
 
     @application.route("/admin/themes", methods=["GET", "POST"])
     def admin_moderator_themes():
@@ -7373,8 +7499,7 @@ def register_routes(application):
             return redirect(url_for("admin_moderator_themes"))
         return render_template(
             "moderator_themes.html",
-            home_theme=load_home_theme(database),
-            home_themes=HOME_THEMES,
+            **display_theme_options(database),
         )
 
     SETTINGS_ENDPOINTS = {
@@ -7443,7 +7568,7 @@ def register_routes(application):
             calendar_display_start=read_setting(database, 'calendar_display_start', '09:00'),
             calendar_display_end=read_setting(database, 'calendar_display_end', '19:00'),
             smtp=__import__('welcome_mail').load_public_config(current_database_path()),
-            home_theme=load_home_theme(database), home_themes=HOME_THEMES,
+            **(display_theme_options(database) if settings_view=='affichage' else {'home_theme':load_home_theme(database)}),
             lock_home_scroll=home_scroll_lock_enabled(database),
             retention=load_retention_settings(database),
             automatic_backup=load_automatic_backup_settings(database, application),
@@ -7987,6 +8112,23 @@ def register_routes(application):
         if request.method == "POST":
             return restore_uploaded_database()
         return render_settings_page("donnees")
+
+    @application.post("/admin/reglages/donnees/test-sauvegarde")
+    def admin_probe_backup_location():
+        from evolution_routes import require_csrf,require_team
+        require_team(admin=True);require_csrf()
+        settings=load_automatic_backup_settings(get_database(),application)
+        try:
+            remaining=probe_automatic_backup_directory(application,settings['subdirectory'])
+        except FileNotFoundError:
+            flash("Le répertoire de sauvegarde enregistré n’existe pas.", "error")
+        except (OSError,ValueError):
+            flash("L’emplacement n’est pas accessible en écriture ou n’est pas autorisé.", "error")
+        else:
+            from i18n import report_number,t
+            flash(t("Écriture vérifiée ; espace disponible : {0} Gio. Aucune restauration testée.",
+                report_number(remaining/1024**3,2)), "success")
+        return redirect(url_for("admin_settings_data",_anchor="sauvegarde-automatique"))
 
     @application.route("/admin/sauvegarde", methods=["GET", "POST"])
     def admin_database_backup_legacy():
@@ -9710,8 +9852,11 @@ def register_routes(application):
                 JOIN resources r USING(resource_uuid) WHERE f.client_id=?
                 ORDER BY b.starts_at DESC,b.booking_uuid""",(client_id,)).fetchall() if modules['resources'] else []
             from resource_booking import STATUS_LABELS
+            support=database.execute("""SELECT ref.structure_id,s.siret FROM support_client_references ref
+                JOIN support_structures s ON s.id=ref.structure_id AND s.billing_client_id=ref.client_id
+                WHERE ref.client_id=?""",(client_id,)).fetchone() if modules['activities'] and modules['accompaniments'] else None
             return render_template("billing_client_form.html",client=client,values=values,
-                linked_dossiers=dossiers,linked_bookings=bookings,booking_status=STATUS_LABELS)
+                linked_dossiers=dossiers,linked_bookings=bookings,booking_status=STATUS_LABELS,support_reference=support)
         if request.method == "GET":
             values = {
                 "client_contact": client["contact_name"],
@@ -9754,6 +9899,7 @@ def register_routes(application):
                 database,
                 values,
                 existing_client_id=client_id,
+                directory_edit=True,
             )
             database.commit()
         except sqlite3.IntegrityError:
@@ -10558,9 +10704,13 @@ def register_routes(application):
             ),
             (
                 period_section,
-                "Âge moyen approximatif",
+                "Âge moyen (années seules estimées)",
                 statistics["mean_age"] if statistics["mean_age"] is not None else "",
             ),
+            (period_section, "Âges à la date du", statistics["age_reference"].isoformat()),
+            (period_section, "Âges exacts", statistics["age_counts"]["exact"]),
+            (period_section, "Âges estimés", statistics["age_counts"]["estimated"]),
+            (period_section, "Âges inconnus", statistics["age_counts"]["unknown"]),
             (period_section, "Animations passées", statistics["service_statistics"]["animations"]),
             (period_section, "Participations renseignées aux animations passées", statistics["service_statistics"]["animation_participants"]),
             (period_section, "Présents sur inscription", statistics["service_statistics"]["animation_registered_present"]),
@@ -10624,8 +10774,8 @@ def register_routes(application):
                         f"Affluence par quart d'heure · {day['label']}",
                         f"{bar['start']}–{bar['end']}",
                         (
-                            f"{str(bar['average_users']).replace('.', ',')} usager(s) en moyenne ; "
-                            f"{str(bar['average_visitors']).replace('.', ',')} arrivée(s) "
+                            f"{str(round(bar['average_users'],2)).replace('.', ',')} usager(s) en moyenne ; "
+                            f"{str(round(bar['average_visitors'],2)).replace('.', ',')} arrivée(s) "
                             "de visiteurs en moyenne"
                         ),
                     )
@@ -10745,7 +10895,10 @@ def register_routes(application):
         postal_code = request.args.get("code_postal", "").strip()
         if not re.fullmatch(r"\d{5}", postal_code):
             return jsonify({"communes": [], "available": True})
-        communes, available = load_communes_by_postal_code(postal_code)
+        from territory_statistics import catalogue
+        local = sorted({name for _code,name,postals,_territory in catalogue(get_database()) if postal_code in postals},
+                       key=str.casefold)
+        communes, available = (local, True) if local else load_communes_by_postal_code(postal_code)
         response = jsonify({"communes": communes, "available": available})
         response.headers["Cache-Control"] = "private, max-age=86400"
         return response

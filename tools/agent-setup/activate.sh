@@ -8,7 +8,7 @@ fail(){ printf 'AGENT_SETUP_REFUSED=%s\n' "$1"; exit 1; }
 [[ $# -ge 10 ]] || fail ARGUMENTS_INVALID
 archive=$1 project=$2 backups=$3 agent=$4 docker_cli=$5 compose_cli=$6 image=$7 mode=$8 archive_sha=$9 target_version=${10}
 shift 10
-[[ "$archive_sha" =~ ^[0-9a-f]{64}$ && "$target_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail APPROVED_ARCHIVE_IDENTITY_REQUIRED
+[[ "$archive_sha" =~ ^[0-9a-f]{64}$ && "$target_version" =~ ^(2\.15\.0|2\.16\.0|2\.36)$ ]] || fail APPROVED_ARCHIVE_IDENTITY_REQUIRED
 rights=readonly
 extra=()
 confirmation=()

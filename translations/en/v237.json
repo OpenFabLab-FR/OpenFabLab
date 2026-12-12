@@ -1,0 +1,21 @@
+{
+  "Aucune présence mesurée": "No occupancy recorded",
+  "usa.": "users",
+  "vis.": "vis.",
+  "Présence moyenne par quart d’heure": "Average occupancy per 15 minutes",
+  "Afficher les visiteurs": "Show visitors",
+  "Les visiteurs anonymes sont comptés à leur arrivée, pas dans la présence moyenne.": "Anonymous visitors count on arrival, not towards average occupancy.",
+  "Tous les jours observés": "All observed days",
+  "Inclure les horaires exceptionnels": "Include unusual hours",
+  "Sessions terminées, sur les jours avec passage.": "Completed visits on days with activity.",
+  "Vue partielle · afficher les horaires exceptionnels": "Partial view · show unusual hours",
+  "jour observé": "observed day",
+  "Pic hors plage · voir le pic": "Peak outside range · show peak",
+  "Voir les autres créneaux": "Show other times",
+  "Précision des âges": "Age accuracy",
+  "Ensemble de la période, avant les filtres démographiques.": "Entire period, before demographic filters.",
+  "Adulte · réservations réciproques": "Adult · mutual bookings",
+  "Responsable autorisé": "Authorised guardian",
+  "Gérer les autorisations": "Manage permissions",
+  "Arrivées par quart d’heure": "Arrivals per 15 minutes"
+}

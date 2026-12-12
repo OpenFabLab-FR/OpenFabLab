@@ -14,6 +14,7 @@ from family_model import setting
 PERMISSIONS = {
     'animations.read': 'Consulter les animations et le calendrier',
     'animations.capacity': 'Consulter les capacités et les disponibilités',
+    'animations.booking_status': 'Consulter le remplissage opérationnel des animations publiées',
     'animations.create': 'Créer des animations',
     'animations.edit': 'Modifier des animations',
     'animations.publish': 'Publier des animations sur WordPress',
@@ -23,9 +24,22 @@ PERMISSIONS = {
     'resources.profile.edit': 'Proposer la modification d’une fiche ressource déjà publique',
     'summary.read': 'Consulter les indicateurs anonymisés',
     'tasks.read': 'Consulter le nombre d’éléments à traiter',
+    'accounts.requests.read':'Consulter les demandes de comptes sans données nominatives',
+    'accounts.requests.decide':'Traiter les demandes de comptes après vérification',
     'statistics.read': 'Consulter les statistiques agrégées',
     'statistics.territory': 'Consulter le rayonnement territorial agrégé',
+    'diagnostic.read':'Consulter un état technique expurgé',
+    'themes.read':'Consulter les thèmes et l’ambiance de la borne',
+    'themes.edit':'Choisir le thème et l’ambiance de la borne',
     'accompaniments.statistics':'Consulter la synthèse annuelle agrégée des accompagnements',
+    'accompaniments.structures.read':'Rechercher les structures accompagnées',
+    'accompaniments.structures.edit':'Créer et modifier les structures accompagnées',
+    'accompaniments.directory.link':'Rechercher et réutiliser l’identité des organisations de Facturation',
+    'accompaniments.exchanges.read':'Consulter les échanges et sollicitations internes',
+    'accompaniments.exchanges.edit':'Créer et modifier les échanges',
+    'accompaniments.projects.read':'Consulter les projets accompagnés',
+    'accompaniments.projects.edit':'Créer et modifier les projets accompagnés',
+    'accompaniments.internal_report':'Consulter les bilans internes exacts des accompagnements',
     'calendar.read': 'Consulter le calendrier en lecture seule',
     'animations.notes.read': 'Lire les notes internes des animations',
     'animations.notes.edit': 'Modifier les notes internes des animations',
@@ -34,13 +48,18 @@ PERMISSIONS = {
     'maintenance.read': 'Consulter les opérations de maintenance',
     'maintenance.intervention.edit': 'Enregistrer ou modifier une intervention réalisée',
     'maintenance.plan.edit': 'Planifier une opération de maintenance',
+    'maintenance.reminder.create': 'Créer un rappel d’entretien',
+    'maintenance.release':'Consigner une remise en service administrative',
 }
 RETENTION = (7, 15, 30, 60, 90)
 APPROVALS = {
     'drafts':('Création et modification des brouillons','Concerne les nouvelles animations, les brouillons et leur duplication.'),
     'published':('Modification des animations publiées','Concerne les horaires, la liste d’attente et les autres réglages d’une animation déjà visible.'),
     'visibility':('Publication et retrait de publication','Concerne le passage d’un brouillon au site public et son retrait du catalogue.'),
-    'resources':('Ressources et maintenance','Concerne la disponibilité, les interventions et les créneaux de maintenance. Une remise en service reste une action humaine.'),
+    'resources':('Ressources et maintenance','Concerne aussi les remises en service administratives autorisées explicitement.'),
+    'themes':('Thèmes de la borne','Concerne le thème, l’ambiance et les animations décoratives.'),
+    'support':('Accompagnements','Concerne les écritures sur les structures, les projets et les échanges.'),
+    'accounts':('Demandes de comptes','L’application directe ne remplace jamais la vérification d’identité ou du responsable.'),
 }
 VISIBILITY_ACTIONS = ('animations.publish','animations.unpublish')
 KEY = re.compile(r'[A-Za-z0-9_-]{1,72}\Z')
@@ -118,6 +137,14 @@ def authenticate(db, token):
     return client if client and hmac.compare_digest(client['token_digest'], digest(token)) else None
 
 
+def renew_client(db,identifier):
+    token='ofl_'+identifier+'_'+secrets.token_urlsafe(32)
+    if db.execute('UPDATE mcp_clients SET token_digest=? WHERE id=? AND revoked_at IS NULL',
+                  (digest(token),identifier)).rowcount!=1:
+        raise Refused('ACCESS_REVOKED','Ce client n’est plus actif.')
+    return token
+
+
 def event(db, client, action, result, op=None, now=None):
     db.execute('INSERT INTO mcp_events(client_id,action,result,operation_id,happened_at) VALUES (?,?,?,?,?)',
                (client,action,result,op,int(time.time() if now is None else now)))
@@ -159,7 +186,7 @@ def approval_settings(db, client):
     # use the existing per-object settings store and need no backfill.
     return {'drafts':bool(client['require_approval']),
             'resources':setting(db,f'mcp_approval_{client["id"]}_resources',str(client['require_approval']))!='0',
-            **{key:setting(db,f'mcp_approval_{client["id"]}_{key}','1')!='0' for key in ('published','visibility')}}
+            **{key:setting(db,f'mcp_approval_{client["id"]}_{key}','1')!='0' for key in ('published','visibility','themes','support','accounts')}}
 
 
 def approval_required(db, client, action, state):
@@ -376,10 +403,17 @@ def check_animation_change(db, action, state, target, changes):
 
 def operation_result(row):
     result=dict(operation_id=row['id'],status=row['status'])
+    if row['action']=='accounts.requests.decide':
+        return result|{k:v for k,v in json.loads(row['after_state'] or '{}').items() if k in ('request_id','decision')}
+    if row['action'].startswith('accompaniments.') or row['action']=='themes.edit':
+        return result|{k:v for k,v in json.loads(row['after_state'] or '{}').items()
+                       if k in ('record_id','structure_id','exchange_id','project_id','settings')}
     result['resource_id' if row['target_resource'] else 'animation_id']=row['target_resource'] or row['target_id']
     if row['action'].startswith('maintenance.') and row['after_state']:
-        record=json.loads(row['after_state'] or '{}').get('record')
+        extra=json.loads(row['after_state'])
+        record=extra.get('record')
         if record:result['record_id']=record.get('intervention_uuid') or record.get('slot_uuid')
+        elif 'record_id' in extra:result['record_id']=extra['record_id']
     return result
 
 
@@ -428,6 +462,19 @@ def validate_condition(state,fields):
 def apply_operation(db, operation, save, parser, now):
     data=json.loads(operation['submitted'])
     target=data.get('target')
+    import mcp_231
+    if operation['action'] in mcp_231.ACTIONS:
+        action=operation['action']
+        client=db.execute('SELECT * FROM mcp_clients WHERE id=? AND revoked_at IS NULL',(operation['client_id'],)).fetchone()
+        mcp_231.restrictions(client,action,data['fields'])
+        if dump(mcp_231.snapshot(db,action,target,data['fields']))!=operation['before_state']:
+            raise Refused('SOURCE_CHANGED','La fiche ou les réglages ont changé depuis la proposition.')
+        after,_=mcp_231.apply(db,action,target,data['fields'],'mcp:'+operation['client_id'])
+        db.execute("UPDATE mcp_operations SET status='applied',after_state=?,decided_at=? WHERE id=?",
+                   (dump(after),now,operation['id']))
+        event(db,operation['client_id'],action,'applied',operation['id'],now)
+        notify_operation(db,'mcp_change',operation,now)
+        return operation_result(db.execute('SELECT * FROM mcp_operations WHERE id=?',(operation['id'],)).fetchone())
     from mcp_224 import PRIVATE,MAINTENANCE,PROFILES,state as extended_state,apply as apply_extended
     if operation['action'] in (*PRIVATE,*MAINTENANCE,*PROFILES):
         current=extended_state(db,operation['action'],target,data['fields'])
@@ -489,10 +536,13 @@ def apply_operation(db, operation, save, parser, now):
 
 def submit(db, client, action, args, save, parser, now):
     from mcp_224 import PRIVATE,MAINTENANCE,PROFILES,state as extended_state,apply as apply_extended
-    is_resource=action in ('resources.edit',*MAINTENANCE,*PROFILES)
+    import mcp_231
+    adapter=action in mcp_231.ACTIONS
+    is_resource=action in ('resources.edit',*MAINTENANCE,*PROFILES,mcp_231.RELEASE)
     extended=action in (*PRIVATE,*MAINTENANCE,*PROFILES)
     target=args.get('resource_id' if is_resource else 'animation_id')
     data=dict(target=target,fields=args.get('fields',{}))
+    if adapter:mcp_231.restrictions(client,action,data['fields'])
     group=args.get('group_key','')
     label=args.get('group_label','').strip()
     if label:
@@ -513,7 +563,15 @@ def submit(db, client, action, args, save, parser, now):
             if previous and previous!=label:
                 raise Refused('GROUP_LABEL','Cet identifiant est déjà associé à un autre intitulé de groupe.')
     overlaps=[]
-    if extended:
+    if adapter:
+        mcp_231.restrictions(client,action,data['fields'])
+        state=mcp_231.snapshot(db,action,target,data['fields'])
+        db.execute('SAVEPOINT validate_business_mcp')
+        try:mcp_231.apply(db,action,target,data['fields'],'mcp:'+client['id'])
+        finally:
+            db.execute('ROLLBACK TO validate_business_mcp')
+            db.execute('RELEASE validate_business_mcp')
+    elif extended:
         state=extended_state(db,action,target,data['fields'])
         db.execute('SAVEPOINT validate_extended_mcp')
         try:
@@ -542,7 +600,10 @@ def submit(db, client, action, args, save, parser, now):
     op=db.execute('SELECT * FROM mcp_operations WHERE id=?',(identifier,)).fetchone()
     # Private organization uses the existing draft/published approval levels.
     # Maintenance uses the resource option, without ever changing public state.
-    if action in PRIVATE:
+    if adapter:
+        key='resources' if action==mcp_231.RELEASE else 'themes' if action==mcp_231.THEME else 'accounts' if action==mcp_231.ACCOUNTS else 'support'
+        requires=approval_settings(db,client)[key]
+    elif action in PRIVATE:
         published=db.execute('SELECT enabled FROM animation_reservation_config WHERE service_id=?',(target,)).fetchone()
         requires=approval_settings(db,client)['published' if published and published[0] else 'drafts']
     elif action in PROFILES:
@@ -618,6 +679,19 @@ def undo(db, op, save, now):
     if op['status']!='applied' or op['undone_at'] or not op['after_state']:
         raise Refused('UNDO_UNAVAILABLE','Cette opération ne peut plus être annulée.')
     target=op['target_id'] or op['target_resource']
+    import mcp_231
+    if op['action'] in mcp_231.ACTIONS:
+        if op['action']!=mcp_231.THEME:
+            raise Refused('UNDO_UNAVAILABLE','Corrigez cette opération depuis sa fiche, sans supprimer son historique.')
+        if db.execute("""SELECT 1 FROM mcp_operations newer JOIN mcp_operations original ON original.id=?
+            WHERE newer.action=? AND newer.status IN ('applied','pending') AND newer.rowid>original.rowid LIMIT 1""",
+            (op['id'],mcp_231.THEME)).fetchone():
+            raise Refused('UNDO_LATER_OPERATION','Traitez la modification de thème plus récente avant le retour arrière.')
+        mcp_231.undo_theme(db,json.loads(op['before_state']),json.loads(op['after_state']))
+        db.execute("UPDATE mcp_operations SET status='undone',undone_at=? WHERE id=?",(now,op['id']))
+        event(db,op['client_id'],'undo','ok',op['id'],now)
+        notify_operation(db,'mcp_undo',op,now)
+        return
     from mcp_224 import PRIVATE,MAINTENANCE,PROFILES,state as extended_state,undo as undo_extended
     if op['action'] in (*PRIVATE,*MAINTENANCE,*PROFILES):
         old=json.loads(op['before_state']);after=json.loads(op['after_state'])

@@ -1,0 +1,21 @@
+{
+  "Aucune présence mesurée": "Ei mitattua läsnäoloa",
+  "usa.": "käyt.",
+  "vis.": "vier.",
+  "Présence moyenne par quart d’heure": "Keskimääräinen läsnäolo 15 minuutin jaksoissa",
+  "Afficher les visiteurs": "Näytä vierailijat",
+  "Les visiteurs anonymes sont comptés à leur arrivée, pas dans la présence moyenne.": "Nimettömät vierailijat lasketaan saapuessa, ei keskimääräiseen läsnäoloon.",
+  "Tous les jours observés": "Kaikki havaitut päivät",
+  "Inclure les horaires exceptionnels": "Näytä poikkeusajat",
+  "Sessions terminées, sur les jours avec passage.": "Päättyneet käynnit päivinä, joina oli kävijöitä.",
+  "Vue partielle · afficher les horaires exceptionnels": "Rajattu näkymä · näytä poikkeusajat",
+  "jour observé": "havaittu päivä",
+  "Pic hors plage · voir le pic": "Huippu rajauksen ulkopuolella · näytä",
+  "Voir les autres créneaux": "Näytä muut ajat",
+  "Précision des âges": "Ikätietojen tarkkuus",
+  "Ensemble de la période, avant les filtres démographiques.": "Koko ajanjakso ennen väestösuodattimia.",
+  "Adulte · réservations réciproques": "Aikuinen · vastavuoroiset varaukset",
+  "Responsable autorisé": "Valtuutettu vastuuhenkilö",
+  "Gérer les autorisations": "Hallitse oikeuksia",
+  "Arrivées par quart d’heure": "Saapumiset 15 minuutin välein"
+}

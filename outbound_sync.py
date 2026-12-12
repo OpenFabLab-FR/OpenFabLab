@@ -174,6 +174,13 @@ def _poll_environment(db,database_path,client,env,secret,*,interactive=False):
             for r in results:
                 db.execute('UPDATE wordpress_action_receipts SET acknowledged_at=? WHERE environment=? AND action_id=?',(int(time.time()),env,r['id']))
             db.execute('UPDATE wordpress_relay_state SET results_at=?,last_error=NULL WHERE environment=?',(datetime.now(timezone.utc).isoformat(),env))
+    if env=='production' and not interactive and value.get('service_health_v1') is True:
+        # A full cycle, including acknowledgement when actions existed, is
+        # required. The WordPress plugin separately checks the public catalogue.
+        interval=actions.action_interval(family.setting(db,'reservation_action_interval_seconds','10'))
+        response=client.post('/outbound/health',{'environment':env,'protocol_version':4,
+            'relay_revision':3,'poll_interval':interval})
+        if response.get('ok') is not True:raise ValueError('Signal de disponibilité non acquitté.')
     return len(results),supported
 
 

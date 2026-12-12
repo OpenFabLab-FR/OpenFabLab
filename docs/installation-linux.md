@@ -1,9 +1,8 @@
-## OpenFabLab 2.16.0 — Linux
+## OpenFabLab 2.37 — Linux
 
-Utiliser le ZIP applicatif vérifié et suivre [les étapes initiales](installation.md).
-Une installation neuve crée SQLite 28. L’agent est séparé et facultatif ;
-consulter [ses prérequis et limites](update-agent.md). Sans agent compatible,
-utiliser le [parcours manuel](upgrade.md). [Reservations 2.15.3](wordpress-2.15.3.md)
+Utiliser `OpenFabLab-2.37.zip` vérifié avec `SHA256SUMS` et suivre [les étapes initiales](installation.md).
+Une installation neuve crée SQLite 35. L’agent 1.3 est séparé et facultatif ;
+consulter [ses prérequis et limites](update-agent.md). Son kit de première activation est différé. Sur stockage vide, l’installation neuve sous Docker reste à qualifier. Pour des données existantes, vérifier [la compatibilité de la mise à jour](upgrade.md). [Reservations 2.36](wordpress.md)
 est facultatif et s’installe séparément.
 Les références numérotées ci-dessous décrivent les versions historiques.
 

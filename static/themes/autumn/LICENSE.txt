@@ -1,0 +1,10 @@
+AUTOMNE — OpenFabLab
+
+Illustrations d’Automne : Frida Thiele autorise leur utilisation et leur redistribution libres dans le cadre du projet OpenFabLab, sans rémunération ni attribution obligatoire. Ce crédit est volontaire. Cette autorisation ne vaut pas cession générale des droits et ne place pas ces dessins sous MIT ou CC0.
+
+Son : « Pas dans les feuilles #1 » (nº 137), Joseph Sardin · LaSonothèque.
+Source : https://lasonotheque.org/pas-dans-les-feuilles-s0137.html
+Licence : CC0 1.0 Universel — https://creativecommons.org/publicdomain/zero/1.0/
+Adaptation : quatre extraits, fondu aux extrémités, filtre, harmonisation de
+niveau, conversion en WAV PCM. Aucun prototype synthétique n’est redistribué.
+La V2.32 applique une atténuation commune de 4,5 dB aux quatre extraits.

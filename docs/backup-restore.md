@@ -1,12 +1,12 @@
 # Sauvegarder et restaurer OpenFabLab
 
-## 2.30 : quelle copie utiliser ?
+## 2.37 : quelle copie utiliser ?
 
 - **SQLite** : instantané des données métier et des réglages dans la base.
   Il ne comprend pas les fichiers persistants associés à l’installation.
 - **Sauvegarde complète privée** : base et fichiers persistants, à
   compléter par le runtime et les réglages du serveur pour une reprise
-  complète. Depuis 2.29, l’OTA vérifie ses copies PRE et POST au schéma 33.
+  complète. De 2.36 à 2.37, l’OTA vérifie ses copies PRE et POST au schéma 35.
 - **Copie privée pour test** : intégrations neutralisées et clé de session
   renouvelée. Les données restent nominatives ; ne la publiez pas et ne la
   restaurez que sur une instance isolée.
@@ -16,6 +16,12 @@
 
 Même si le schéma ne change pas, ne restaurez pas la PRE sans avoir
 préservé et évalué les écritures postérieures à la réouverture.
+
+À partir de la 2.31, les thèmes importés se trouvent dans `kiosk-themes/` dans le stockage persistant. Une sauvegarde complète, une copie privée pour test et une PRE/POST de l’agent doivent inclure ce dossier. Le ZIP d’un thème ne contient que son habillage ; un export SQLite ne contient pas les ressources graphiques. Une copie privée pour test n’est pas anonymisée.
+
+**Profil Gestion (facultatif)** : un profil valide est conservé dans le ZIP complet et exclu de la copie de test. L’autorisation locale du volume ne se transfère pas par ZIP. Vérifiez le propriétaire et les permissions après restauration. Les copies OTA du stockage persistant restent privées et ne sont pas des copies neutralisées. Ne modifiez pas le profil pendant la mise à jour. Voir le [guide MCP](mcp.md).
+
+## Historique
 
 Pour la [mise à jour vers 2.27](upgrade.md), la sauvegarde **PRE** contient
 le schéma de départ : **29** en 2.18, **30** en 2.23, **31** en 2.24 à 2.26.
@@ -162,3 +168,7 @@ Voir [la procédure 2.18](upgrade-2.18.md#revenir-en-arrière) : conserver
 le runtime, les montages, la base et les fichiers privés cohérents d’une
 même sauvegarde. Le retour à 2.16.1 exige SQLite **28** ; 2.17 et 2.18 utilisent
 SQLite **29**. Préserver avant toute restauration les écritures récentes.
+
+## SQLite 35 (2.36 et 2.37)
+
+Conserver le volume privé complet, y compris les thèmes, les documents et les configurations, et une copie de la configuration de déploiement hors volume. Les suivis et la révision de thème sont dans SQLite. Une copie de test neutralise les intégrations, mais ne rend pas anonymes les données. Ne jamais la publier. Comparer les restaurations séparées avec la source avant toute reprise. Un repli 2.35 nécessite un état cohérent du schéma 34 et la prise en compte des nouvelles écritures ; voir [mise à jour](upgrade.md).

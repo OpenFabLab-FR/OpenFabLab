@@ -1,4 +1,6 @@
-# OpenFabLab Reservations 2.28 — candidate privée
+# OpenFabLab Reservations 2.36
+
+Compatible OpenFabLab 2.37, protocole 4, révision 3. Réservations réciproques entre adultes uniquement après autorisation. [Guide actuel](../../docs/wordpress.md).
 
 Les cartes distinguent la réservation, la liste d’attente et les détails.
 L’action finale ne signifie pas que la place est acquise : le résultat
@@ -8,9 +10,9 @@ Depuis l’application OpenFabLab 2.25, le formulaire de création de compte
 reprend les règles de collecte, la notice et la charte configurées par le
 FabLab. L’écran « Consultez vos e-mails » n’indique pas qu’un compte a été
 créé ; le lien reçu doit être ouvert dans le même profil de navigateur.
-Les quatre shortcodes et le protocole de relais ne changent pas.
+Cinq shortcodes sont disponibles ; WordPress reste facultatif.
 
-[Documentation de la version publique précédente](https://github.com/OpenFabLab-FR/OpenFabLab/blob/v2.15.1/docs/wordpress-2.15.0.md).
+[Référence historique 2.15.1](https://github.com/OpenFabLab-FR/OpenFabLab/blob/v2.15.1/docs/wordpress-2.15.0.md).
 Le plugin est facultatif, libre sous licence MIT et se met à jour séparément.
 Les trois vues historiques conservent le protocole 4, révision 3. Le quatrième
 shortcode, facultatif, nécessite le portail de l’application 2.17 activé.
@@ -259,7 +261,7 @@ reste compatible avec le plugin officiel 2.8.2 (sans ce lien de catalogue) ; le
 plugin 2.8.5 accepte aussi le catalogue 2.8.4. Le stockage WordPress est inchangé.
 Annuler passe par une deuxième étape et une confirmation explicite. Aucun GET ne
 déclenche d’annulation et WordPress attend la décision du moteur.
-# Candidate 2.15.0 — installation séparée
+## Historique 2.15.0 — installation séparée
 
 Cinq catalogues locaux FR/EN/DE/ES/FI et disponibilité effective En prêt/Retour
 en retard négociée par `resource_availability_v1`. Aucun nom de bénéficiaire.

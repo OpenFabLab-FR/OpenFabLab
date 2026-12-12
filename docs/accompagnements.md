@@ -1,6 +1,12 @@
 # Accompagnements — V2.29 (candidate privée)
 
 Activez **Accompagnements** dans **Réglages → Structure et identité → Modules**.
+
+## Utilisation par MCP à partir de la 2.31
+
+Un client peut se voir attribuer séparément la recherche des structures, la lecture des échanges et des projets, les écritures et les chiffres exacts internes. Chaque écriture a une clé d’idempotence. L’approbation du module est configurable par client et activée par défaut. Une création de projet avec premier échange peut aussi créer la structure dans la même transaction si les trois droits sont accordés. Une rencontre seule reste un échange sans projet. Si aucun sens n’est donné, l’échange reste « Non précisé », pas « Sollicitation reçue ».
+
+La consultation détaillée n’est pas destinée à la diffusion. Elle n’ouvre pas les notes confidentielles, les photos, les contacts, les coordonnées précises ni la facturation. Une durée inconnue reste inconnue. Utilisez les filtres de période, puis l’option des sollicitations reçues ou le bilan interne. Le [connecteur MCP](mcp.md) détaille les droits et la différence avec la synthèse annuelle agrégée.
 Dans **Activités → Accompagnements**, créez une fiche ou réutilisez-la par son
 nom. La saisie minimale est une structure, la date et l’objet. Le mode
 d’échange, les catégories et le projet restent facultatifs. Un

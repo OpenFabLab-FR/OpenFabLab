@@ -1,4 +1,12 @@
-# WordPress avec OpenFabLab 2.30
+# WordPress avec OpenFabLab 2.37
+
+## Application 2.37 stable · extension 2.36
+
+Si la 2.36 est déjà installée, ne rien réinstaller. Son ZIP reste identique ; l’ancien intitulé 2.28 du README embarqué ne fait pas foi. Consulter la [notice corrigée](../wordpress/openfablab-reservations/README.md) et le [mode maintenance](#disponibilité-des-services--plugin-230). Protocole 4, révision 3.
+
+Le plugin 2.36 distingue les adultes autorisés des enfants, sans QR tiers. Installer le ZIP vérifié `openfablab-reservations-2.36.zip` dans Extensions → Ajouter une extension → Téléverser, puis activer. Pour une mise à jour, sauvegarder d’abord la configuration et les pages, remplacer l’extension existante sans la désinstaller, vider les caches de scripts et contrôler les cinq shortcodes. Préserver les clés séparées Normal et Test. Utiliser uniquement des comptes fictifs en Test ; examiner l’état du relais, les capacités et l’ouverture avant de lever la maintenance. Pour revenir en arrière, restaurer le plugin précédent sans effacer les réglages, avec le runtime compatible.
+
+## Historique : WordPress avec OpenFabLab 2.30
 
 Voir [les nouveautés de l’accès usager et de la réservation](autonomie-2.27.md)
 et [les formulaires Mon compte](ergonomie-2.25.md).
@@ -8,7 +16,7 @@ gestionnaire des fiches, familles, places et listes d’attente. Le relais
 sortant reste signé (protocole **4**, révision **3**) ; aucun port entrant
 sur le serveur OpenFabLab n’est requis.
 
-## Installer ou remplacer le plugin
+### Installer ou remplacer le plugin historique 2.30
 
 Téléchargez [Reservations 2.30](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.30/openfablab-reservations-2.30.zip)
 et vérifiez son [SHA-256](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.30/SHA256SUMS).

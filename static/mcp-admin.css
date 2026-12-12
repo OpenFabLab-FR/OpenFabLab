@@ -83,3 +83,5 @@
 @media(max-width:920px){.mcp-history-filter .form-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:375px){.mcp-history-filter .form-grid {grid-template-columns:1fr}}
 @media(max-width:600px){.mcp-approval-option {grid-template-columns:auto minmax(0,1fr)} .mcp-approval-option .mcp-state {grid-column:2; justify-self:start}}
+.mcp-remote-select { width:100%; min-height:2.9rem; }
+[data-mcp-remote-for][hidden] { display:none!important; }

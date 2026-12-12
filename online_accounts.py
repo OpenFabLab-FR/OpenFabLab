@@ -155,6 +155,71 @@ CLAIM_REASONS = {
     'old':'Le motif de cette ancienne demande n’a pas été enregistré.',
     'revoked':'Un accès a été révoqué sur cette fiche. Vérifiez avant de le rétablir.',
 }
+SIGNUP_REASONS = {
+    'shared_phone':'Numéro de téléphone déjà utilisé.',
+    'shared_email':'Adresse e-mail déjà utilisée.',
+    'similar_identity':'Identité similaire à une fiche existante.',
+    'incomplete':'Informations insuffisantes ou invalides.',
+    'age':'L’âge ou l’éligibilité de l’usager nécessite une vérification.',
+    'manual':'Les nouvelles créations de comptes sont validées par l’équipe.',
+    'unknown':'Le motif initial de cette demande ne peut plus être déterminé.',
+    'family':'Une vérification des liens familiaux est nécessaire.',
+}
+
+
+def signup_evidence(db, req, data, validated=None):
+    """Keep automatic intake conservative; distinguish harmless overlap at review."""
+    from app import find_possible_user_duplicates
+    fields=dict(data,email=req['email'])
+    try:
+        values,errors=validated if validated is not None else person_values(db,fields)
+    except ValueError as exc:
+        values,errors={},[str(exc)]
+    profile=fields|{key:values.get(key) or fields.get(key,'') for key in PROFILE_FIELDS}
+    matches=find_possible_user_duplicates(db,profile,evidence=True)
+    bound=db.execute('SELECT 1 FROM online_identities WHERE email=?',(req['email'],)).fetchone()
+    codes=[]
+    if any(item['same_phone'] for item in matches):codes.append('shared_phone')
+    if bound or any(item['same_email'] for item in matches):codes.append('shared_email')
+    if any(item['same_name'] for item in matches):codes.append('similar_identity')
+    if errors:codes.append('incomplete')
+    elif (family.age(values,family.local_day(db)) or 0)<18 or family.state(db,values)!='responsible':
+        codes.append('age')
+    blocked=set(codes)&{'shared_email','incomplete','age'}
+    if any(item['same_name'] and item['birth']!='different' for item in matches):
+        blocked.add('similar_identity')
+    return values,errors,codes,matches,blocked
+
+
+def signup_attachment_error(db,req,user):
+    if error:=claim_error(db,user,req['email']):return error
+    from app import normalize_text_key
+    data=json.loads(req['data'])
+    if not all(normalize_text_key(data.get(key)) and normalize_text_key(data.get(key))==normalize_text_key(user[key])
+               for key in ('first_name','last_name')):
+        return 'L’identité de cette fiche ne correspond pas à la demande.'
+    if (data.get('birth_date') and user['birth_date'] and data['birth_date']!=user['birth_date']
+            or data.get('birth_year') and user['birth_year'] and str(data['birth_year'])!=str(user['birth_year'])):
+        return 'L’identité de cette fiche ne correspond pas à la demande.'
+    return None
+
+
+def review_explanation(db,req,now):
+    data=json.loads(req['data'])
+    if req['kind']=='signup':
+        _,_,current,matches,blocked=signup_evidence(db,req,data)
+        recorded=data.get('_review_codes')
+        known=isinstance(recorded,list)
+        reasons=[key for key in recorded if key in SIGNUP_REASONS] if known else list(current)
+        if not known and data.get('_review_reason')=='signup_manual':reasons.insert(0,'manual')
+        return dict(codes=reasons or ['unknown'],labels=SIGNUP_REASONS,recalculated=not known,
+                    matches=matches,blocked=sorted(blocked))
+    if req['kind']=='child':
+        return dict(codes=['family'],labels=SIGNUP_REASONS,recalculated=not bool(data.get('_review_reason')),
+                    matches=[],blocked=[])
+    stored=data.get('_review_reason')
+    return dict(codes=[stored if stored in CLAIM_REASONS else claim_assessment(db,req,now)[0] or 'old'],
+                labels=CLAIM_REASONS,recalculated=stored not in CLAIM_REASONS,matches=[],blocked=[])
 
 def claim_matches(db,email):
     return db.execute('SELECT * FROM users WHERE lower(trim(email))=? ORDER BY last_name,first_name,id LIMIT 21',(email,)).fetchall()
@@ -201,10 +266,11 @@ def claim_assessment(db,req,now):
         return 'recent',target
     return None,target
 
-def access_audit(db,owner,kind,action,actor,now,rid):
+def access_audit(db,owner,kind,action,actor,now,rid,decision=None):
     from datetime import timezone
     db.execute("""INSERT INTO evolution_audit(entity_type,entity_key,action,actor_role,details_json,created_at)
-        VALUES('online_access',?,?,?,?,?)""",(str(owner),action,actor,json.dumps(dict(kind=kind,request=rid)),
+        VALUES('online_access',?,?,?,?,?)""",(str(owner),action,actor,
+        json.dumps(dict(kind=kind,request=rid)|({'decision':decision} if decision else {})),
         datetime.fromtimestamp(now,timezone.utc).isoformat(timespec='seconds')))
 
 def child_duplicates(db,values,guardian):
@@ -234,7 +300,7 @@ def review_candidates(db,req,query=''):
             years=family.age(row,family.local_day(db))
             if years is None or not 0<=years<18:continue
             if not query and row['public_id'] not in candidate_ids:continue
-        elif claim_error(db,row,req['email']):
+        elif (signup_attachment_error(db,req,row) if req['kind']=='signup' else claim_error(db,row,req['email'])):
             continue
         if query and not (query==row['public_id'] or any(folded(query) in folded(s) for s in
                 (row['first_name']+' '+row['last_name'],row['last_name']+' '+row['first_name']))):
@@ -284,14 +350,14 @@ def issue_ticket(db,row,now):
                 row['owner'],row['browser'],now+ttl(db,'ticket',15,5,30)))
     return token
 
-def activate(db,req,owner,now,actor):
+def activate(db,req,owner,now,actor,decision=None):
     email=req['email']
     user=db.execute('SELECT * FROM users WHERE id=? AND active=1',(owner,)).fetchone()
     if error:=claim_error(db,user,email):
         raise ValueError(error)
     db.execute('INSERT INTO online_identities VALUES(?,?,?)',(owner,email,now))
     mail(db,'activated',email,now,owner=owner,language=json.loads(req['data']).get('_lang'))
-    access_audit(db,owner,req['kind'],'activated',actor,now,req['id'])
+    access_audit(db,owner,req['kind'],'activated',actor,now,req['id'],decision)
     event(db,'claim_activated_auto' if req['kind']=='claim' and actor=='automatic' else 'activated',req['id'],actor,now)
     db.execute('DELETE FROM online_requests WHERE id=?',(req['id'],))
     if req['kind']=='claim':
@@ -337,17 +403,21 @@ def confirm(db,token,browser,now):
         if db.execute("SELECT 1 FROM online_requests WHERE email=? AND kind=? AND state='review' AND expires>?",(email,req['kind'],now)).fetchone():
             db.execute('DELETE FROM online_requests WHERE id=?',(req['id'],))
             return PUBLIC_REPLY
-        if req['kind']=='signup' and family.setting(db,'online_approval','manual') in ('automatic','conditional'):
-            from app import find_possible_user_duplicates
-            value,errors=person_values(db,json.loads(req['data']))
-            if not errors and (family.age(value,family.local_day(db)) or 0)>=18 and family.state(db,value)=='responsible' and not find_possible_user_duplicates(db,value):
+        if req['kind']=='signup':
+            data=json.loads(req['data'])
+            mode=family.setting(db,'online_approval','manual')
+            value,_,codes,_,blocked=signup_evidence(db,req,data)
+            if mode in ('automatic','conditional') and not codes:
                 activate(db,req,new_user(db,value),now,'automatic')
                 record_creation(db,'created','automatic',now)
                 return {'message':'Votre adresse e-mail a été confirmée. Votre compte est prêt à être utilisé.'}
-            if family.setting(db,'online_approval')=='automatic':
+            if mode=='automatic' and blocked:
                 mail(db,'assistance',email,now)
                 db.execute('DELETE FROM online_requests WHERE id=?',(req['id'],))
                 return PUBLIC_REPLY
+            data.update(_review_reason='signup_manual' if mode=='manual' else 'signup_conditional',
+                        _review_codes=(['manual'] if mode=='manual' else [])+codes)
+            db.execute('UPDATE online_requests SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),req['id']))
         if req['kind']=='claim':
             reason,owner=claim_assessment(db,req,now)
             if reason is None:
@@ -356,9 +426,6 @@ def confirm(db,token,browser,now):
                     (browser,owner,now+ttl(db,'session',20,5,60),now))
                 return {'message':'Vous êtes maintenant connecté.','signed_in':True}
             values=json.loads(req['data'])|{'_review_reason':reason}
-            db.execute('UPDATE online_requests SET data=? WHERE id=?',(json.dumps(values,ensure_ascii=False),req['id']))
-        if req['kind']=='signup':
-            values=json.loads(req['data'])|{'_review_reason':'signup_conditional' if family.setting(db,'online_approval')=='conditional' else 'signup_manual'}
             db.execute('UPDATE online_requests SET data=? WHERE id=?',(json.dumps(values,ensure_ascii=False),req['id']))
         db.execute("UPDATE online_requests SET state='review',expires=? WHERE id=?",(now+30*86400,req['id']))
         mail(db,'review',email,now)
@@ -395,36 +462,46 @@ def confirm(db,token,browser,now):
             return {'message':'Vous êtes maintenant connecté.','signed_in':True}
         else:raise ValueError(EXPIRED)
 
-def review(db,rid,decision,existing=None,checked=False,now=None):
-    """Only the authenticated admin route may call this inside a write transaction."""
+def review(db,rid,decision,existing=None,checked=False,now=None,*,actor='admin'):
+    """Caller must authorize the decision and own a write transaction."""
     now=int(time.time()) if now is None else now
     req=db.execute("SELECT * FROM online_requests WHERE id=? AND state='review' AND expires>?",(rid,now)).fetchone()
     if not req:raise ValueError('Demande déjà traitée ou expirée.')
     if decision=='obsolete':
         if not checked or not (owner:=obsolete_signup(db,req,confirmed=True)):
             raise ValueError('Vérifiez la correspondance avec cet accès actif avant de clôturer.')
-        close_obsolete(db,req,owner,now,'admin');return
+        close_obsolete(db,req,owner,now,actor);return
     if decision=='refuse':
         mail(db,'denied',req['email'],now,language=json.loads(req['data']).get('_lang'))
-        event(db,'denied',rid,'admin',now)
+        event(db,'denied',rid,actor,now)
         matches=claim_matches(db,req['email']) if req['kind']=='claim' else []
-        access_audit(db,matches[0]['id'] if len(matches)==1 else None,req['kind'],'denied','admin',now,rid)
+        access_audit(db,matches[0]['id'] if len(matches)==1 else None,req['kind'],'denied',actor,now,rid)
     elif decision=='accept':
         if not checked:raise ValueError('Vérifiez l’identité et les autorisations avant de confirmer.')
         child=req['kind']=='child'
         created=not existing
         if not existing:
             if req['kind']=='claim':raise ValueError('Sélectionnez la fiche existante après avoir vérifié son identité.')
-            value,errors=person_values(db,json.loads(req['data']),req['owner'] if child else None)
+            value,errors=person_values(db,json.loads(req['data'])|({'email':req['email']} if not child else {}),
+                                       req['owner'] if child else None)
             if errors:raise ValueError(' '.join(errors))
-            from app import find_possible_user_duplicates
             guardian=account(db,req['owner']) if child else None
-            if (child_duplicates(db,value,guardian) if guardian else find_possible_user_duplicates(db,value)):
-                raise ValueError('Doublon possible : sélectionnez la fiche correspondante si vous avez vérifié son identité.')
+            if child:
+                if not guardian or not family.eligible(db,guardian) or guardian['email'].strip().lower()!=req['email']:
+                    raise ValueError('Le rattachement nécessite une nouvelle demande du responsable.')
+                if child_duplicates(db,value,guardian):
+                    raise ValueError('Doublon possible : sélectionnez la fiche correspondante si vous avez vérifié son identité.')
+            else:
+                value,_,_,_,blocked=signup_evidence(db,req,json.loads(req['data']),validated=(value,errors))
+                if blocked:
+                    raise ValueError(' '.join(SIGNUP_REASONS[k] for k in SIGNUP_REASONS if k in blocked))
             existing=new_user(db,value)
         if not child:
-            activate(db,req,existing,now,'admin')
-            if created:record_creation(db,'created','admin',now)
+            if not created and req['kind']=='signup':
+                user=db.execute('SELECT * FROM users WHERE id=?',(existing,)).fetchone()
+                if error:=signup_attachment_error(db,req,user):raise ValueError(error)
+            activate(db,req,existing,now,actor,decision='created_distinct' if created else 'linked_existing')
+            if created:record_creation(db,'created',actor,now)
             return
         guardian=account(db,req['owner'])
         if not guardian or not family.eligible(db,guardian) or guardian['email'].strip().lower()!=req['email'].strip().lower():
@@ -437,12 +514,109 @@ def review(db,rid,decision,existing=None,checked=False,now=None):
         language=json.loads(req['data']).get('_lang')
         if created:
             mail(db,'child_welcome',req['email'],now,'guardian:'+str(req['owner']),owner=existing,language=language)
-            record_creation(db,'child_created','admin',now)
+            record_creation(db,'child_created',actor,now)
         elif not prior:
             mail(db,'family_done',req['email'],now,language=language)
-        access_audit(db,existing,'child','family_done','admin',now,rid)
+        access_audit(db,existing,'child','family_done',actor,now,rid,
+                     'created_distinct' if created else 'linked_existing')
     else:raise ValueError('Décision inconnue.')
     db.execute('DELETE FROM online_requests WHERE id=?',(rid,))
+
+
+ATTESTATION='_admin_review_attestation'
+
+
+def pending_request(db,rid,now):
+    row=db.execute("SELECT * FROM online_requests WHERE id=? AND state='review' AND expires>?",(rid,now)).fetchone()
+    if not row:raise ValueError('Demande déjà traitée ou expirée.')
+    return row
+
+
+def review_fingerprint(db,req,existing,now):
+    """Keep the original request and selected profiles bound to the human decision."""
+    data=json.loads(req['data'])
+    data.pop(ATTESTATION,None)
+    evidence=review_explanation(db,req,now)
+    profiles=[]
+    for pid in (existing,req['owner']):
+        row=db.execute("""SELECT id,first_name,last_name,birth_date,birth_year,email,active,updated_at
+            FROM users WHERE id=?""",(pid,)).fetchone() if pid else None
+        profiles.append(dict(row) if row else None)
+    header=dict(req)
+    header['data']=data
+    value=[header,existing,profiles,evidence['matches'],evidence['blocked'],
+           [(u['id'],u['updated_at']) for u in claim_matches(db,req['email'])]]
+    return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+
+
+def attest_review(db,rid,existing,checked,now):
+    if not checked:raise ValueError('Vérifiez l’identité et les autorisations avant de confirmer.')
+    req=pending_request(db,rid,now)
+    # Validate exactly the same decision as Gestion, without retaining its
+    # changes (including the mail queue). Attest only after this succeeds.
+    db.execute('SAVEPOINT validate_online_review')
+    try:
+        review(db,rid,'accept',existing,True,now)
+    finally:
+        db.execute('ROLLBACK TO validate_online_review')
+        db.execute('RELEASE validate_online_review')
+    data=json.loads(req['data'])
+    data[ATTESTATION]=dict(existing=existing,decision='link' if existing else 'create',at=now,
+                           fingerprint=review_fingerprint(db,req,existing,now))
+    db.execute('UPDATE online_requests SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),rid))
+    access_audit(db,existing,req['kind'],'review_attested','admin',now,rid,data[ATTESTATION]['decision'])
+
+
+def trusted_attestation(db,req,now):
+    attestation=json.loads(req['data']).get(ATTESTATION)
+    if (not isinstance(attestation,dict) or not isinstance(attestation.get('at'),int)
+            or not 0<=now-attestation['at']<48*3600):return None
+    existing=attestation.get('existing')
+    if existing is not None and (type(existing) is not int or existing<1):return None
+    expected=review_fingerprint(db,req,existing,now)
+    if not hmac.compare_digest(str(attestation.get('fingerprint','')),expected):return None
+    return attestation
+
+
+def mcp_requests(db,now,rid=None,limit=15):
+    rows=db.execute("""SELECT * FROM online_requests WHERE state='review' AND expires>?
+        AND (? IS NULL OR id=?) ORDER BY created,id LIMIT ?""",(now,rid,rid,limit)).fetchall()
+    result=[]
+    for row in rows:
+        clues=review_explanation(db,row,now)
+        attested=trusted_attestation(db,row,now)
+        result.append(dict(request_id=row['id'],kind=row['kind'],status='review',email_verified=row['kind']!='child',
+            reasons=[clues['labels'][code] for code in clues['codes']],reason_recalculated=clues['recalculated'],
+            comparison=[{key:item[key] for key in ('same_phone','firstname','surname','birth','email')}
+                        for item in clues['matches'][:12]],attested_decision=attested['decision'] if attested else None))
+    if rid and not result:
+        row=db.execute("""SELECT action,json_extract(details_json,'$.decision') AS decision
+            FROM evolution_audit WHERE entity_type='online_access'
+            AND action IN ('activated','denied','family_done','signup_closed_obsolete')
+            AND json_extract(details_json,'$.request')=? ORDER BY id DESC LIMIT 1""",(rid,)).fetchone()
+        return dict(requests=[dict(request_id=rid,status='processed',outcome=row['action'],decision=row['decision'])] if row else [])
+    return dict(requests=result)
+
+
+def mcp_review_state(db,rid,decision,now):
+    req=pending_request(db,rid,now)
+    if decision=='refuse':
+        basis=[review_fingerprint(db,req,None,now),json.loads(req['data']).get(ATTESTATION)]
+        return hashlib.sha256(json.dumps(basis,sort_keys=True).encode()).hexdigest()
+    verified=trusted_attestation(db,req,now)
+    if not verified or verified['decision']!=decision:
+        raise ValueError('Une vérification administrative à jour est nécessaire pour cette décision.')
+    return hashlib.sha256(json.dumps(verified,sort_keys=True).encode()).hexdigest()
+
+
+def mcp_review(db,rid,decision,now,actor):
+    mcp_review_state(db,rid,decision,now)
+    req=pending_request(db,rid,now)
+    if decision=='refuse':
+        review(db,rid,'refuse',now=now,actor=actor)
+    else:
+        verified=trusted_attestation(db,req,now)
+        review(db,rid,'accept',verified['existing'],True,now,actor=actor)
 
 def dispatch(db,data,env,secret,request_key,now=None):
     selected=LANG.set(locale(data.get('lang')))
@@ -484,6 +658,10 @@ def _dispatch(db,data,env,secret,request_key,now):
     if family.eligible(db,u):
         people.extend(p for p in family.members(db,owner) if p['active']
                       and family.age(p,family.local_day(db)) is not None and family.age(p,family.local_day(db))<18)
+    # Only the owner's own groups can appear for a delegated adult.
+    # Never include these adults in the children/QR, quota or calendar lists.
+    adults=[p for p in bookings.choices(db,owner) if p['id']!=owner
+            and (family.age(p,family.local_day(db)) or 0)>=18] if (family.age(u,family.local_day(db)) or 0)>=18 else []
     ids=[person['id'] for person in people]
     allowed=','.join('?' for _ in ids)
     if op=='calendar':
@@ -497,14 +675,17 @@ def _dispatch(db,data,env,secret,request_key,now):
         if not row:raise ValueError('Ce calendrier n’est pas disponible depuis votre espace.')
         return {'ics':b64encode(ics(event(db,row))).decode('ascii')}
     if op=='overview':
+        delegated=[p['id'] for p in adults]
+        adult_placeholders=','.join('?' for _ in delegated) or 'NULL'
         rows=db.execute('''SELECT b.external_uuid,b.user_id,p.first_name,p.last_name,b.status,b.group_uuid,s.title,s.service_date,s.information_url,
             s.start_time,s.end_time,g.owner_id,sl.starts_at,sl.ends_at
             FROM animation_bookings b JOIN fablab_services s ON s.id=b.service_id
             JOIN users p ON p.id=b.user_id
             LEFT JOIN family_booking_groups g ON g.group_uuid=b.group_uuid
             LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid AND sl.service_id=s.id
-            WHERE b.environment=? AND b.user_id IN ('''+allowed+''')
-            ORDER BY s.service_date DESC,b.created_at DESC LIMIT 100''',(env,*ids)).fetchall()
+            WHERE b.environment=? AND (b.user_id IN ('''+allowed+''') OR
+                (g.owner_id=? AND b.user_id IN ('''+adult_placeholders+''')))
+            ORDER BY s.service_date DESC,b.created_at DESC LIMIT 100''',(env,*ids,owner,*delegated)).fetchall()
         local_date=family.local_day(db).isoformat()
         expires=db.execute('SELECT expires FROM online_sessions WHERE browser=?',(browser,)).fetchone()[0]
         zone=ZoneInfo(family.setting(db,'structure_timezone','Europe/Paris'))
@@ -519,7 +700,7 @@ def _dispatch(db,data,env,secret,request_key,now):
                 hours=f'{start:%H:%M}–{end:%H:%M}'
             return dict(title=row['title'],date=day,person=' '.join((row['first_name'],row['last_name'])).strip(),
                         status=row['status'],hours=hours,information_url=optional_url(row['information_url']),
-                        calendar=row['external_uuid'] if can_export and row['status']=='confirmed' and day>=local_date else None,
+                        calendar=row['external_uuid'] if row['user_id'] in ids and can_export and row['status']=='confirmed' and day>=local_date else None,
                         cancel=row['group_uuid'] if row['owner_id']==owner and day>=local_date and
                         row['status'] in ('confirmed','waitlisted','offer_pending') else None)
         from data_collection import public_options
@@ -529,6 +710,7 @@ def _dispatch(db,data,env,secret,request_key,now):
         return {'session_seconds':max(0,expires-now),'today':local_date,'autonomy':int(family.setting(db,'family_autonomy_age','15')),'guardian_waitlist':True,
             'collection':collection,
             'can_manage_family':family.eligible(db,u),'me':{k:u[k] for k in ('first_name','last_name','email','phone','phone_country_code','postal_code','city','public_id') if modes.get(k)!='hidden'},
+            'booking_adults':[{k:p[k] for k in ('id','first_name','last_name')} for p in adults],
             'people':[{k:p[k] for k in ('id','first_name','last_name','public_id')} for p in people],
             'reservations':[summarize(r) for r in rows],
             'booking_quota':quota_overview(db,people,env,datetime.fromtimestamp(now,timezone.utc))}
@@ -585,7 +767,7 @@ def _dispatch(db,data,env,secret,request_key,now):
     if op=='reserve':
         ids=data.get('participants')
         if (data.get('consent') is not True or not isinstance(ids,list) or not 1<=len(ids)<=20
-                or any(type(i) is not int or i not in {p['id'] for p in people} for i in ids)):
+                or any(type(i) is not int or i not in {p['id'] for p in (*people,*adults)} for i in ids)):
             raise ValueError('Sélectionnez les participants et confirmez le nombre de places.')
         sid,slot=data.get('service_id'),data.get('slot_uuid')
         if type(sid) is not int or not 0<sid<2**63 or (slot is not None and (not isinstance(slot,str) or len(slot)>64)):

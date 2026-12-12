@@ -86,6 +86,20 @@ def register(application,a):
     @bp.route('/admin/facturation/clients/nouveau',methods=['GET','POST'])
     def new():
         db=guard();values={}
+        structure_id=request.args.get('structure',type=int)
+        structure=None
+        if structure_id is not None:
+            modules=a.load_modules(db)
+            if not (modules['activities'] and modules['accompaniments']):abort(404)
+            from accompaniments import CLIENT_TYPES,structure_reference
+            structure=db.execute('SELECT * FROM support_structures WHERE id=?',(structure_id,)).fetchone()
+            if not structure or structure['billing_client_id'] is not None:abort(404)
+            structure=structure_reference(db,structure,details=True)
+            category=next((key for key,kind in CLIENT_TYPES.items() if kind==structure['type_key']),None)
+            values=dict(client_contact=structure['contact'],client_structure=structure['name'],
+                address_line=structure['address'],postal_code=structure['postal'],city=structure['city'],
+                email=structure.get('email',''),phone=structure.get('phone',''),
+                client_category=category if any(r['category_key']==category and r['active'] for r in registry(db)) else '')
         if request.method=='POST':
             require_csrf();values,errors=a.parse_billing_client_form(request.form)
             try:
@@ -100,13 +114,20 @@ def register(application,a):
                     db.execute('BEGIN IMMEDIATE')
                     if db.execute('SELECT 1 FROM billing_clients WHERE contact_name_normalized=?',(a.normalize_text_key(values.get('client_contact')),)).fetchone():
                         raise ValueError('Ce client vient d’être créé : utilisez sa fiche existante.')
-                    a.upsert_billing_client(db,values)
+                    key=a.upsert_billing_client(db,values)
+                    if structure is not None:
+                        matched=db.execute('''UPDATE support_structures SET billing_client_id=?,revision=revision+1
+                            WHERE id=? AND billing_client_id IS NULL AND revision=?''',(key,structure_id,structure['revision']))
+                        if matched.rowcount!=1:raise ValueError('La structure a déjà une référence.')
+                        db.execute('INSERT INTO support_client_references VALUES(?,?,?)',(structure_id,key,1))
                     db.commit()
                     flash('Fiche client créée, sans contrat ni droit automatique.','success')
+                    if structure is not None:
+                        return redirect(url_for('accompaniments.structure',key=structure_id))
                     return redirect(url_for('admin_billing',_anchor='annuaire-clients'))
                 except (sqlite3.IntegrityError,ValueError):
                     db.rollback();errors.append('Ce client vient d’être créé : utilisez sa fiche existante.')
             for error in errors:flash(error,'error')
-            return render_template('billing_client_form.html',client=None,values=values),400
-        return render_template('billing_client_form.html',client=None,values=values)
+            return render_template('billing_client_form.html',client=None,values=values,from_support=structure),400
+        return render_template('billing_client_form.html',client=None,values=values,from_support=structure)
     application.register_blueprint(bp)

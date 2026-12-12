@@ -20,7 +20,12 @@
     {% block page_scripts %}{% endblock %}
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
     <script src="{{ url_for('static', filename='evolution.js') }}" defer></script>
-    {% if kiosk_audio %}<script type="application/json" id="kiosk-audio">{{ dict(kiosk_audio,token=kiosk_action)|tojson }}</script><script src="{{ url_for('static',filename='kiosk-voice.js') }}" defer></script><script src="{{ url_for('static',filename='kiosk-sound.js') }}" defer></script>{% endif %}
+    {% if kiosk_audio %}<script type="application/json" id="kiosk-audio">{{ dict(kiosk_audio,token=kiosk_action,custom_countdown=(imported_kiosk_theme.countdown_sound|default('') if imported_kiosk_theme else ''),countdown_steps=(imported_kiosk_theme.countdown_steps|default([]) if imported_kiosk_theme else []))|tojson }}</script><script src="{{ url_for('static',filename='kiosk-voice.js') }}" defer></script><script src="{{ url_for('static',filename='kiosk-sound.js') }}" defer></script>{% endif %}
+    {% if request.endpoint in ('index','identification') %}
+    <link rel="stylesheet" href="{{ url_for('static',filename='kiosk-themes.css') }}">
+    {% if imported_kiosk_theme %}<script type="application/json" id="ofl-imported-kiosk-theme">{{ {'config':imported_kiosk_theme,'motion':imported_kiosk_motion,'screen':'home' if request.endpoint=='index' else 'identify'}|tojson }}</script>{% endif %}
+    <script src="{{ url_for('static',filename='kiosk-themes.js') }}" defer></script>
+    {% endif %}
     <link rel="stylesheet" href="{{ url_for('static',filename='memberships.css') }}">
     <link rel="stylesheet" href="{{ url_for('static',filename='v214.css') }}">
     <link rel="stylesheet" href="{{ url_for('static',filename='v215.css') }}">
@@ -91,7 +96,7 @@
     {% if admin_access_role in ('admin','moderator') and request.path.startswith('/admin') %}
     <dialog class="v215-search-dialog" data-admin-search data-url="{{ url_for('v215.search') }}" data-csrf="{{ evolution_csrf }}" aria-labelledby="v215-search-title">
       <div class="dialog-heading"><h2 id="v215-search-title">Rechercher</h2><button type="button" class="admin-button secondary compact" data-admin-search-close>Fermer</button></div>
-      <label for="v219-admin-query" class="v219-search-label">Usager, ressource, animation ou dossier</label>
+      <label for="v219-admin-query" class="v219-search-label">Usager, ressource, animation, dossier ou réglage</label>
       <div class="v219-search-input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="v219-admin-query" type="search" autocomplete="off" maxlength="80" data-admin-search-input></div>
       <div data-admin-search-results role="region" aria-label="Résultats de recherche"></div><p data-admin-search-message role="status">Saisissez au moins deux caractères.</p>
     </dialog><script src="{{ url_for('static',filename='admin-search.js') }}" defer></script>

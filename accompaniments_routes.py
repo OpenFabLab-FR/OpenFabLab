@@ -24,11 +24,15 @@ DIFFUSION_METRICS=(('structures','Structures avec échange'),('businesses','Fich
          ('done','Projets terminés dans la période'),('minutes','Minutes renseignées'),('located','Communes identifiées'))
 METRICS=(('structures','Structures accompagnées'),('businesses','Dont entreprises'),
          ('received','Sollicitations reçues'),('helped','Projets accompagnés'))
+DASHBOARD_METRICS=(('received','Sollicitations reçues'),('structures','Structures accompagnées'),
+                   ('exchanges','Échanges'),('ongoing','Projets en cours'))
 DEFINITIONS={
     'structures':'Fiches distinctes ayant eu un échange sur la période, même sans projet.',
     'businesses':'Établissements accompagnés classés comme entreprises, pas sociétés mères.',
     'received':'Demandes reçues, sans compter les réponses et suivis.',
     'helped':'Projets associés à un échange sur la période, même s’ils ont commencé avant.',
+    'exchanges':'Tous les échanges enregistrés sur la période, y compris les suivis.',
+    'ongoing':'Projets dont l’état actuel est En cours, à distinguer du nombre accompagné sur la période.',
 }
 SCOPES={'main':'Territoire principal','partner':'Territoires partenaires','other':'Autres territoires','unknown':'Commune non résolue'}
 
@@ -52,6 +56,7 @@ def register(application,a):
         db=a['get_database']()
         return render_template('accompaniments.html',view=view,title=TITLE,taxonomy=core.taxonomy(db),
             project_states=core.PROJECT_STATES,directions=core.DIRECTIONS,scopes=SCOPES,metrics=METRICS,
+            dashboard_metrics=DASHBOARD_METRICS,
             diffusion_metrics=DIFFUSION_METRICS,definitions=DEFINITIONS,
             show_duration=setting(db,'support_show_duration','0')=='1',
             aggregate_mcp=setting(db,'support_mcp_aggregate','0')=='1',
@@ -135,33 +140,49 @@ def register(application,a):
     def directory():
         db=a['get_database']()
         query=request.args.get('q','')[:120];kind=request.args.get('type','')
-        return page('directory',items=reporting.directory(db,query,kind),query=query,type_filter=kind)
+        return page('directory',items=reporting.directory(db,query,kind,history=True),query=query,type_filter=kind)
 
     def get(db,table,key):
         try:return core.row(db,table,key)
         except LookupError:abort(404)
 
     def exchanges(db, field, key, no_project=False):
-        return db.execute(f"""SELECT e.*,t.name AS channel_name,p.title AS project_title
+        return db.execute(f"""SELECT e.*,x.summary,f.task,f.due,f.done,t.name AS channel_name,p.title AS project_title
             FROM support_exchanges e JOIN support_taxonomy t ON t.key=e.channel_key
+            LEFT JOIN support_exchange_details x ON x.exchange_id=e.id
+            LEFT JOIN support_followups f ON f.exchange_id=e.id
             LEFT JOIN support_projects p ON p.id=e.project_id WHERE e.{field}=?
             AND (?=0 OR e.project_id IS NULL) ORDER BY e.exchanged_on DESC,e.id DESC""",(key,int(no_project))).fetchall()
 
     @bp.get(BASE+'/structure/<int:key>')
     def structure(key):
-        db=a['get_database']();item=dict(get(db,'structures',key))
+        db=a['get_database']();item=core.structure_reference(db,get(db,'structures',key),details=True)
         reporting.geographies(db,[item])
         without=request.args.get('sans_projet')=='1'
         history=exchanges(db,'structure_id',key,without)
         related=db.execute('''SELECT p.*,(SELECT COUNT(*) FROM support_exchanges e WHERE e.project_id=p.id) AS exchanges
             FROM support_projects p WHERE structure_id=? ORDER BY started_on DESC,id DESC''',(key,)).fetchall()
-        return page('structure',item=item,history=history,projects=related,without=without)
+        billing=a['load_modules'](db)['billing']
+        dossiers=db.execute("""SELECT id,title,quote_number,invoice_number FROM billing_records
+            WHERE client_id=? ORDER BY quote_date DESC,id DESC""",(item['billing_client_id'],)).fetchall() if billing and item['billing_client_id'] else ()
+        total,received=db.execute("""SELECT count(*),count(CASE WHEN direction='received' THEN 1 END)
+            FROM support_exchanges WHERE structure_id=?""",(key,)).fetchone()
+        ongoing=sum(p['state']=='ongoing' for p in related)
+        structure_metrics=((received,'Sollicitation' if received==1 else 'Sollicitations'),
+                           (total,'Échange' if total==1 else 'Échanges'),
+                           (ongoing,'Projet en cours' if ongoing==1 else 'Projets en cours'))
+        return page('structure',item=item,history=history,projects=related,without=without,billing=billing,
+                    dossiers=dossiers,structure_metrics=structure_metrics)
 
     @bp.route(BASE+'/structure/nouvelle',methods=['GET','POST'])
     @bp.route(BASE+'/structure/<int:key>/modifier',methods=['GET','POST'])
     def edit_structure(key=None):
         db=a['get_database']()
         current=dict(get(db,'structures',key)) if key is not None else {}
+        shared=core.structure_reference(db,current,details=True) if current else {}
+        if current:
+            local_channels=db.execute('SELECT email,phone FROM support_structure_details WHERE structure_id=?',(key,)).fetchone()
+            if local_channels:current.update(dict(local_channels))
         clients=[]
         if a['load_modules'](db)['billing']:
             clients=db.execute("""SELECT id,structure_name,city,postal_code FROM billing_clients
@@ -172,14 +193,62 @@ def register(application,a):
             if not clients:
                 # Preserve a link even when billing is disabled.
                 values['billing_client_id']=current.get('billing_client_id')
+            if shared.get('linked'):
+                values.pop('email',None);values.pop('phone',None)
+                for field in ('name','type_key','contact','billing_client_id'):
+                    values[field]=current[field]
+                if request.form.get('separate_address')!='1':
+                    for field in ('city','postal','address','commune_code','lat','lon'):
+                        values[field]=current[field]
+                    if setting(db,'support_precise_locations','0')!='1':
+                        values.pop('lat',None);values.pop('lon',None)
+                    elif current['lat'] is not None:values['verified_site']='1'
             try:
-                with transaction(db):saved=core.save_structure(db,values,key)
+                with transaction(db):
+                    distinct=request.form.get('separate_address')=='1'
+                    billing_id=core.number(values.get('billing_client_id'))
+                    if distinct and billing_id and not any(str(values.get(field) or '').strip() for field in core.ADDRESS_FIELDS):
+                        raise ValueError('Renseignez l’adresse professionnelle distincte ou utilisez les coordonnées communes.')
+                    saved=core.save_structure(db,values,key)
+                    new_link=billing_id and billing_id!=current.get('billing_client_id')
+                    resolved=core.structure_reference(db,get(db,'structures',saved),details=True) if new_link else shared
+                    if new_link and not resolved.get('reference_conflicts'):
+                        db.execute('INSERT INTO support_client_references(structure_id,client_id,separate_address) VALUES (?,?,?)',
+                                   (saved,billing_id,int(distinct)))
+                    elif request.form.get('share_reference')=='1':
+                        if not clients or not key or not core.number(values.get('billing_client_id')):
+                            raise ValueError('Sélectionnez une fiche client à partager.')
+                        if current.get('billing_client_id') and current['billing_client_id']!=core.number(values['billing_client_id']):
+                            raise ValueError('Vérifiez séparément le changement de fiche client.')
+                        db.execute("""INSERT INTO support_client_references VALUES(?,?,?)
+                            ON CONFLICT(structure_id) DO UPDATE SET separate_address=excluded.separate_address""",
+                            (saved,billing_id,int(distinct)))
+                    elif shared.get('shared') and clients:
+                        db.execute('UPDATE support_client_references SET separate_address=? WHERE structure_id=?',
+                                   (int(distinct),saved))
             except ValueError as exc:
-                return page('edit_structure',key=key,values=values,clients=clients,error=str(exc)),400
+                return page('edit_structure',key=key,values=values,clients=clients,reference=shared,error=str(exc)),400
             if request.form.get('then')=='exchange':
                 return redirect(url_for('accompaniments.exchange',structure_id=saved))
             return redirect(url_for('accompaniments.structure',key=saved))
-        return page('edit_structure',key=key,values=current,clients=clients)
+        return page('edit_structure',key=key,values=current,clients=clients,reference=shared)
+
+    @bp.get(BASE+'/structures/suggestions')
+    def suggestions():
+        from participant_search import normalized
+        db=a['get_database']()
+        needle=normalized(request.args.get('q','')[:120])
+        if len(needle)<2:return jsonify(items=[])
+        found=[]
+        for item in reporting.directory(db,needle):
+            found.append(dict(key='s:'+str(item['id']),name=item['name'],city=item['city'],postal=item['postal'],
+                              kind=t(item['type_name']),source=t('Accompagnements')))
+        if a['load_modules'](db)['billing']:
+            for item in core.available_billing_clients(db,needle):
+                found.append(dict(key='c:'+str(item['id']),name=item['structure_name'],city=item['city'],
+                    postal=item['postal_code'],kind=t(item['category'] or 'Non renseigné'),source=t('Facturation')))
+        found.sort(key=lambda item:(not normalized(item['name']).startswith(needle),normalized(item['name']),item['city'],item['key']))
+        return jsonify(items=found[:12])
 
     @bp.get(BASE+'/communes')
     def communes():
@@ -205,7 +274,7 @@ def register(application,a):
             with transaction(db):
                 previous=db.execute('SELECT content_hash,structure_id FROM support_structure_requests WHERE request_key=?',(request_key,)).fetchone()
                 if previous and previous['content_hash']!=content:raise ValueError('Cette demande a déjà été utilisée.')
-                saved=previous['structure_id'] if previous else core.save_structure(db,values)
+                saved=previous['structure_id'] if previous else core.explicit_new_structure(db,values)
                 if not previous:db.execute('INSERT INTO support_structure_requests VALUES(?,?,?)',(request_key,content,saved))
             item=get(db,'structures',saved)
             return jsonify(id=saved,name=item['name'],city=item['city'])
@@ -217,9 +286,18 @@ def register(application,a):
         db=a['get_database']()
         values=dict(get(db,'exchanges',key)) if key is not None else dict(
             structure_id=request.args.get('structure_id',type=int),exchanged_on=local_day(db).isoformat(),
-            channel_key='',direction='received')
+            channel_key='',direction='unclassified')
+        if key:
+            row=db.execute('SELECT summary FROM support_exchange_details WHERE exchange_id=?',(key,)).fetchone()
+            values['summary']=row[0] if row else ''
+            follow=db.execute('SELECT task AS next_action,due,done FROM support_followups WHERE exchange_id=?',(key,)).fetchone()
+            if follow:values.update(dict(follow))
         if not key and request.args.get('projet')=='1':values['project_open']=True
-        options=reporting.directory(db)
+        if not key and (selected_project:=request.args.get('project_id',type=int)):
+            project=get(db,'projects',selected_project)
+            if project['structure_id']!=values['structure_id']:abort(404)
+            values['project_id']=selected_project
+        chosen_structure=core.structure_reference(db,get(db,'structures',values['structure_id'])) if values.get('structure_id') else None
         projects=db.execute('SELECT id,structure_id,title FROM support_projects ORDER BY title COLLATE NOCASE').fetchall()
         staff=db.execute("""SELECT id,first_name,last_name FROM users WHERE
             (active=1 AND category IN ('volunteer','voluntary','fabmanager','staff','intern')) OR id=?
@@ -228,26 +306,50 @@ def register(application,a):
         if request.method=='POST':
             require_csrf()
             values=values|request.form.to_dict()
+            values['done']=request.form.get('done','')
+            values['project_open']=values.get('project_id')=='new'
             for name in ('structure_id','project_id','staff_id'):
                 raw=values.get(name)
                 values[name]=int(raw) if raw and str(raw).isdecimal() and len(str(raw))<11 else None
             categories=request.form.getlist('categories')
             try:
                 with transaction(db):
+                    if values['project_open']:core.field(values,'new_project',180,True)
+                    if not key:
+                        client=core.number(request.form.get('client_ref'))
+                        wants_new=request.form.get('structure_source')=='new'
+                        if sum(map(bool,(values['structure_id'],client,wants_new)))!=1:
+                            raise ValueError('Choisissez ou ajoutez une seule structure.')
+                        if client:
+                            if not a['load_modules'](db)['billing']:abort(404)
+                            values['structure_id']=core.use_client(db,client)
+                        elif wants_new:
+                            values['structure_id']=core.explicit_new_structure(db,{field:request.form.get('quick_'+field)
+                                for field in ('name','type_key','city','postal')})
                     if setting(db,'support_show_duration','0')!='1':
                         values['minutes']=get(db,'exchanges',key)['minutes'] if key else None
                     saved=core.save_exchange(db,values,key,categories)
                     sid=get(db,'exchanges',saved)['structure_id']
                 return redirect(url_for('accompaniments.structure',key=sid,_anchor=f'echange-{saved}'))
             except (ValueError,LookupError) as exc:
-                return page('exchange',values=values,options=options,key=key,projects=projects,
+                if not key:
+                    raw=request.form.get('structure_id','')
+                    values['structure_id']=int(raw) if raw.isdecimal() and len(raw)<11 else None
+                    if values['structure_id']:
+                        saved_parent=db.execute('SELECT * FROM support_structures WHERE id=?',(values['structure_id'],)).fetchone()
+                        chosen_structure=core.structure_reference(db,saved_parent) if saved_parent else None
+                    elif values.get('client_ref') and str(values['client_ref']).isdecimal() and len(str(values['client_ref']))<11 and a['load_modules'](db)['billing']:
+                        client=db.execute('SELECT structure_name AS name,city FROM billing_clients WHERE id=?',
+                                          (int(values['client_ref']),)).fetchone()
+                        chosen_structure=dict(client) if client else None
+                return page('exchange',values=values,chosen_structure=chosen_structure,key=key,projects=projects,
                             staff=staff,categories=categories,error=str(exc)),400
-        return page('exchange',values=values,options=options,key=key,projects=projects,staff=staff,categories=categories)
+        return page('exchange',values=values,chosen_structure=chosen_structure,key=key,projects=projects,staff=staff,categories=categories)
 
     @bp.route(BASE+'/structure/<int:structure_id>/projet/nouveau',methods=['GET','POST'])
     @bp.route(BASE+'/structure/<int:structure_id>/projet/<int:key>',methods=['GET','POST'])
     def project_view(structure_id,key=None):
-        db=a['get_database']();parent=get(db,'structures',structure_id)
+        db=a['get_database']();parent=core.structure_reference(db,get(db,'structures',structure_id))
         values=dict(get(db,'projects',key)) if key else dict(started_on=local_day(db).isoformat(),state='ongoing')
         if key and values['structure_id']!=structure_id:abort(404)
         attach=request.args.get('echange',type=int) if not key else None
@@ -302,7 +404,7 @@ def register(application,a):
         if kind not in core.TAXONOMIES:kind='category'
         archived=request.values.get('archived')=='1'
         def editor(error=None):
-            options=core.taxonomy(db)[kind]
+            options=[item for item in core.taxonomy(db)[kind] if not item.get('suggested')]
             counts={o['key']:core.taxonomy_uses(db,o['key'],kind) for o in options}
             publication=db.execute('SELECT through FROM support_mcp_releases WHERE year=?',(local_day(db).year,)).fetchone()
             return page('settings',kind=kind,archived=archived,options=options,counts=counts,error=error,

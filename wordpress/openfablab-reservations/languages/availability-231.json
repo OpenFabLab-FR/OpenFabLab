@@ -1,0 +1,50 @@
+{
+  "en": {
+    "Disponible": "Available",
+    "Communication interrompue": "Connection interrupted",
+    "Maintenance automatique": "Automatic maintenance",
+    "Rétablissement en cours": "Recovery in progress",
+    "Maintenance manuelle": "Manual maintenance",
+    "Dernière communication valide": "Last valid communication",
+    "Gérer automatiquement la disponibilité des services": "Manage service availability automatically",
+    "Le mode automatique nécessite OpenFabLab 2.31 et un catalogue Normal actualisé au moins toutes les 15 minutes.": "Automatic mode requires OpenFabLab 2.31 and a live catalogue refreshed at least every 15 minutes.",
+    "Activer la maintenance après une interruption de": "Activate maintenance following an interruption of",
+    "Rétablir les services après une connexion stable de": "Restore services after a stable connection of"
+  },
+  "de": {
+    "Disponible": "Verfügbar",
+    "Communication interrompue": "Verbindung unterbrochen",
+    "Maintenance automatique": "Automatische Wartung",
+    "Rétablissement en cours": "Wiederherstellung läuft",
+    "Maintenance manuelle": "Manuelle Wartung",
+    "Dernière communication valide": "Letzte gültige Kommunikation",
+    "Gérer automatiquement la disponibilité des services": "Dienstverfügbarkeit automatisch verwalten",
+    "Le mode automatique nécessite OpenFabLab 2.31 et un catalogue Normal actualisé au moins toutes les 15 minutes.": "Der automatische Modus benötigt OpenFabLab 2.31 und einen Produktivkatalog, der mindestens alle 15 Minuten aktualisiert wird.",
+    "Activer la maintenance après une interruption de": "Wartung aktivieren nach einer Unterbrechung von",
+    "Rétablir les services après une connexion stable de": "Dienste nach stabiler Verbindung wiederherstellen nach"
+  },
+  "es": {
+    "Disponible": "Disponible",
+    "Communication interrompue": "Conexión interrumpida",
+    "Maintenance automatique": "Mantenimiento automático",
+    "Rétablissement en cours": "Restablecimiento en curso",
+    "Maintenance manuelle": "Mantenimiento manual",
+    "Dernière communication valide": "Última comunicación válida",
+    "Gérer automatiquement la disponibilité des services": "Gestionar automáticamente la disponibilidad de los servicios",
+    "Le mode automatique nécessite OpenFabLab 2.31 et un catalogue Normal actualisé au moins toutes les 15 minutes.": "El modo automático requiere OpenFabLab 2.31 y un catálogo de producción actualizado al menos cada 15 minutos.",
+    "Activer la maintenance après une interruption de": "Activar el mantenimiento tras una interrupción de",
+    "Rétablir les services après une connexion stable de": "Restablecer los servicios tras una conexión estable de"
+  },
+  "fi": {
+    "Disponible": "Käytettävissä",
+    "Communication interrompue": "Yhteys katkennut",
+    "Maintenance automatique": "Automaattinen huoltotila",
+    "Rétablissement en cours": "Palautus käynnissä",
+    "Maintenance manuelle": "Manuaalinen huoltotila",
+    "Dernière communication valide": "Viimeinen hyväksytty yhteys",
+    "Gérer automatiquement la disponibilité des services": "Hallitse palvelujen saatavuutta automaattisesti",
+    "Le mode automatique nécessite OpenFabLab 2.31 et un catalogue Normal actualisé au moins toutes les 15 minutes.": "Automaattitila vaatii OpenFabLab 2.31:n ja vähintään 15 minuutin välein päivittyvän tuotantoluettelon.",
+    "Activer la maintenance après une interruption de": "Siirry huoltotilaan, kun katkos on kestänyt",
+    "Rétablir les services après une connexion stable de": "Avaa palvelut, kun yhteys on ollut vakaa"
+  }
+}

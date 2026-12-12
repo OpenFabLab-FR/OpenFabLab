@@ -3,7 +3,25 @@
  const dialog=document.querySelector('[data-admin-search]');if(!dialog)return;
  const input=dialog.querySelector('input'),results=dialog.querySelector('[data-admin-search-results]'),message=dialog.querySelector('[data-admin-search-message]');
  const t=text=>window.OFLTranslate?.(text)||text;
+ function reveal(){
+  const target=document.getElementById(location.hash.slice(1));
+  if(!target||!location.pathname.startsWith(adminRoot))return;
+  for(let parent=target;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+  if(!target.matches('input,button,select,textarea,a,[tabindex]'))target.tabIndex=-1;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'center'});
+ }
  const adminRoot=new URL(dialog.dataset.url,location.href).pathname.replace(/recherche$/,'');
+ if(document.body.classList.contains('settings-page')||location.pathname.includes('/reglages/')){
+  window.addEventListener('hashchange',reveal);
+  if(location.hash)requestAnimationFrame(reveal);
+ }
+ results.addEventListener('click',event=>{
+  const link=event.target.closest('a');
+  if(!link||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  close();
+  if(link.href===location.href)requestAnimationFrame(reveal);
+ });
  let controller=null,timer=null,revision=0,returnFocus=null;
  function open(){document.querySelectorAll('.ui-language-menu[open]').forEach(menu=>menu.open=false);if(!dialog.open){returnFocus=document.activeElement;dialog.showModal();}input.focus();}
  function close(){dialog.close();}

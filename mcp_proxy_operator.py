@@ -25,7 +25,7 @@ class OperatorRefusal(ValueError):
 def require_agent_idle(request):
     try:value=request('status')
     except Exception:raise OperatorRefusal('PROXY_AGENT_INDISPONIBLE') from None
-    if value.get('agent_version')!='1.2':
+    if value.get('agent_version') not in ('1.2','1.3'):
         raise OperatorRefusal('PROXY_VERSION_AGENT_INATTENDUE')
     if value.get('recovery_required') or (value.get('phase')!='idle' and value.get('result') not in SAFE_STATUS):
         raise OperatorRefusal('PROXY_OTA_EN_COURS_OU_PREPAREE')

@@ -1,11 +1,14 @@
 # Première activation de l’agent OpenFabLab
 
-**Kit facultatif pour OpenFabLab 2.16.0.** Il ne migre pas la base et n’installe pas l’application.
-Utilisez-le uniquement sur OpenFabLab 2.16.0 en état de marche, SQLite 28,
+**Kit facultatif pour OpenFabLab 2.37 : diffusion différée.** Cette documentation technique ne vaut pas autorisation d’activation. Il ne migre pas la base et n’installe pas l’application.
+Utilisez-le uniquement sur OpenFabLab 2.37 en état de marche, SQLite 35,
 sans agent connecté. Un agent compatible déjà installé n’est pas réinstallé.
-Le kit embarque l’agent **1.1.0** ; son protocole local reste en version 1,
-distincte du numéro d’OpenFabLab. Un ancien agent compatible peut ne pas
-renvoyer de numéro de version : sa connexion et sa capacité ZIP restent visibles.
+Le kit embarque l’agent **1.3** ; son protocole local reste en version 1,
+distincte du niveau 2 du manifeste ZIP. Ce kit ne doit ni remplacer un agent
+déjà opérationnel ni servir à récupérer une mise à jour en échec.
+La validation de la cible et de l’archive est testée localement. Le contrôle
+sur un Docker Compose isolé, puis la recette de la première activation, restent
+nécessaires avant toute installation réelle de ce kit privé.
 
 L’agent est facultatif et privilégié. Son socket Docker n’est jamais monté
 dans le service web : seuls le socket Unix de l’agent et son jeton sont
@@ -38,12 +41,12 @@ rapport précédent :
 
 ```sh
 bash ./activate.sh "$ZIP_APP" "$PROJET" "$SAUVEGARDES" "$AGENT" \
-  "$DOCKER_CLI" "$COMPOSE_CLI" "$IMAGE_WEB" --check "$SHA_ZIP_APP" 2.16.0
+  "$DOCKER_CLI" "$COMPOSE_CLI" "$IMAGE_WEB" --check "$SHA_ZIP_APP" 2.37
 bash ./activate.sh "$ZIP_APP" "$PROJET" "$SAUVEGARDES" "$AGENT" \
-  "$DOCKER_CLI" "$COMPOSE_CLI" "$IMAGE_WEB" --prepare "$SHA_ZIP_APP" 2.16.0
+  "$DOCKER_CLI" "$COMPOSE_CLI" "$IMAGE_WEB" --prepare "$SHA_ZIP_APP" 2.37
 bash ./activate.sh "$ZIP_APP" "$PROJET" "$SAUVEGARDES" "$AGENT" \
-  "$DOCKER_CLI" "$COMPOSE_CLI" "$IMAGE_WEB" --install "$SHA_ZIP_APP" 2.16.0 \
-  --confirm AUTHORIZE-LOCAL-AGENT-2.16.0
+  "$DOCKER_CLI" "$COMPOSE_CLI" "$IMAGE_WEB" --install "$SHA_ZIP_APP" 2.37 \
+  --confirm AUTHORIZE-LOCAL-AGENT-2.37
 ```
 
 `--check` vérifie les capacités, le runtime en cours, SQLite, les montages,
@@ -58,7 +61,7 @@ réécrire Compose ni relancer l’installation après un arrêt. Voir le guide
 `docs/update-agent.md` de l’application pour le diagnostic hors interface.
 
 La validation locale ne certifie pas Container Manager ni tous les modèles
-Synology ou Raspberry Pi. La V2.16.0 doit encore passer `--check` et
+Synology ou Raspberry Pi. La V2.37 doit encore passer `--check` et
 `--prepare` sur le serveur concerné avant d’envisager l’activation.
 
 Une future mise à niveau de l’agent lui-même exige une procédure locale

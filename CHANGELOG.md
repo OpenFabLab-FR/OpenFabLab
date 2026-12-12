@@ -1,6 +1,66 @@
 # Historique des versions
 
-## 2.30 — stable
+## 2.37 — stable publique
+
+- Graphiques de présence par quart d’heure, valeurs d’arrivées séparées, horaires habituels ou complets, échelles et records. Précision des âges repliée.
+- Familles : un membre, deux autorisations indépendantes. Chronologie et césures du calendrier ajustées. Cinq langues.
+- Guides actualisés, crédits artistiques, kit facultatif de première activation 1.3 différé. SQLite 35 inchangé ; Reservations 2.36 conservé.
+- [Bilan cumulé depuis la 2.30](docs/version-2.37.md). Seul schéma source OTA : 35. 2.30 → 2.37 non testé et non accepté.
+
+Les entrées 2.31 à 2.36 retracent les étapes privées comprises dans cette publication, sans diffusion intermédiaire.
+
+## 2.36 — RC1 privée
+
+- Recherche des réglages, calendrier, statistiques et analyse individuelle ; séries de présence et d’arrivées indépendantes.
+- Autorisations de réservation réciproques explicites entre adultes, WordPress Reservations 2.36.
+- Relances internes, préparation des animations, révision des préférences et diagnostic MCP. SQLite 35, migration additive depuis 34. Première activation locale : prise en charge du manifeste 2.36.
+- [Notes détaillées](docs/version-2.36.md). La migration directe depuis OpenFabLab V2.30 vers V2.36 n'a pas été testée. La qualification de cette version porte sur une installation neuve et sur la mise à jour depuis la V2.35.
+
+## 2.35 — RC1 privée
+
+- Profil Gestion : lecture et sauvegarde des mêmes octets, depuis un descripteur contrôlé. Un dossier SQLite Linux appartenant à un opérateur distinct de root reste refusé sans autorisation locale explicite et liée au volume.
+- Sauvegardes : le profil valide reste dans les ZIP privés complets, mais son autorisation de volume reste locale. Ni profil ni autorisation dans une copie neutralisée. SQLite seul, agent OTA, WordPress et transport MCP inchangés.
+- Formulaire familial administratif : la fiche en cours d’édition n’est plus proposée ni réaffichée comme son propre responsable. Aucun changement de modèle ni de permissions.
+
+## 2.34 — RC1 privée
+
+- Gestion MCP : l’opérateur peut provisionner le profil administratif dans le stockage privé à côté de SQLite, sans modifier l’environnement Docker. Le profil historique par variables reste accepté ; la présence des deux formes ou un fichier non sûr bloque l’émission et le renouvellement, sans changer l’accès MCP.
+- Sauvegardes privées : le profil valide est conservé dans les sauvegardes complètes. Les copies neutralisées l’excluent, y compris lors de la restauration d’une sauvegarde complète dans une instance de test.
+- Mise à jour directe depuis la 2.33 : SQLite 34, agent OTA 1.3, protocole local 1 et WordPress Reservations 2.31 inchangés. Aucun nouvel outil MCP.
+
+## 2.33 — Développement privé
+
+- Comptes en ligne : un téléphone partagé est un indice, pas un identifiant unique. Après vérification, Gestion peut créer une fiche adulte distincte ; une adresse déjà utilisée ou une identité encore ambiguë continue de bloquer la création. Motifs détaillés et comparaison réservés à l’administration, y compris pour les demandes historiques encore valides.
+- MCP : consultation expurgée et traitement distinct des demandes de comptes, avec permissions explicites, approbation par défaut et preuve administrative pour les décisions de création et de rattachement.
+- MCP : un opérateur peut provisionner une entrée HTTPS Gestion dédiée à la création et au renouvellement. Son autorité peut différer de celle du connecteur, dont l’épinglage et le transport restent inchangés. Validation TLS locale ; recette DSM et cloud à faire.
+- Accompagnements : résolution dynamique des coordonnées communes, conservation des conflits historiques et des adresses distinctes, saisie rapide et fiche de suivi réorganisées. Port-Louis et les autres communes déjà renseignées ne sont plus signalés introuvables quand le catalogue les reconnaît.
+- MCP : résumé libre des échanges et réutilisation volontaire des fiches de Facturation sous permission dédiée.
+- Automne : texture de papier maintenue sur les grandes listes de présence, volume des quatre extraits réduit de 4 dB et pied de page Accès usager ramené en bas de l’écran.
+- SQLite 34, agent OTA 1.3 et WordPress Reservations 2.31 inchangés. Aucun paquet final dans ce chantier.
+
+## 2.32 — Préqualification privée
+
+- Apparence : neuf thèmes illustrés par les vrais écrans de la borne, sélecteur d’ambiances, prévisualisation distincte et enregistrement explicite. Les anciens thèmes personnalisés restent compatibles.
+- Automne : position et animation de l’écureuil, feuille, jauge, présence et identification retouchées ; son des pas adouci. Variante importable Automne-Frida 1.1.
+- Sauvegardes automatiques : affichage de la destination accessible, distinction du chemin déclaré sur l’hôte et contrôle de l’écriture sans créer d’archive.
+- Résumé : rangées alignées, activité récente ajustée à l’espace, indicateurs et derniers échanges des Accompagnements.
+- Accompagnements : recherche administrative unifiée, fiche liée à la Facturation sur décision explicite, saisie courte et résumé distinct des champs historiques.
+- MCP : clarification du diagnostic du navigateur et options d’Accompagnements ; aucune modification de confiance, d’émission des jetons ou des permissions.
+- Schéma SQLite 34 par migration additive. Agent 1.3 et plugin WordPress 2.31 inchangés.
+
+## 2.31 — Candidate privée RC2
+
+- Résumé : aperçu de remplissage sur 30 jours civils, chiffres confirmés distincts des propositions et liste repliable.
+- Thèmes : huit intégrés préservés, ambiances configurables et gestion administrative de ZIP déclaratifs privés.
+- WordPress : maintenance automatique facultative, signal du relais métier et commande manuelle REST avec autorisation WordPress séparée.
+- MCP : remplissage opérationnel, état technique et lecture des thèmes avec des permissions distinctes, sans nouveaux droits automatiques.
+- Accès MCP distant facultatif derrière un proxy HTTPS de confiance, avec adresse et filtrage personnalisables ; local uniquement par défaut.
+- Accompagnements par MCP : répertoire, échanges, sollicitations, projets, bilans internes et opérations liées, par permissions distinctes. La synthèse annuelle agrégée garde ses protections.
+- Nouveau thème Automne de Frida, en deux ambiances. Le format de thèmes 2 conserve la compatibilité avec le format 1 et ajoute des scénarios bornés et des sons naturels par seconde.
+- Sélection de l’apparence de la borne et remise en service administrative d’une ressource via MCP, sous droits et approbations explicites.
+- SQLite 33, agent 1.3 et protocole local 1 inchangés. WordPress Reservations 2.31 : archive RC1 inchangée.
+
+## 2.30 — stable publique
 
 - Résumé compact, calendrier hebdomadaire, Accompagnements et Bilans réorganisés.
 - Rayonnement par comptes inscrits ou fréquentation ; exports protégés à partir de trois.

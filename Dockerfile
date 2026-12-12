@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir --disable-pip-version-check -r requirements-nas.t
 COPY app.py billing.py annual_report.py animation_report.py calendar_export.py pin_security.py profile_archive.py reservations_sync.py animation_slots.py branding.py ./
 COPY evolution_schema.py evolution_users.py evolution_routes.py enrollment_privacy.py welcome_mail.py resource_booking.py fablab_calendar.py usability.py ./
 COPY private_backup.py runtime_policy.py ./
+COPY kiosk_themes.py kiosk_theme_routes.py ./
 COPY badge_palette.py ./
 COPY outbound_actions.py outbound_sync.py booking_quota.py ./
 COPY reservation_notifications.py reservation_email_templates.py animation_information.py participant_search.py ./
@@ -33,8 +34,8 @@ COPY v2153_schema.py resource_reports.py admin_activity.py admin_planning.py ./
 COPY maintenance_planning.py ./
 COPY account_schema.py online_accounts.py online_mail.py online_admin.py ./
 COPY data_collection.py ./
-COPY v224_schema.py v228_schema.py v229_schema.py animation_organization.py animation_preparation.py reservation_overview.py activity_metrics.py territory_statistics.py ./
-COPY mcp_224.py ./
+COPY v224_schema.py v228_schema.py v229_schema.py v232_schema.py v236_schema.py animation_organization.py animation_preparation.py reservation_overview.py activity_metrics.py territory_statistics.py ./
+COPY mcp_224.py mcp_231.py ./
 COPY booking_milestones.py ./
 COPY volunteer_statistics.py ./
 COPY accompaniments_schema.py accompaniments.py accompaniments_reporting.py accompaniments_routes.py ./

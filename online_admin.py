@@ -111,6 +111,9 @@ def register(app,api):
                         rid=service.uuid4().hex
                         service.access_audit(db,holder,'claim','revoked','admin',stamp,rid)
                         service.event(db,'access_revoked',rid,'admin',stamp)
+                    elif request.form.get('decision')=='attest':
+                        service.attest_review(db,request.form.get('id'),request.form.get('user_id',type=int),
+                                              request.form.get('checked')=='1',int(time.time()))
                     else:
                         service.review(db,request.form.get('id'),request.form.get('decision'),
                             request.form.get('user_id',type=int),request.form.get('checked')=='1')
@@ -118,6 +121,7 @@ def register(app,api):
             else:
                 flash({'revoke':'Accès en ligne révoqué. La fiche usager et son historique sont conservés.',
                        'accept':'Demande acceptée.','refuse':'Demande refusée.',
+                       'attest':'Vérification enregistrée. La demande peut être traitée par un client MCP autorisé.',
                        'obsolete':'Demande devenue obsolète clôturée. L’accès actif est conservé.'}[request.form['decision']],'success')
             return redirect(url_for('.queue'))
         search_term=request.form.get('q','').strip()[:80] if search else ''
@@ -137,21 +141,17 @@ def register(app,api):
             candidates=service.review_candidates(db,r,lookup) if not lookup or len(lookup)>=2 else []
             matching=service.claim_matches(db,r['email']) if r['kind']=='claim' else []
             known=matching[0] if len(matching)==1 and data.get('_review_reason') not in ('shared','changed') else None
-            reason=service.CLAIM_REASONS.get(data.get('_review_reason'), service.CLAIM_REASONS['old'])
-            if r['kind']=='child':
-                reason='Une fiche enfant similaire a déclenché une vérification du rattachement.' if data.get('_review_reason')=='child_match' else service.CLAIM_REASONS['old']
-            elif r['kind']=='signup':
-                reason={'signup_manual':'Les nouvelles créations de comptes sont validées par l’équipe.',
-                        'signup_conditional':'La demande ne remplit pas toutes les conditions de création automatique.'}.get(data.get('_review_reason'),service.CLAIM_REASONS['old'])
+            diagnostic=service.review_explanation(db,r,now)
             pending.append(dict(id=r['id'],kind=r['kind'],email=r['email'],first=known['first_name'] if known else data.get('first_name',''),
                                 last=known['last_name'] if known else data.get('last_name',''),received=display_time(r['created']),
                                 matching=matching,verified=(r['kind']!='child'),
                                 birth=data.get('birth_date',''),candidates=candidates,
-                                searched=targeted,lookup=lookup,reason=reason,obsolete=bool(service.obsolete_signup(db,r))))
+                                searched=targeted,lookup=lookup,diagnostic=diagnostic,obsolete=bool(service.obsolete_signup(db,r)),
+                                attested=bool(service.trusted_attestation(db,r,now))))
         history=db.execute("""SELECT e.action,e.created_at,e.actor_role,u.id AS user_id,u.first_name,u.last_name,
-            json_extract(e.details_json,'$.kind') AS kind FROM evolution_audit e
+            json_extract(e.details_json,'$.kind') AS kind,json_extract(e.details_json,'$.decision') AS decision FROM evolution_audit e
             LEFT JOIN users u ON CAST(u.id AS TEXT)=e.entity_key
-            WHERE e.entity_type='online_access' ORDER BY e.id DESC LIMIT 40""").fetchall()
+            WHERE e.entity_type='online_access' AND e.action<>'review_attested' ORDER BY e.id DESC LIMIT 40""").fetchall()
         failures=db.execute('SELECT count(*) FROM online_mail WHERE attempts>=4').fetchone()[0]
         return render_template('online_requests.html',pending=pending,failures=failures,
             search=search,search_term=search_term,access_candidates=access_candidates,

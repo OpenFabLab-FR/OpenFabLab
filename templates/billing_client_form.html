@@ -9,6 +9,8 @@
     <p class="eyebrow">Facturation · annuaire des clients</p>
     <h1>{{ 'Modifier la fiche client' if client else 'Créer une fiche client' }}</h1>
     <p>Les nouvelles coordonnées prérempliront les prochains devis. Les documents déjà créés conservent leur contenu historique.</p>
+    {% if from_support %}<p>{{ _('Cette fiche sera rattachée à la structure accompagnée. Son adresse professionnelle reste distincte.') }}</p>{% endif %}
+    {% if support_reference %}<a class="admin-button secondary compact" href="{{ url_for('accompaniments.structure',key=support_reference.structure_id) }}">{{ _('Voir la structure accompagnée') }}</a>{% if support_reference.siret %}<p>SIRET · {{ support_reference.siret }}</p>{% endif %}{% endif %}
 </section>
 
 {% include "_admin_nav.html" %}

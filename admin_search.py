@@ -20,15 +20,8 @@ def search(db,query,role,modules):
     groups=[]
     from flask import has_request_context
     if role=='admin' and has_request_context():
-        from settings_groups import GROUPS
-        from flask import url_for
-        known=[(label,url_for(endpoint)) for _,label,endpoint,_ in GROUPS]
-        known.extend((('Connecteur MCP',url_for('mcp_admin.settings')),
-                      ('Historique MCP',url_for('mcp_admin.history')),
-                      ('Comptes en ligne',url_for('online_admin.settings')),
-                      ('Apparence et affichage',url_for('admin_settings_display'))))
-        q=folded(query)
-        settings_items=[dict(title=label,detail='Réglages',url=url) for label,url in known if q in folded(label)][:8]
+        from settings_groups import search_settings
+        settings_items=search_settings(query,modules)
         if settings_items:groups.append(dict(label='Réglages',kind='settings',items=settings_items))
     deadline=monotonic()+.15
     db.set_progress_handler(lambda:int(monotonic()>deadline),10000)

@@ -7,10 +7,14 @@
   if (!root) return;
   const $ = s => root.querySelector(s), form = $('[data-analysis-form]');
   const make = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
+  const locale = document.documentElement.lang === 'en' ? 'en-GB' : document.documentElement.lang || 'fr';
+  const number = value => value.toLocaleString(locale);
+  const bucket = key => new Date(key + (key.length===7 ? '-01' : '')+'T12:00:00Z').toLocaleDateString(locale,
+    {timeZone:'UTC',year:'numeric',month:'short',day:key.length===7?undefined:'numeric'});
   const duration = n => `${Math.floor(n / 3600)} h ${Math.floor(n % 3600 / 60)} min`;
   const counted = (value, singular, plural) => `${value} ${__oflT_fd3c6007(value === 1 ? singular : plural)}`;
-  const date = value => value ? new Date(value).toLocaleDateString((document.documentElement.lang==='en'?'en-GB':'fr-FR'), {timeZone: timezone}) : __oflT_fd3c6007('Aucune');
-  const time = value => new Date(value).toLocaleTimeString((document.documentElement.lang==='en'?'en-GB':'fr-FR'), {hour:'2-digit',minute:'2-digit',timeZone: timezone});
+  const date = value => value ? new Date(value).toLocaleDateString(locale, {timeZone: timezone}) : __oflT_fd3c6007('Aucune');
+  const time = value => new Date(value).toLocaleTimeString(locale, {hour:'2-digit',minute:'2-digit',timeZone: timezone});
   let timer, searchController, dataController, generation = 0, parameters, cursor, timezone = 'Europe/Paris';
   function status(text) { $('[data-analysis-status]').textContent = text; }
   function metric(parent, label, value, detail = '') { const box = make('article', undefined, 'analysis-metric'+(label===__oflT_fd3c6007('Dernière visite')?' is-date':'')); const number=make('strong',value);number.title=String(value);box.append(make('span',label),number);if(detail)box.append(make('small',detail));parent.append(box); }
@@ -27,7 +31,7 @@
     const query = $('[data-analysis-search]').value.trim();
     $('[data-analysis-results]').replaceChildren();
     form.elements.user_id.value = ''; $('[data-selected-user]').textContent = ''; reset();
-    $('[data-search-note]').textContent = query ? __oflT_fd3c6007("Recherche…") : __oflT_fd3c6007("Saisissez un prénom, un nom ou un identifiant.");
+    $('[data-search-note]').textContent = query ? __oflT_fd3c6007("Recherche…") : '';
     if (!query) return;
     timer = setTimeout(async () => {
       searchController = new AbortController();
@@ -36,7 +40,7 @@
         if (!response.ok) throw new Error(__oflT_fd3c6007("Recherche indisponible."));
         const data = await response.json();
         if ($('[data-analysis-search]').value.trim() !== query || form.elements.mode.value !== 'user') return;
-        data.users.forEach(user => { const button = make('button',`${user.first_name} ${user.last_name} · #${user.public_id}`,'admin-button secondary compact'); button.type = 'button'; button.addEventListener('click',() => { form.elements.user_id.value = user.id; $('[data-selected-user]').textContent = `${user.first_name} ${user.last_name}`; $('[data-analysis-results]').replaceChildren(); status(__oflT_fd3c6007("Usager sélectionné : affichez l’analyse.")); }); $('[data-analysis-results]').append(button); });
+        data.users.forEach(user => { const button = make('button',`${user.first_name} ${user.last_name} · #${user.public_id}`,'admin-button secondary compact'); button.type = 'button'; button.addEventListener('click',() => { form.elements.user_id.value = user.id; $('[data-analysis-search]').value = `${user.first_name} ${user.last_name}`; $('[data-analysis-results]').replaceChildren(); $('[data-search-note]').textContent='';status(''); }); $('[data-analysis-results]').append(button); });
         $('[data-search-note]').textContent = data.more ? __oflT_fd3c6007("Précisez la recherche : 25 résultats affichés.") : (data.users.length ? __oflT_fd3c6007("Choisissez le compte souhaité.") : __oflT_fd3c6007("Aucun compte correspondant."));
       } catch (error) { if (error.name !== 'AbortError') $('[data-search-note]').textContent = __oflT_fd3c6007("Recherche indisponible. Réessayez."); }
     }, 250);
@@ -58,26 +62,26 @@
     $('[data-analysis-title]').textContent = data.scope.label;
     $('[data-analysis-period]').textContent = `${date(data.start)} – ${date(data.end)}${__oflT_fd3c6007(" à ")}${time(data.end)}${__oflT_fd3c6007(" · fuseau ")}${timezone}`;
     const metrics = $('[data-analysis-metrics]'); metrics.replaceChildren(); const m = data.metrics;
-    metric(metrics,__oflT_fd3c6007("Visites"),m.visits); metric(metrics,__oflT_fd3c6007("Temps cumulé"),duration(m.seconds)); metric(metrics,__oflT_fd3c6007("Durée moyenne"),duration(m.mean_seconds)); if(data.scope.mode==='user')metric(metrics,__oflT_fd3c6007("Dernière visite"),date(m.last));
-    if (data.scope.mode !== 'user') { metric(metrics,__oflT_fd3c6007("Usagers distincts"),m.distinct); metric(metrics,__oflT_fd3c6007("Revenus au moins deux fois"),m.regular,m.regular_percent === null?__oflT_fd3c6007("Aucune donnée"):`${m.regular_percent} %`); }
+    metric(metrics,__oflT_fd3c6007("Visites"),m.visits); metric(metrics,__oflT_fd3c6007("Temps cumulé"),duration(m.seconds)); metric(metrics,__oflT_fd3c6007("Durée moyenne"),m.has_mean ? duration(m.mean_seconds) : '—'); if(data.scope.mode==='user')metric(metrics,__oflT_fd3c6007("Dernière visite"),date(m.last));
+    if (data.scope.mode !== 'user') { metric(metrics,__oflT_fd3c6007("Usagers distincts"),m.distinct); metric(metrics,__oflT_fd3c6007("Revenus au moins deux fois"),m.regular,m.regular_percent === null?__oflT_fd3c6007("Aucune donnée"):`${number(m.regular_percent)} %`); }
     metrics.dataset.count=metrics.children.length;
     $('[data-open-sessions]').hidden=!m.open;$('[data-open-sessions]').textContent=counted(m.open,__oflT_fd3c6007("présence en cours"),__oflT_fd3c6007("présences en cours"));
     $('[data-animations-count]').textContent=counted(data.animations.present,__oflT_fd3c6007("présence renseignée"),__oflT_fd3c6007("présences renseignées"));
     $('[data-analysis-small]').hidden = !data.small_collective;
     bars($('[data-weekdays]'),m.weekdays,[__oflT_fd3c6007("Lun"),__oflT_fd3c6007("Mar"),__oflT_fd3c6007("Mer"),__oflT_fd3c6007("Jeu"),__oflT_fd3c6007("Ven"),__oflT_fd3c6007("Sam"),__oflT_fd3c6007("Dim")]); bars($('[data-hours]'),m.hourly,Array.from({length:24},(_,i)=>`${i}h`),true);
     const heat = $('[data-heat]'); heat.replaceChildren();
-    if (m.heat.length) { const grid = make('div',undefined,'analysis-heat'); grid.append(make('small',__oflT_fd3c6007("Jour / heure"))); for(let hour=0;hour<24;hour++) grid.append(make('small',`${hour}h`)); const maximum=Math.max(1,...m.heat.flat()); m.heat.forEach((row,day) => { grid.append(make('span',[__oflT_fd3c6007("Lundi"),__oflT_fd3c6007("Mardi"),__oflT_fd3c6007("Mercredi"),__oflT_fd3c6007("Jeudi"),__oflT_fd3c6007("Vendredi"),__oflT_fd3c6007("Samedi"),__oflT_fd3c6007("Dimanche")][day])); row.forEach((value,hour) => { const cell=make('button'); cell.type='button'; const text=`${['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'][day]}, ${hour}h–${hour+1}h : ${duration(value)}`; cell.title=text;cell.setAttribute('aria-label',text);cell.style.backgroundColor=`hsl(198 38% ${96-38*value/maximum}%)`;cell.addEventListener('click',()=>{$('[data-heat-detail]').textContent=text;});grid.append(cell); }); }); heat.append(grid); }
+    if (m.heat.length) { const grid = make('div',undefined,'analysis-heat'); grid.append(make('small',__oflT_fd3c6007("Jour / heure"))); for(let hour=0;hour<24;hour++) grid.append(make('small',`${hour}h`)); const maximum=Math.max(1,...m.heat.flat()); m.heat.forEach((row,day) => { grid.append(make('span',[__oflT_fd3c6007("Lundi"),__oflT_fd3c6007("Mardi"),__oflT_fd3c6007("Mercredi"),__oflT_fd3c6007("Jeudi"),__oflT_fd3c6007("Vendredi"),__oflT_fd3c6007("Samedi"),__oflT_fd3c6007("Dimanche")][day])); row.forEach((value,hour) => { const cell=make('button'); cell.type='button'; const text=`${__oflT_fd3c6007(['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'][day])}, ${hour}h–${hour+1}h : ${duration(value)}`; cell.title=text;cell.setAttribute('aria-label',text);cell.style.backgroundColor=`hsl(198 38% ${96-38*value/maximum}%)`;cell.addEventListener('click',()=>{$('[data-heat-detail]').textContent=text;});grid.append(cell); }); }); heat.append(grid); }
     const evolution=$('[data-evolution]');evolution.replaceChildren();
     const metricLabel=make('label',__oflT_fd3c6007("Mesure du graphique d’évolution")),metricChoice=make('select');
-    [['visits',__oflT_fd3c6007("Visites")],['seconds',__oflT_fd3c6007("Temps cumulé")],['distinct',__oflT_fd3c6007("Usagers distincts")]].forEach(([value,label])=>{const option=make('option',label);option.value=value;metricChoice.append(option);});
+    [['visits',__oflT_fd3c6007("Visites")],['seconds',__oflT_fd3c6007("Temps cumulé")],['distinct',__oflT_fd3c6007("Usagers distincts")]].filter(([key])=>key!=='distinct'||data.scope.mode!=='user').forEach(([value,label])=>{const option=make('option',label);option.value=value;metricChoice.append(option);});
     metricLabel.append(metricChoice);const series=make('div',undefined,'analysis-evolution');
     function drawEvolution(){series.replaceChildren();const field=metricChoice.value,maximum=Math.max(1,...m.evolution.map(row=>row[field]));
-      m.evolution.forEach(row=>{const item=make('article'),values=make('div'),description=`${counted(row.visits,'visite','visites')} · ${duration(row.seconds)} · ${counted(row.distinct,__oflT_fd3c6007("usager distinct"),__oflT_fd3c6007("usagers distincts"))}`;
+      m.evolution.forEach(row=>{const item=make('article'),values=make('div'),description=`${counted(row.visits,'visite','visites')} · ${duration(row.seconds)}`+(data.scope.mode==='user'?'':` · ${counted(row.distinct,__oflT_fd3c6007("usager distinct"),__oflT_fd3c6007("usagers distincts"))}`);
         const track=make('span',undefined,'analysis-evolution-track'),bar=make('span');bar.style.width=`${100*row[field]/maximum}%`;track.append(bar);track.setAttribute('aria-hidden','true');
-        values.append(make('span',description),track);item.append(make('strong',row.period),values);series.append(item);});}
+        values.append(make('span',description),track);item.append(make('strong',bucket(row.period)),values);series.append(item);});}
     metricChoice.addEventListener('change',drawEvolution);drawEvolution();evolution.append(metricLabel,series);
     const comparison=$('[data-comparison]');comparison.replaceChildren();$('[data-comparison-period]').textContent=`${__oflT_fd3c6007("Du ")}${date(data.previous_start)}${__oflT_fd3c6007(" au ")}${date(data.start)}`;
-    Object.entries(data.comparison).forEach(([key,row])=>{metric(comparison,{visits:__oflT_fd3c6007("Visites"),seconds:__oflT_fd3c6007("Temps cumulé"),distinct:__oflT_fd3c6007("Usagers distincts")}[key],key==='seconds'?`${row.delta<0?'−':'+'}${duration(Math.abs(row.delta))}`:`${row.delta>0?'+':''}${row.delta}`,row.percent===null?__oflT_fd3c6007("Pourcentage non calculable"):`${row.percent>0?'+':''}${row.percent} %`);});
+    Object.entries(data.comparison).forEach(([key,row])=>{metric(comparison,{mean_seconds:__oflT_fd3c6007("Durée moyenne"),visits:__oflT_fd3c6007("Visites"),seconds:__oflT_fd3c6007("Temps cumulé"),distinct:__oflT_fd3c6007("Usagers distincts")}[key],['seconds','mean_seconds'].includes(key)?`${row.delta<0?'−':'+'}${duration(Math.abs(row.delta))}`:`${row.delta>0?'+':''}${row.delta}`,row.percent===null?__oflT_fd3c6007("Pourcentage non calculable"):`${row.percent>0?'+':''}${number(row.percent)} %`);});
     $('[data-cohorts-section]').hidden=data.scope.mode==='user';const cohort=$('[data-cohorts]');cohort.replaceChildren();data.cohorts.forEach(row=>{const block=make('article',undefined,'analysis-cohort');block.append(make('h3',`${__oflT_fd3c6007("À ")}${row.days}${__oflT_fd3c6007(" jours")}`),make('p',`${counted(row.eligible,__oflT_fd3c6007("usager avec recul complet"),__oflT_fd3c6007("usagers avec recul complet"))} · ${counted(row.immature,__oflT_fd3c6007("encore en observation"),__oflT_fd3c6007("encore en observation"))}`),make('p',row.returned===null?__oflT_fd3c6007("Retours non détaillés pour cet effectif."):`${counted(row.returned,__oflT_fd3c6007("usager revenu"),__oflT_fd3c6007("usagers revenus"))}${__oflT_fd3c6007(" au moins une fois · ")}${row.repeated}${__oflT_fd3c6007(" au moins trois fois")}`));cohort.append(block);});
     $('[data-history-section]').hidden=!data.history;if(data.history)renderHistory(data.history);
     const animations=$('[data-animations]');animations.replaceChildren();

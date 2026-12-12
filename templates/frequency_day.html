@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Fréquentation du {{ selected_day.strftime('%d/%m/%Y') }} · OpenFabLab{% endblock %}
+{% from "_traffic236.html" import series, summary with context %}
 {% block body_class %}admin-page frequency-day-page{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('index') }}">← Accueil tablette</a>{% endblock %}
 
@@ -27,16 +28,16 @@
 </section>
 
 {% set day_graph = attendance.graph %}
-<section class="admin-section openlab-attendance-section day-attendance-section includes-visitors" aria-labelledby="day-attendance-title" data-openlab-attendance>
+<section class="admin-section openlab-attendance-section day-attendance-section includes-visitors" aria-labelledby="day-attendance-title" data-openlab-attendance style="--arrival-color:{{ anonymous_visitor_color|default('#7955b0',true) }}">
     <div class="section-heading openlab-attendance-heading">
         <div>
             <h2 id="day-attendance-title">Fréquentation de la journée</h2>
-            <p>Nombre de personnes présentes par quart d’heure</p>
+            <p>{{ _('Présence moyenne par quart d’heure') }}</p>
         </div>
         <label class="attendance-scale-toggle">
             <input type="checkbox" data-attendance-visitors-toggle checked>
             <span>
-                <strong>Inclure les visiteurs</strong>
+                <strong>{{ _('Afficher les visiteurs') }}</strong>
                 <small>Arrivées par quart d’heure</small>
             </span>
         </label>
@@ -48,30 +49,11 @@
                     <h3>{{ selected_day.strftime('%d/%m/%Y') }}</h3>
                     <span>{{ day_graph.start }}–{{ day_graph.end }}</span>
                 </div>
-                <div class="traffic-card-summary">
-                    {% if day_graph.peak %}
-                        <p class="traffic-user-peak"><strong>{{ day_graph.peak.display_average_users|string|replace('.', ',') }}</strong> usager{% if day_graph.peak.display_average_users != 1 %}s{% endif %} au pic<small>entre {{ day_graph.peak.start|replace(':', 'h') }} et {{ day_graph.peak.end|replace(':', 'h') }}</small></p>
-                    {% else %}
-                        <p class="traffic-no-data traffic-user-peak">Aucune présence usager mesurable</p>
-                    {% endif %}
-                    {% if day_graph.combined_peak %}
-                        <p class="traffic-combined-peak"><strong>{{ day_graph.combined_peak.display_average_people|string|replace('.', ',') }}</strong> personne{% if day_graph.combined_peak.display_average_people != 1 %}s{% endif %} au pic<small>entre {{ day_graph.combined_peak.start|replace(':', 'h') }} et {{ day_graph.combined_peak.end|replace(':', 'h') }} · {{ day_graph.combined_peak.display_average_users|string|replace('.', ',') }} usa. + {{ day_graph.combined_peak.display_average_visitors|string|replace('.', ',') }} vis.</small></p>
-                    {% else %}
-                        <p class="traffic-no-data traffic-combined-peak">Aucune fréquentation mesurable</p>
-                    {% endif %}
-                </div>
+                {{ summary(day_graph) }}
             </header>
-            <div class="openlab-traffic-scroll">
-                <div class="openlab-traffic-chart" style="--traffic-columns: {{ day_graph.bars|length }}; min-width: {{ day_graph.bars|length * 30 }}px;" role="img" aria-label="Fréquentation du {{ selected_day.strftime('%d/%m/%Y') }} par créneaux de 15 minutes">
-                    {% for bar in day_graph.bars %}
-                        <div class="traffic-bar-column" data-traffic-start="{{ bar.start }}" data-traffic-average="{{ bar.average_users }}" data-traffic-average-users="{{ bar.average_users }}" data-traffic-average-visitors="{{ bar.average_visitors }}" data-traffic-average-people="{{ bar.average_people }}" aria-label="De {{ bar.start }} à {{ bar.end }} : {{ bar.average_users|string|replace('.', ',') }} usager et {{ bar.average_visitors|string|replace('.', ',') }} arrivée de visiteur" title="{{ bar.start }}–{{ bar.end }} · {{ bar.average_users|string|replace('.', ',') }} usa. + {{ bar.average_visitors|string|replace('.', ',') }} vis.">
-                            <span class="traffic-bar{% if bar.average_users > 0 %} has-user-value{% endif %}{% if bar.average_people > 0 %} has-combined-value{% endif %}{% if bar.is_daily_peak %} is-daily-peak{% endif %}{% if bar.is_combined_daily_peak %} is-combined-daily-peak{% endif %}" style="--traffic-day-height: {{ bar.daily_height_percentage }}%; --traffic-day-color: {{ bar.daily_color }}; --traffic-week-height: {{ bar.weekly_height_percentage }}%; --traffic-week-color: {{ bar.weekly_color }}; --traffic-combined-day-height: {{ bar.combined_daily_height_percentage }}%; --traffic-combined-day-color: {{ bar.combined_daily_color }}; --traffic-combined-week-height: {{ bar.combined_weekly_height_percentage }}%; --traffic-combined-week-color: {{ bar.combined_weekly_color }};"></span>
-                            <small><span>{{ bar.label }}</span><span>{{ bar.display_average_users|string|replace('.', ',') }} usa.</span><span class="traffic-visitor-count">{{ bar.display_average_visitors|string|replace('.', ',') }} vis.</span></small>
-                        </div>
-                    {% endfor %}
-                </div>
-            </div>
+            {{ series(day_graph) }}
         </article>
+        <p class="statistics-note flow-arrivals">{{ _('Les visiteurs anonymes sont comptés à leur arrivée, pas dans la présence moyenne.') }}</p>
     {% else %}
         <p class="empty-statistics">Aucune fréquentation enregistrée pour cette journée.</p>
     {% endif %}

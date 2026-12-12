@@ -14,6 +14,8 @@ final class OpenFabLab_I18n {
             $catalogs[$code]+=$settings[$code] ?? [];
             $availability=json_decode(file_get_contents(__DIR__.'/../languages/availability-230.json'),true) ?: [];
             $catalogs[$code]+=$availability[$code] ?? [];
+            $availability231=json_decode(file_get_contents(__DIR__.'/../languages/availability-231.json'),true) ?: [];
+            $catalogs[$code]+=$availability231[$code] ?? [];
         }
         return $catalogs[$code][$native] ?? $native;
     }

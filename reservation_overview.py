@@ -12,6 +12,7 @@ ORDER=('available','waiting','waiting_full','full','not_open','closed','unpublis
 CHANNELS={'family_wordpress':'WordPress avec compte','family_guest_wordpress':'WordPress sans compte',
           'family_kiosk':'Borne','family_administration':'Administration',
           'walkin_existing':'Sur place','walkin_visitor':'Sur place'}
+SUMMARY_DAYS=30
 
 
 def bounds(start,end,max_days=366):
@@ -57,7 +58,7 @@ def report(db,start,end,*,selected='',animation=None,now=None,environment='produ
                         close_minutes=0,waitlist_enabled=False)
         if item['capacity'] is None:
             item['capacity']=item['expected_participants'] or 0
-        slots=db.execute("""SELECT slot_uuid,capacity FROM animation_slots WHERE service_id=? AND active=1
+        slots=db.execute("""SELECT slot_uuid,capacity,starts_at FROM animation_slots WHERE service_id=? AND active=1
                            ORDER BY starts_at""",(item['id'],)).fetchall() if item['booking_mode']=='slots' else ()
         if item['booking_mode']=='slots' and not slots:
             units=[]
@@ -67,21 +68,25 @@ def report(db,start,end,*,selected='',animation=None,now=None,environment='produ
             units=[availability(db,item,None,environment,current)]
         states={unit['state'] for unit in units}
         total=lambda key:sum(unit[key] for unit in units)
-        capacity,held=total('capacity'),total('confirmed')
+        capacity,occupied=total('capacity'),total('confirmed')
         waiting_limits=[u['waiting_limit'] for u in units]
         state=next((k for k in ORDER if k in states),'closed')
         opened={'available','waiting','waiting_full','full'}
         facts=presentation(db,item,participation[item['id']],capacity,now=current,zone=zone)
         counts=facts_by_id.get(item['id'],Counter())
+        confirmed=sum(counts[key] for key in ('confirmed','present','absent'))
+        start=datetime.fromisoformat(slots[0]['starts_at']).astimezone(zone) if slots else None
         rows.append({k:item[k] for k in ('id','title','service_date','start_time','end_time','actual_participants')}|
-            dict(slots=len(slots),capacity=capacity,reserved=held,available=sum(u['available'] for u in units if u['state'] in opened),
-                 confirmed=sum(counts[key] for key in ('confirmed','present','absent')),
-                 held=max(0,held-sum(counts[key] for key in ('confirmed','present','absent'))),
+            dict(slots=len(slots),capacity=capacity,reserved=occupied,available=sum(u['available'] for u in units if u['state'] in opened),
+                 confirmed=confirmed,held=max(0,occupied-confirmed),published=bool(item['enabled']),
+                 display_start_date=start.date().isoformat() if start else item['service_date'],
+                 display_start_time=start.strftime('%H:%M') if start else item['start_time'],
+                 confirmed_progress=min(100,round(100*confirmed/capacity)) if capacity else 0,
                  full=bool(units and all(u['capacity'] and u['available']==0 for u in units)
                            and state not in ('not_open','unpublished')),
                  waiting=total('waiting'),waiting_limit=None if any(v is None for v in waiting_limits) else sum(waiting_limits),
                  waiting_enabled=any(u['waiting_enabled'] for u in units),
-                 progress=min(100,round(100*held/capacity)) if capacity else 0,state=state,cancelled=counts['cancelled'],
+                 progress=min(100,round(100*occupied/capacity)) if capacity else 0,state=state,cancelled=counts['cancelled'],
                  participation=facts))
     choices=[(row['id'],row['title'],row['service_date']) for row in rows]
     if selected in STATES:
@@ -100,6 +105,27 @@ def totals(rows):
                   unbooked=sum(not row['confirmed'] for row in rows),
                   fill=round(100*counts['confirmed']/counts['capacity']) if counts['capacity'] else None)
     return counts
+
+
+def upcoming_bookings(db,today,*,now):
+    """Same production report as the detailed page, across 30 civil dates."""
+    finish=today+timedelta(days=SUMMARY_DAYS-1)
+    candidates=report(db,today.isoformat(),finish.isoformat(),now=now,charts=False)['rows']
+    rows=sorted((row for row in candidates if row['published'] and row['participation']['stage']!='ended'),
+                key=lambda row:(row['display_start_date'],row['display_start_time'] or '',row['id']))
+    return totals(rows)|dict(rows=rows,days=SUMMARY_DAYS,start=today.isoformat(),end=finish.isoformat(),states=STATES)
+
+
+def published_booking_status(db,start,end):
+    """Explicit operational projection, only for the dedicated MCP permission."""
+    begin,finish=bounds(start,end,max_days=31)
+    rows=[row for row in report(db,begin,finish,charts=False)['rows'] if row['published']]
+    fields=('id','title','service_date','start_time','end_time','display_start_date','display_start_time',
+            'slots','capacity','confirmed','held','available','waiting','state')
+    return {'from_date':begin,'to_date':finish,'operational_counts':True,'animations':[
+        {k:row[k] for k in fields}|{
+            'fill_percent':round(100*row['confirmed']/row['capacity'],1) if row['capacity'] else None}
+        for row in rows]}
 
 
 def graphs(db,rows,by_service):
@@ -157,6 +183,12 @@ def register(app, api):
         error=''
         try:
             data=report(db,start,end,selected=state,animation=animation)
+            progress={sid:(done,total) for sid,done,total in db.execute("""
+                SELECT p.service_id,SUM(p.complete),COUNT(*) FROM animation_preparation p
+                JOIN fablab_services s ON s.id=p.service_id
+                WHERE s.service_date BETWEEN ? AND ? GROUP BY p.service_id""",(start,end))}
+            for item in data['rows']:
+                item['preparation']=progress.get(item['id'],(0,0))
         except ValueError as exc:
             error=str(exc)
             data={'rows':[],'summary':{}}

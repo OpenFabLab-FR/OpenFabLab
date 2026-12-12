@@ -13,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-SCHEMA = 33
+SCHEMA = 35
 POLICIES = {'none':__ui_native__('Aucun'), 'email':__ui_native__('E-mail'), 'phone':__ui_native__('Téléphone'),
             'either':__ui_native__('E-mail ou téléphone'), 'both':__ui_native__('E-mail et téléphone')}
 DEFAULTS = {'family_autonomy_age':'15', 'family_responsible_age':'18',
@@ -51,6 +51,10 @@ def backup_before(db, path):
         from v229_schema import validate as validate_229
         validate_228(db)
         validate_229(db)
+        from v232_schema import validate as validate_232
+        validate_232(db)
+        from v236_schema import validate as validate_236
+        validate_236(db)
         return
     if version > SCHEMA:
         raise RuntimeError('Base plus récente que ce runtime ; démarrage refusé.')
@@ -59,7 +63,7 @@ def backup_before(db, path):
         return None
     root = Path(path).parent / 'migration-backups'
     root.mkdir(mode=0o700, exist_ok=True)
-    destination = {31:'2.28',30:'2.24',29:'2.19',28:'2.17',27:'2.15.4',26:'2.15.3',
+    destination = {34:'2.36',33:'2.32',31:'2.28',30:'2.24',29:'2.19',28:'2.17',27:'2.15.4',26:'2.15.3',
                    25:'2.15',24:'2.14.4',23:'2.14.1',22:'2.14',21:'2.11',20:'2.10'}.get(version,'2.8')
     target = root / f'before-{destination}-schema-{version}-{uuid4().hex}.db'
     with sqlite3.connect(target) as copy:
@@ -84,6 +88,10 @@ def migrate(db, fail_after=None):
         from v229_schema import validate as validate_229
         validate_228(db)
         validate_229(db)
+        from v232_schema import validate as validate_232
+        validate_232(db)
+        from v236_schema import validate as validate_236
+        validate_236(db)
         return
     if version not in range(14, SCHEMA):
         # Earlier schemas must first complete the existing evolution migration.
@@ -103,6 +111,18 @@ def migrate(db, fail_after=None):
         from v224_schema import ensure as ensure_224
         from v228_schema import ensure as ensure_228
         from v229_schema import ensure as ensure_229
+        from v232_schema import ensure as ensure_232
+        from v236_schema import ensure as ensure_236
+        if version == 34:
+            from v232_schema import validate as validate_232
+            validate_232(db)
+            ensure_236(db)
+            if fail_after:fail_after(db)
+            if db.execute('PRAGMA foreign_key_check').fetchone() or db.execute('PRAGMA integrity_check').fetchall()[0][0]!='ok':
+                raise RuntimeError('Migration des ressources refusée : intégrité invalide.')
+            db.execute(f'PRAGMA user_version={SCHEMA}')
+            db.commit()
+            return
         if version >= 24:
             # A current source needs only this additive migration. Do not replay
             # older historical seeding (ages/attendance/defaults) on new rows.
@@ -120,7 +140,9 @@ def migrate(db, fail_after=None):
                 ensure_release_discovery(db)
             ensure_224(db)
             if version<32:ensure_228(db)
-            ensure_229(db)
+            if version<33:ensure_229(db)
+            ensure_232(db)
+            ensure_236(db)
             if fail_after:fail_after(db)
             if db.execute('PRAGMA foreign_key_check').fetchall() or db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':
                 raise RuntimeError('Migration des ressources refusée : intégrité invalide.')
@@ -206,6 +228,8 @@ def migrate(db, fail_after=None):
         ensure_224(db)
         ensure_228(db)
         ensure_229(db)
+        ensure_232(db)
+        ensure_236(db)
         if fail_after:
             fail_after(db)
         if db.execute('PRAGMA foreign_key_check').fetchall() or db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
@@ -295,6 +319,21 @@ def link(db, member_id, responsible_id, *, notify=True):
         import time
         event(db,'family_done',key,'admin',int(time.time()))
     return key
+
+
+def reciprocal(db, user_id, key):
+    """Add the reverse direction only for a current link between eligible adults."""
+    relation=db.execute("""SELECT member_id,responsible_id FROM user_family_links
+        WHERE link_uuid=? AND ended_at IS NULL AND (member_id=? OR responsible_id=?)""",
+        (key,user_id,user_id)).fetchone()
+    if not relation:
+        raise ValueError('Rattachement déjà terminé ou inconnu.')
+    today=local_day(db)
+    for uid in relation:
+        person=db.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
+        if not person or (age(person,today) or 0)<18 or not eligible(db,person,today):
+            raise ValueError('Deux adultes actifs et admissibles sont nécessaires.')
+    return link(db,relation[1],relation[0])
 
 
 def end_link(db, key, user_id):

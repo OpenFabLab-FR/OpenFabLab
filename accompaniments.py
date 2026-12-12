@@ -7,11 +7,20 @@ from uuid import uuid4
 from family_model import local_day, setting, timestamp
 from participant_search import normalized
 
-DIRECTIONS = {'received':'Sollicitation reçue','response':'Réponse','follow_up':'Suivi',
+DIRECTIONS = {'received':'Nouvelle sollicitation','response':'Suivi d’un accompagnement','follow_up':'Suivi d’un accompagnement',
               'initiative':'Initiative du FabLab','unclassified':'Non précisé'}
 PROJECT_STATES = {'ongoing':'En cours','waiting':'En attente','done':'Terminé',
                   'referred':'Orienté vers un partenaire','dropped':'Sans suite'}
 TAXONOMIES = {'category':'Catégories d’accompagnement','type':'Types de structures','channel':'Modes d’échange'}
+NEW_OPTIONS = {
+    'type':{'unspecified_type':'Non renseigné','independent_type':'Indépendant / micro-entrepreneur',
+            'artist_author_type':'Artiste-auteur','private_individual_type':'Particulier'},
+    'channel':{'outreach':'Itinérance / Hors les murs','social_media':'Réseaux sociaux',
+               'web_form':'Formulaire du site Internet','video_call':'Visioconférence'},
+}
+CLIENT_TYPES={'company':'business','association':'association','school':'education','authority':'government',
+              'independent':'independent_type','artist_author':'artist_author_type',
+              'individual':'private_individual_type','other':'other_type'}
 
 
 def field(form, key, limit, required=False, multiline=False):
@@ -44,8 +53,15 @@ def row(db, table, key):
 
 
 def taxonomy(db):
-    return {kind:[dict(r) for r in db.execute("SELECT * FROM support_taxonomy WHERE kind=? AND key<>'_unrecorded' ORDER BY position,normalized,key",(kind,))]
+    result={kind:[dict(r) for r in db.execute("SELECT * FROM support_taxonomy WHERE kind=? AND key<>'_unrecorded' ORDER BY position,normalized,key",(kind,))]
             for kind in TAXONOMIES}
+    for kind, options in NEW_OPTIONS.items():
+        existing={row['key'] for row in result[kind]}
+        names={row['normalized'] for row in result[kind]}
+        result[kind].extend(dict(kind=kind,key=key,name=label,active=1,color='#307b9a',
+                                 position=1000,normalized=normalized(label),suggested=True)
+                            for key,label in options.items() if key not in existing and normalized(label) not in names)
+    return result
 
 
 def taxonomy_uses(db, key, kind):
@@ -118,6 +134,15 @@ def save_taxonomy(db, form):
 
 def choice(db,key,kind,old=()):
     option=db.execute('SELECT active FROM support_taxonomy WHERE kind=? AND key=?',(kind,key)).fetchone()
+    if option is None and (label:=NEW_OPTIONS.get(kind,{}).get(key)):
+        existing=db.execute('SELECT key,active FROM support_taxonomy WHERE kind=? AND normalized=?',
+                            (kind,normalized(label))).fetchone()
+        if existing:
+            if not existing['active']:raise ValueError('Sélectionnez une option active dans la liste.')
+            return existing['key']
+        db.execute('INSERT INTO support_taxonomy VALUES(?,?,?,?,?,?,?)',
+                   (key,kind,label,'#307b9a',1,1000,normalized(label)))
+        return key
     if option is None or not option[0] and key not in old:
         raise ValueError('Sélectionnez une option active dans la liste.')
     return key
@@ -166,17 +191,28 @@ def save_structure(db,form,key=None):
         if not (-90<=lat<=90 and -180<=lon<=180):raise ValueError('Coordonnées hors limites.')
     else:
         lat,lon=(previous['lat'],previous['lon']) if previous and not geo_enabled else (None,None)
-    values=(name,normalized(name),choice(db,form.get('type_key'),'type',(previous['type_key'],) if previous else ()),
+    values=(name,normalized(name),choice(db,form.get('type_key') or 'unspecified_type','type',(previous['type_key'],) if previous else ()),
             city,postal,address,siret,field(form,'contact',240),field(form,'notes',5000,multiline=True),client,commune,lat,lon)
+    channels=None
+    if 'email' in form or 'phone' in form:
+        from app import EMAIL_PATTERN, PHONE_PATTERN
+        email,phone=field(form,'email',180),field(form,'phone',40)
+        if (email and not EMAIL_PATTERN.fullmatch(email)) or (phone and not PHONE_PATTERN.fullmatch(phone)):
+            raise ValueError('Vérifiez l’adresse e-mail ou le numéro de téléphone.')
+        channels=(email,phone)
     try:
         if previous is None:
-            return db.execute("""INSERT INTO support_structures
+            key=db.execute("""INSERT INTO support_structures
                (name,normalized,type_key,city,postal,address,siret,contact,notes,billing_client_id,commune_code,lat,lon,created_at)
                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(*values,timestamp())).lastrowid
-        cursor=db.execute("""UPDATE support_structures SET name=?,normalized=?,type_key=?,city=?,postal=?,address=?,
-            siret=?,contact=?,notes=?,billing_client_id=?,commune_code=?,lat=?,lon=?,revision=revision+1 WHERE id=? AND revision=?""",
-            (*values,key,number(form.get('revision'))))
-        if cursor.rowcount!=1:raise ValueError('La fiche a changé. Rechargez la page.')
+        else:
+            cursor=db.execute("""UPDATE support_structures SET name=?,normalized=?,type_key=?,city=?,postal=?,address=?,
+                siret=?,contact=?,notes=?,billing_client_id=?,commune_code=?,lat=?,lon=?,revision=revision+1 WHERE id=? AND revision=?""",
+                (*values,key,number(form.get('revision'))))
+            if cursor.rowcount!=1:raise ValueError('La fiche a changé. Rechargez la page.')
+        if channels is not None:
+            db.execute("""INSERT INTO support_structure_details VALUES (?,?,?)
+                ON CONFLICT(structure_id) DO UPDATE SET email=excluded.email,phone=excluded.phone""",(key,*channels))
         return key
     except sqlite3.IntegrityError as exc:
         raise ValueError('Ce SIRET ou ce lien de facturation appartient déjà à une fiche. Vérifiez le répertoire.') from exc
@@ -220,7 +256,7 @@ def save_exchange(db,form,key=None,categories=()):
         project=save_project(db,dict(title=inline,started_on=when),structure)
     if project and row(db,'projects',project)['structure_id']!=structure:
         raise ValueError('Ce projet appartient à une autre structure.')
-    direction=form.get('direction','received')
+    direction=form.get('direction','received') or 'unclassified'
     if direction not in DIRECTIONS:raise ValueError('Sens de l’échange invalide.')
     staff=number(form.get('staff_id'))
     if staff and staff!=(previous['staff_id'] if previous else None) and not db.execute(
@@ -244,8 +280,119 @@ def save_exchange(db,form,key=None,categories=()):
             staff_id=?,result=?,notes=?,project_id=?,revision=revision+1 WHERE id=? AND revision=?""",
             (*values,key,number(form.get('revision'))))
         if cursor.rowcount!=1:raise ValueError('L’échange a changé. Rechargez la page.')
+    if 'summary' in form:
+        summary=field(form,'summary',4000,multiline=True)
+        if summary:
+            db.execute('''INSERT INTO support_exchange_details VALUES (?,?)
+                ON CONFLICT(exchange_id) DO UPDATE SET summary=excluded.summary''',(key,summary))
+        else:
+            db.execute('DELETE FROM support_exchange_details WHERE exchange_id=?',(key,))
+    if 'next_action' in form:
+        task=field(form,'next_action',240)
+        due=day(form['due']) if form.get('due') else None
+        done=int(form.get('done')=='1')
+        if not task and (due or done):
+            raise ValueError('Précisez la prochaine action.')
+        if task:
+            db.execute("""INSERT INTO support_followups(exchange_id,task,due,done) VALUES(?,?,?,?)
+                ON CONFLICT(exchange_id) DO UPDATE SET task=excluded.task,due=excluded.due,done=excluded.done""",
+                (key,task,due,done))
+        else:
+            db.execute('DELETE FROM support_followups WHERE exchange_id=?',(key,))
     assign(db,'exchange',key,categories)
     return key
+
+
+def explicit_new_structure(db,form):
+    name=field(form,'name',180,True)
+    city=field(form,'city',120)
+    duplicates=db.execute('SELECT city FROM support_structures WHERE normalized=?',(normalized(name),))
+    if any(not city or not prior[0] or normalized(prior[0])==normalized(city) for prior in duplicates):
+        raise ValueError('Une fiche porte déjà ce nom. Sélectionnez-la ou distinguez les établissements par leur commune.')
+    return save_structure(db,form)
+
+
+def use_client(db,client_id):
+    """Explicit selection from the administrative directory; no name-based joining."""
+    client=db.execute("""SELECT * FROM billing_clients WHERE id=? AND trim(structure_name)<>''""",(client_id,)).fetchone()
+    if not client:raise LookupError('La fiche client n’est plus disponible.')
+    matched=db.execute('SELECT id FROM support_structures WHERE billing_client_id=?',(client_id,)).fetchone()
+    if matched:return matched[0]
+    key=save_structure(db,dict(name=client['structure_name'],type_key=CLIENT_TYPES.get(client['category_key']),
+        city=client['city'],postal=client['postal_code'],address=client['address_line'],
+        contact=client['contact_name'],billing_client_id=client_id))
+    db.execute('INSERT INTO support_client_references(structure_id,client_id) VALUES (?,?)',(key,client_id))
+    return key
+
+
+def available_billing_clients(db, query):
+    """Organization identity only. Callers must authorize directory access."""
+    words=normalized(query[:120]).split()
+    if not words:return []
+    return [dict(row) for row in db.execute("""SELECT b.id,b.structure_name,b.city,b.postal_code,
+        c.name AS category,b.category_key FROM billing_clients b
+        LEFT JOIN client_categories c ON b.category_key=c.category_key
+        WHERE trim(b.structure_name)<>'' AND NOT EXISTS
+            (SELECT 1 FROM support_structures s WHERE s.billing_client_id=b.id)
+        ORDER BY b.structure_name COLLATE NOCASE,b.id""")
+        if all(word in normalized(' '.join(row[k] or '' for k in ('structure_name','city','postal_code'))) for word in words)]
+
+
+REFERENCE_FIELDS={'name':'structure_name','address':'address_line','postal':'postal_code',
+                  'city':'city','contact':'contact_name','email':'email','phone':'phone'}
+ADDRESS_FIELDS=('address','postal','city')
+
+
+def resolve_reference(item, reference, *, details=False):
+    """Resolve explicit IDs only; keep unresolved historical conflicts intact."""
+    if not reference or not reference['structure_name']:return item
+    fields=REFERENCE_FIELDS if details else {key:REFERENCE_FIELDS[key] for key in ('name',*ADDRESS_FIELDS)}
+    common={key:reference[column] or '' for key,column in fields.items()}
+    shared=reference['separate_address'] is not None
+    conflicts={}
+    for key,value in common.items():
+        local=item.get(key)
+        if not shared and local and value and normalized(local)!=normalized(value):
+            conflicts[key]=(local,value)
+    type_key=client_type(reference['category_key'],reference['category'])
+    type_name=reference['category'] or 'Non renseigné'
+    if (not shared and item['type_key'] not in ('other_type','unspecified_type',type_key)
+            and type_key not in ('other_type','unspecified_type')):
+        conflicts['type']=(item['type_name'],type_name)
+    elif shared or type_key not in ('other_type','unspecified_type') or item['type_key'] in ('other_type','unspecified_type'):
+        item.update(type_name=type_name,type_key=type_key)
+    item.update(shared=shared, separate_address=bool(reference['separate_address']), linked=True)
+    keep_address=item['separate_address'] or any(key in conflicts for key in ADDRESS_FIELDS)
+    for key,value in common.items():
+        if key in conflicts or (key in ADDRESS_FIELDS and keep_address):continue
+        if value or shared:item[key]=value
+    if not keep_address and any(common[key] for key in ADDRESS_FIELDS):
+        item['commune_code']=''
+        # A verified pin must never follow a billing address.
+        item.update(lat=None,lon=None)
+    if details:
+        item.update(reference_conflicts=conflicts, common_coordinates=common)
+    return item
+
+
+def structure_reference(db,item,*,details=False):
+    item=dict(item)
+    if details:
+        contact=db.execute('SELECT email,phone FROM support_structure_details WHERE structure_id=?',(item['id'],)).fetchone()
+        if contact:item.update(dict(contact))
+    if 'type_name' not in item:
+        item['type_name']=db.execute('SELECT name FROM support_taxonomy WHERE key=?',(item['type_key'],)).fetchone()[0]
+    reference=db.execute("""SELECT b.structure_name,b.category_key,b.contact_name,b.address_line,b.postal_code,
+        b.city,b.email,b.phone,c.name AS category,ref.separate_address FROM billing_clients b
+        LEFT JOIN support_client_references ref ON ref.structure_id=? AND ref.client_id=b.id
+        LEFT JOIN client_categories c ON c.category_key=b.category_key WHERE b.id=?""",
+        (item['id'],item['billing_client_id'])).fetchone()
+    return resolve_reference(item,reference,details=details)
+
+
+def client_type(key,label):
+    return ('artist_author_type' if normalized(label or '')==normalized('Artiste-auteur')
+            else CLIENT_TYPES.get(key,'unspecified_type'))
 
 
 def attach(db,key,project_id,revision):

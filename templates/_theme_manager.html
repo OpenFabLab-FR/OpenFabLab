@@ -1,0 +1,23 @@
+<section class="form-section" id="custom-themes">
+  <div class="form-section-heading"><h2>Gérer les thèmes personnalisés</h2><p>Vérifiez un ZIP pour installer un thème ou mettre à jour un thème existant.</p></div>
+  <form method="post" class="admin-form ofl-theme-import-row" action="{{ url_for('kiosk_theme_import') }}" enctype="multipart/form-data">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <label class="form-field"><span>Archive du thème (ZIP)</span><input type="file" name="theme_file" accept=".zip,application/zip" required></label>
+    <button class="admin-button secondary compact" type="submit">Importer un thème</button>
+  </form>
+  {% for theme in custom_themes %}
+  <div class="ofl-kiosk-manager-row">
+    <img src="{{ url_for('kiosk_theme_asset',theme=theme.id,asset=theme.preview) }}" alt="" loading="lazy">
+    <div><strong>{{ theme.name }}</strong><small>{{ theme.author }} · {{ theme.version }} · {{ _('{0} ambiances',theme.ambiances|length) }}{% if theme.id==home_theme %} · {{ _('Actif') }}{% endif %}</small></div>
+    <details>
+      <summary>Options</summary>
+      <div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('kiosk_theme_export',theme=theme.id) }}">Exporter</a></div>
+      <form method="post" class="admin-form" action="{{ url_for('kiosk_theme_delete',theme=theme.id) }}">
+        <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+        <label class="checkbox-field"><input type="checkbox" name="confirm_version" value="{{ theme.version }}" required> <span>Confirmer la suppression</span></label>
+        <button class="admin-button secondary compact" type="submit">Supprimer le thème</button>
+      </form>
+    </details>
+  </div>
+  {% endfor %}
+</section>

@@ -41,6 +41,20 @@ def register(application, api):
             person = db.execute('SELECT * FROM users WHERE id=?',(current,)).fetchone() if current else None
             result['family_responsibles'] = families.responsibles(db,current) if current else []
             result['family_members'] = families.members(db,current) if current else []
+            # Une ligne par personne ; garder les deux UUID directionnels pour le retrait.
+            links = {}
+            for direction, people in (('incoming', result['family_responsibles']),
+                                      ('outgoing', result['family_members'])):
+                for other in people:
+                    entry = links.setdefault(other['id'], dict(person=other, incoming=None, outgoing=None))
+                    entry[direction] = other['link_uuid']
+            for entry in links.values():
+                other = entry['person']
+                entry['adult'] = (family_age(person) or 0) >= 18 and (family_age(other) or 0) >= 18
+                entry['mutual'] = bool(entry['incoming'] and entry['outgoing'])
+                entry['can_pair'] = (entry['adult'] and not entry['mutual']
+                                     and families.eligible(db, person) and families.eligible(db, other))
+            result['family_links'] = list(links.values())
             result['family_status'] = families.LABELS[families.state(db,person)] if person else ''
             from family_waitlist import contacts
             result['family_managed_contacts']=[d for d in contacts(db,current) if d['user_id']!=current] if person and person['active'] else []
@@ -55,7 +69,8 @@ def register(application, api):
                 from enrollment_privacy import guardian_id
                 guardian = guardian_id(db)
                 selected = [str(guardian)] if guardian is not None else []
-            result['selected_responsibles'] = [dict(u) for u in db.execute('SELECT * FROM users WHERE id IN ('+(','.join('?' for _ in selected) or 'NULL')+')',selected)]
+            result['selected_responsibles'] = [dict(u) for u in db.execute('SELECT * FROM users WHERE id IN ('+(','.join('?' for _ in selected) or 'NULL')+')',selected)
+                                               if u['id'] != current]
         return result
 
     @application.before_request
@@ -68,6 +83,7 @@ def register(application, api):
         require_csrf()
         db = a.get_database()
         public = request.endpoint=='evolution.enroll'
+        current=(request.view_args or {}).get('user_id')
         results=[]; errors=[]
         if public:
             if action!='verify':
@@ -96,7 +112,8 @@ def register(application, api):
                 errors.append('Saisissez au moins deux caractères du nom, prénom ou identifiant.')
             else:
                 from participant_search import directory_matches
-                results=[dict(u) for u in directory_matches(db,term,limit=100) if families.eligible(db,u)][:30]
+                results=[dict(u) for u in directory_matches(db,term,limit=100)
+                         if u['id'] != current and families.eligible(db,u)][:30]
         values=request.form.to_dict()
         values['birth_year']=values.get('birth_year') or None
         values['active']=int(values.get('active','1'))
@@ -105,7 +122,6 @@ def register(application, api):
             mode=enrollment_mode(db)
             code=(request.form.get('public_id','') if mode=='customizable' else session.get('enrollment_proposal',''))
             values.update(public_id=code,category=a.default_category(db))
-        current=(request.view_args or {}).get('user_id')
         if current:
             values['id']=current
         return render_template('user_form.html',user=values,form_mode='edit' if current else 'create',
@@ -130,6 +146,20 @@ def register(application, api):
     def booking(service_id):
         from family_reservation_routes import kiosk
         return kiosk(application,a,service_id)
+
+    @bp.post('/admin/usagers/<int:user_id>/famille/<key>/reciproque')
+    def authorize_both(user_id,key):
+        require_team(True)
+        require_csrf()
+        if request.form.get('confirmed')!='1':abort(400)
+        db=a.get_database()
+        try:
+            with db:
+                if not db.in_transaction:db.execute('BEGIN IMMEDIATE')
+                families.reciprocal(db,user_id,key)
+        except ValueError as error:
+            abort(409,str(error))
+        return redirect(url_for('admin_edit_user',user_id=user_id,_anchor='family-links'))
 
     @bp.post('/admin/usagers/<int:user_id>/famille/<key>/terminer')
     def unlink(user_id,key):

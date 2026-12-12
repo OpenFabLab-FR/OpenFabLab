@@ -17,7 +17,9 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile, ZIP_DEFLATED
-from runtime_policy import TEST_MARKER, storage_guard, is_test_instance
+from runtime_policy import (TEST_MARKER, storage_guard, is_test_instance, MANAGEMENT_PROFILE,
+                            MANAGEMENT_VOLUME_APPROVAL, management_profile_mode, management_profile_values,
+                            read_management_profile)
 from openfablab import __version__
 
 FORMAT = 'openfablab-private-backup'
@@ -55,6 +57,18 @@ def _safe_name(name):
     return name
 
 
+def _management_profile(name):
+    return PurePosixPath(name).name.casefold() == MANAGEMENT_PROFILE
+
+
+def _management_approval(name):
+    return PurePosixPath(name).name.casefold() == MANAGEMENT_VOLUME_APPROVAL
+
+
+def _management_binding(name):
+    return _management_profile(name) or _management_approval(name)
+
+
 def sqlite_check(path, expected=None):
     if not Path(path).is_file():
         raise ValueError('Base SQLite absente.')
@@ -85,7 +99,7 @@ def persistent_files(database_path):
             public = set(manifest.read_text().splitlines())
     def excluded(relative):
         parts, name = relative.parts, relative.name
-        if name == database.name or name in {JOURNAL, '.openfablab_pin_recovery'}:
+        if name == database.name or name in {JOURNAL, '.openfablab_pin_recovery'} or _management_approval(name):
             return True
         if any(p in TRANSIENT_DIRS or p.startswith('.openfablab-restore-stage-') for p in parts):
             return True
@@ -149,7 +163,9 @@ def neutralize(root, bindings=None):
         # Unknown private files are retained in a FULL backup. A test clone must
         # fail closed rather than leak opaque credentials from a future version.
         if ('sync_secret' in name or 'webhook' in name or name.startswith('.discord_')
-                or name.startswith('.env') or name in ('.openfablab_pin_recovery','.openfablab_mcp_proxy.json','.openfablab_mcp_proxy_previous.json')):
+                or name.startswith('.env') or name in ('.openfablab_pin_recovery','.openfablab_mcp_proxy.json',
+                                                       '.openfablab_mcp_proxy_previous.json',MANAGEMENT_PROFILE,
+                                                       MANAGEMENT_VOLUME_APPROVAL)):
             path.unlink()
         elif name == '.openfablab_smtp.json':
             config = json.loads(path.read_text())
@@ -178,20 +194,33 @@ def create_backup(database_path, output, *, app_version=__version__, kind='compl
                   secret_key=None):
     if kind not in ('complete', 'test'):
         raise ValueError('Type de sauvegarde inconnu.')
-    database, output = Path(database_path).resolve(), Path(output).resolve()
+    original_database = Path(database_path)
+    database, output = original_database.resolve(), Path(output).resolve()
     if output.parent == database.parent:
         raise ValueError('Créez l’archive hors du dossier persistant actif.')
     with storage_guard(database), tempfile.TemporaryDirectory(prefix='openfablab-backup-') as folder:
         root = Path(folder) / 'persistent'; root.mkdir(mode=0o700)
         schema = sqlite_check(database)
+        neutralized = kind == 'test' or is_test_instance(database)
         with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as source:
             with sqlite3.connect(root / 'openfablab.db') as target:
                 source.backup(target)
                 target.execute('PRAGMA journal_mode=DELETE')
+        # Snapshot the approved payload once. Never reopen the profile pathname
+        # with copy2: a concurrent atomic replacement must not change its bytes.
+        profile = None if neutralized else read_management_profile(original_database)
         for path in persistent_files(database):
+            if _management_profile(path.name):
+                if not neutralized and (path != database.parent / MANAGEMENT_PROFILE or profile is None):
+                    raise ValueError('Emplacement ou changement concurrent du profil Gestion.')
+                continue
             target = root / path.relative_to(database.parent)
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             shutil.copy2(path, target)
+        if profile is not None:
+            target = root / MANAGEMENT_PROFILE
+            target.write_bytes(profile.raw)
+            target.chmod(profile.mode)
         bindings = {'flask': ('.secret_key' if (root / '.secret_key').is_file() and not (root / '.openfablab_flask_secret').exists()
                               else '.openfablab_flask_secret'), 'discord': '.discord_webhook_url'}
         for component, path in (extras or {}).items():
@@ -199,7 +228,10 @@ def create_backup(database_path, output, *, app_version=__version__, kind='compl
                 raise ValueError('Composant supplémentaire inconnu.')
             path = Path(path).resolve()
             name = path.relative_to(database.parent).as_posix() if path.is_relative_to(database.parent) else bindings[component]
-            _safe_name(name); bindings[component] = name
+            _safe_name(name)
+            if _management_binding(name) or _management_binding(path.name):
+                raise ValueError('Le profil Gestion ne peut pas servir de liaison privée.')
+            bindings[component] = name
             if path.is_file():
                 target = root / name; target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
@@ -207,7 +239,7 @@ def create_backup(database_path, output, *, app_version=__version__, kind='compl
             path = root / bindings['flask']
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(str(secret_key)); path.chmod(0o600)
-        if kind == 'test' or is_test_instance(database):
+        if neutralized:
             kind = 'test'
             neutralize(root, bindings)
         sqlite_check(root / 'openfablab.db', schema)
@@ -285,6 +317,10 @@ def validate_backup(archive_path, destination=None):
         paths = [_safe_name(r['path']) for r in records]
         if len(paths) != len({p.casefold() for p in paths}) or set(names) != {MANIFEST, *('persistent/' + p for p in paths)}:
             raise ValueError('Contenu différent du manifeste.')
+        if any(_management_approval(p) or (_management_profile(p) and p != MANAGEMENT_PROFILE) for p in paths):
+            raise ValueError('Autorité du volume Gestion ou emplacement du profil interdit dans le ZIP.')
+        if manifest['kind'] == 'test' and any(_management_profile(p) for p in paths):
+            raise ValueError('Une copie neutralisée ne doit pas contenir de profil Gestion.')
         if 'openfablab.db' not in paths or any(p.split('/')[0] in SOURCE_DIRS | TRANSIENT_DIRS or p == JOURNAL
                                              or p.endswith('.lock') or p in {'openfablab.db-wal','openfablab.db-shm','openfablab.db-journal'} for p in paths):
             raise ValueError('Fichier persistant interdit dans la sauvegarde.')
@@ -293,7 +329,7 @@ def validate_backup(archive_path, destination=None):
             raise ValueError('Liaisons privées invalides.')
         for name in bindings.values():
             _safe_name(name)
-            if name == 'openfablab.db':
+            if name == 'openfablab.db' or _management_binding(name):
                 raise ValueError('Liaison privée invalide.')
         root = Path(folder)
         for record in records:
@@ -301,7 +337,11 @@ def validate_backup(archive_path, destination=None):
             if len(data) != record['size'] or hashlib.sha256(data).hexdigest() != record['sha256']:
                 raise ValueError('Empreinte de sauvegarde invalide.')
             path = root / record['path']; path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data); path.chmod(0o600)
+            mode = 0o600
+            if record['path'] == MANAGEMENT_PROFILE:
+                management_profile_values(data)
+                mode = management_profile_mode(record.get('mode'))
+            path.write_bytes(data); path.chmod(mode)
         sqlite_check(root / 'openfablab.db', manifest.get('sqlite_schema'))
         for role in ('admin', 'moderator'):
             pin = root / ('.openfablab_' + role + '_pin')
@@ -373,7 +413,8 @@ def restore_backup(archive_path, database_path, *, bindings=None, secret_key=Non
                 source = stage / manifest['bindings'][component]
                 relative = target.relative_to(root)
                 _safe_name(relative.as_posix())
-                if relative.as_posix() == database.name or relative.name.endswith('.lock'):
+                if (relative.as_posix() == database.name or relative.name.endswith('.lock')
+                        or _management_binding(relative.name)):
                     raise ValueError('Liaison privée incompatible avec le stockage.')
                 if source.exists() and source != stage / relative:
                     if (stage / relative).exists():
@@ -407,6 +448,8 @@ def restore_backup(archive_path, database_path, *, bindings=None, secret_key=Non
                 journal['phase'] = 'installing'; _json(root / JOURNAL, journal)
                 for name in new_names:
                     os.replace(stage / name, root / name)
+                if MANAGEMENT_PROFILE in new_names and read_management_profile(database_path) is None:
+                    raise ValueError('Profil Gestion restauré introuvable.')
                 sqlite_check(database, manifest['sqlite_schema'])
                 if after_restore is not None:
                     after_restore()

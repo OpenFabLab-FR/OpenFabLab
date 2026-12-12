@@ -195,6 +195,8 @@ class AttendanceTests(unittest.TestCase):
             with self.assertRaises(ValueError):attendance.set_walkins(self.db,self.service,quantity,'admin')
 
     def test_expected_excludes_manual_absent_present_cancelled_and_waiting(self):
+        from family_model import link
+        with self.db:link(self.db,self.f.b,self.f.a)
         self.f.book([self.f.a,self.f.b,self.f.c,self.f.d]);rows=self.db.execute('SELECT * FROM animation_bookings').fetchall()
         attendance.manual(self.db,self.service,rows[0]['external_uuid'],'present','admin')
         attendance.manual(self.db,self.service,rows[1]['external_uuid'],'absent','moderator')
@@ -271,6 +273,8 @@ class CapacityMigrationTests(AttendanceTests):
         self.assertIsNone(self.db.execute('SELECT actual_participants FROM fablab_services WHERE id=?',(self.service,)).fetchone()[0])
 
     def test_capacity_cannot_silently_shrink_below_confirmed(self):
+        from family_model import link
+        with self.db:link(self.db,self.f.b,self.f.a)
         self.f.book([self.f.a,self.f.b,self.f.c,self.f.d]);self.assertEqual(self.edit(expected_participants='2').status_code,400)
         self.assertEqual(booking_capacity_used(self.db,self.service),4)
 

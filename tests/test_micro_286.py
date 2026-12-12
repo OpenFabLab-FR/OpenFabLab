@@ -142,6 +142,8 @@ class CompactSearchTests(unittest.TestCase):
         self.assertIn('no-store',response.headers['Cache-Control'])
         self.assertEqual(self.f.client.get(endpoint+'?q=').json,dict(users=[],more=False))
     def test_both_picker_templates_empty_without_losing_booked_people(self):
+        from family_model import link
+        with self.db:link(self.db,self.f.b,self.f.a)
         booking=self.f.book([self.f.a,self.f.b]);self.f.f.login_admin()
         page=self.f.client.get('/admin/animations/'+str(self.f.service)+'/inscriptions')
         self.assertEqual(page.status_code,200)

@@ -368,7 +368,11 @@
     }
     function family(){
       privateNav('family');const panel=card(section,'Ma famille'),kids=me.people.slice(1);
-      if(!kids.length)panel.append(node('p','Aucun enfant rattaché pour le moment.'));
+      for(const person of me.booking_adults||[]){
+        const item=card(panel);
+        item.append(literal('h4',person.first_name+' '+person.last_name),node('p','Membre adulte · réservation autorisée'));
+      }
+      if(!kids.length&&!me.booking_adults?.length)panel.append(node('p','Aucun enfant rattaché pour le moment.'));
       for(const person of kids){const item=card(panel);item.append(literal('h4',person.first_name+' '+person.last_name));qr(item,person);}
       const actions=grid(panel,'ofl-account-actions');
       if(intent())button(actions,'Reprendre ma réservation',reservations);
@@ -514,7 +518,7 @@
             const o=literal('option',(slot.label||slot.starts_at)+' · '+tr(note));o.value=slot.slot_uuid;
             o.disabled=!['available','waiting'].includes(state);s.append(o);}}
         const count=node('output');count.setAttribute('aria-live','polite');
-        for(const p of me.people){const box=field(f,'person',p.first_name+' '+p.last_name,'checkbox',false,true);
+        for(const p of [...me.people,...(me.booking_adults||[])]){const box=field(f,'person',p.first_name+' '+p.last_name+(me.booking_adults?.includes(p)?' · '+tr('Membre adulte'):''),'checkbox',false,true);
           box.value=p.id;
           const quota=me.booking_quota?.participants?.find(q=>q.person===p.id);
           if(Number.isSafeInteger(quota?.active)&&Number.isSafeInteger(me.booking_quota.maximum))

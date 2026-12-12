@@ -1,0 +1,42 @@
+{% macro quantity(raw, shown) -%}
+    {%- if raw > 0 and shown == 0 -%}
+        &lt;{{ 1 if shown is integer else '0,1' }}
+    {%- else -%}
+        {{ shown|string|replace('.', ',') }}
+    {%- endif -%}
+{%- endmacro %}
+
+{% macro summary(day, weekly=false) %}
+<div class="traffic-card-summary">
+    {% if day.peak %}
+        <p class="traffic-user-peak">{{ _('Pic') }} · <strong>{{ quantity(day.peak.average_users, day.peak.display_average_users) }} {{ _('usa.') }}</strong>
+            <small>{{ day.peak.start }}–{{ day.peak.end }}</small></p>
+    {% else %}
+        <small>{{ _('Aucune présence mesurée') }}</small>
+    {% endif %}
+    <small class="flow-arrivals">{% if weekly %}{{ _('Arrivées par jour observé') }} · {{ quantity(day.mean_arrivals, day.display_average_visitors) }}{% else %}{{ _('Arrivées anonymes') }} · {{ day.total_visitors }}{% endif %}</small>
+</div>
+{% endmacro %}
+
+{% macro series(day) %}
+<div class="openlab-traffic-scroll" tabindex="0" role="region" aria-label="{{ _('Présence moyenne par quart d’heure') }}">
+    <div class="openlab-traffic-chart">
+    {% for bar in day.bars %}
+        <button type="button" class="traffic-bar-column{{ ' outside-hours' if bar.outside else '' }}"
+                data-traffic-start="{{ bar.start }}" data-traffic-average="{{ bar.average_users }}" data-traffic-average-users="{{ bar.average_users }}" data-traffic-average-visitors="{{ bar.average_visitors }}"
+                data-range="{{ bar.start }}–{{ bar.end }}"{% if bar is sameas day.peak %} data-peak{% endif %}>
+            <span class="traffic-bar{{ ' has-user-value' if bar.average_users else '' }}{{ ' is-daily-peak' if bar.is_daily_peak else '' }}{{ ' is-weekly-peak' if bar.is_weekly_peak else '' }}"
+                  style="--traffic-day-height:{{ bar.daily_height_percentage }}%;--traffic-week-height:{{ bar.weekly_height_percentage }}%;--traffic-day-color: {{ bar.daily_color }};--traffic-week-color: {{ bar.weekly_color }}"></span>
+            <b>{{ bar.label }}</b>
+            <span data-users><small>{{ quantity(bar.average_users, bar.display_average_users) }}</small> {{ _('usa.') }}</span>
+            <span class="flow-arrivals"><small>{{ quantity(bar.average_visitors, bar.display_average_visitors) }}</small> {{ _('vis.') }}</span>
+        </button>
+    {% endfor %}
+    </div>
+</div>
+<div class="traffic-legend">
+    <strong data-range-label></strong>
+    <span>{{ _('Présence moyenne des usagers') }}<b data-user-label></b></span>
+    <span class="flow-arrivals">{{ _('Arrivées anonymes') }}<b data-arrival-label></b></span>
+</div>
+{% endmacro %}

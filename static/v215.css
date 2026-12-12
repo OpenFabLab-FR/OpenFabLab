@@ -106,7 +106,13 @@
 [data-reminder-state="done"]{color:#255944;background:#e6f6ec;}
 .calendar-plan-tag[data-reminder-state]{display:inline-block;padding:0 .3rem;border-radius:.3rem;}
 .calendar-event{overflow:hidden;}
-.calendar-event :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.calendar-event small{overflow:hidden;text-overflow:ellipsis;white-space:normal;}
+.settings-page .admin-form > .form-actions { margin-block-start: 14px; }
+.admin-form .form-section > .webhook-actions { margin-block-start: 14px; }
+.ofl-stat-events + .form-actions { margin-block-start: 16px; }
+.settings-page :is(h2,section,form,details):target {outline:2px solid currentColor;outline-offset:3px;scroll-margin-block:6rem}
+.v215-hours-row > strong { min-width:0;overflow-wrap:anywhere; }
+.v215-hours-row small { display:block; }
 .calendar-scroll{min-width:0;}
 .v215-category-editor.category-form,.category-card .v215-category-editor.category-form{grid-template-columns:minmax(0,1fr) minmax(4.5rem,auto) minmax(0,auto);gap:.65rem 1rem;align-items:end;}
 .v215-category-editor .form-field,.v215-category-editor .form-field input{min-width:0;}

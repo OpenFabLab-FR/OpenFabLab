@@ -19,7 +19,7 @@
     <section class="form-section">
         <div class="form-section-heading">
             <p class="eyebrow">Discord</p>
-            <h2>Webhook du salon compteur</h2>
+            <h2 id="discord-webhook">Webhook du salon compteur</h2>
             <p>L'adresse secrète est enregistrée dans un fichier privé du stockage persistant. Elle n'est affichée ni dans l'interface ni dans la base SQLite. La sauvegarde complète privée l'inclut : conservez cette archive dans un emplacement sécurisé et ne la publiez jamais.</p>
         </div>
         <p class="option-state">Configuration : <strong>{% if discord.configured %}Webhook enregistré{% else %}Aucun webhook enregistré{% endif %}</strong></p>
@@ -34,7 +34,7 @@
             <span><strong>Supprimer le webhook enregistré</strong></span>
         </label>
         {% endif %}
-        <div class="form-actions"><button class="admin-button primary compact" type="submit" name="webhook_only" value="1">Enregistrer le webhook</button></div>
+        <div class="form-actions webhook-actions"><button class="admin-button primary compact" type="submit" name="webhook_only" value="1">Enregistrer le webhook</button></div>
     </section>
 </form>
 {% include '_creation_notifications.html' %}

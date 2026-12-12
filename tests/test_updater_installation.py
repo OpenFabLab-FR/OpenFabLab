@@ -8,6 +8,15 @@ from updater_agent.security import Refused,private_json,pack
 import hashlib
 
 class Installation(unittest.TestCase):
+    def test_exact_fresh_target_236(self):
+        from updater_agent.installation import setup_target
+        current=dict(version='2.36',schema=35,agent_protocol=2)
+        self.assertEqual(setup_target(current),('2.36',35))
+        self.assertEqual(setup_target(dict(current,version='2.37')),('2.37',35))
+        for modified in (dict(version='2.36.0'),dict(version='2.35'),dict(schema=34),dict(agent_protocol=1),dict(agent_protocol=True)):
+            with self.assertRaises(Refused):
+                setup_target(current|modified)
+
     def test_only_local_channel_is_added_and_input_configuration_untouched(self):
         original=dict(name='fablab',services=dict(application=dict(image='approved',environment=dict(TZ='Europe/Paris'),
             volumes=[dict(type='bind',source='/example/data',target='/data')]),other=dict(image='untouched')))

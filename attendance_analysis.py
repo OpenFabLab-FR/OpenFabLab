@@ -158,7 +158,7 @@ def totals(db, clause, parameters, start, end, tz, charts=True, observed_at=None
         AND check_out IS NOT NULL AND julianday(check_out)>=julianday(check_in)
         AND julianday(check_out)<=julianday(?)''',
         [end.isoformat(), start.isoformat(), *parameters, start.isoformat(), end.isoformat(),(observed_at or end).isoformat()]).fetchone()[0]
-    return dict(visits=visits, seconds=round(seconds), mean_seconds=round(mean_seconds or 0),
+    return dict(visits=visits, seconds=round(seconds), has_mean=mean_seconds is not None, mean_seconds=round(mean_seconds or 0),
         distinct=len(people), regular=regular, regular_percent=round(100*regular/len(people), 1) if people else None,
         completed=completed, open=opened, invalid=invalid, last=last.astimezone(tz).isoformat() if last else None,
         weekdays=weekdays, hourly=[round(v) for v in hourly], heat=[[round(v) for v in day] for day in heat],
@@ -270,7 +270,12 @@ def analyse(db, values, now=None):
     previous_start = start-(end-start)
     previous = totals(db, clause, parameters, previous_start, start, tz, charts=False,observed_at=now)
     comparison = {}
-    for field in ('visits','seconds','distinct'):
+    fields = ['visits', 'seconds']
+    if info['mode'] != 'user':
+        fields.append('distinct')
+    elif current['has_mean'] and previous['has_mean']:
+        fields.append('mean_seconds')
+    for field in fields:
         before, after = previous[field], current[field]
         comparison[field] = dict(previous=before,current=after,delta=after-before,
             percent=round(100*(after-before)/before,1) if before else None)

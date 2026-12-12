@@ -1,0 +1,21 @@
+{
+  "Aucune présence mesurée": "Keine Anwesenheit erfasst",
+  "usa.": "Pers.",
+  "vis.": "Bes.",
+  "Présence moyenne par quart d’heure": "Mittlere Belegung je Viertelstunde",
+  "Afficher les visiteurs": "Besuche anzeigen",
+  "Les visiteurs anonymes sont comptés à leur arrivée, pas dans la présence moyenne.": "Anonyme Besucher zählen bei Ankunft, nicht zur mittleren Belegung.",
+  "Tous les jours observés": "Alle erfassten Tage",
+  "Inclure les horaires exceptionnels": "Sonderzeiten einbeziehen",
+  "Sessions terminées, sur les jours avec passage.": "Abgeschlossene Besuche an Tagen mit Aktivität.",
+  "Vue partielle · afficher les horaires exceptionnels": "Teilansicht · Sonderzeiten anzeigen",
+  "jour observé": "erfasster Tag",
+  "Pic hors plage · voir le pic": "Spitze außerhalb · anzeigen",
+  "Voir les autres créneaux": "Weitere Zeiten anzeigen",
+  "Précision des âges": "Genauigkeit der Altersangaben",
+  "Ensemble de la période, avant les filtres démographiques.": "Gesamter Zeitraum, vor demografischen Filtern.",
+  "Adulte · réservations réciproques": "Erwachsene Person · gegenseitige Buchungen",
+  "Responsable autorisé": "Berechtigte Bezugsperson",
+  "Gérer les autorisations": "Berechtigungen verwalten",
+  "Arrivées par quart d’heure": "Ankünfte je Viertelstunde"
+}

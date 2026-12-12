@@ -18,14 +18,16 @@ from .filesystem import sha,write_probe
 AGENT_NAME='openfablab-updater-agent'
 CHANNEL_TARGET='/run/openfablab-updater'
 REPOSITORY_ID=1399693198
-SETUP_COMPATIBILITY={'2.15.0':26, '2.16.0':28}
+# Only the one-time operator installer uses this table. The socket remains protocol 1.
+SETUP_COMPATIBILITY={'2.15.0':(26,1), '2.16.0':(28,1), '2.36':(35,2), '2.37':(35,2)}
 
 def setup_target(manifest):
     version=manifest.get('version') if isinstance(manifest,dict) else None
-    schema=SETUP_COMPATIBILITY.get(version) if isinstance(version,str) else None
-    if schema is None or manifest.get('schema')!=schema or manifest.get('agent_protocol')!=1:
+    pair=SETUP_COMPATIBILITY.get(version) if isinstance(version,str) else None
+    if (not pair or type(manifest.get('schema')) is not int or type(manifest.get('agent_protocol')) is not int
+            or (manifest['schema'],manifest['agent_protocol'])!=pair):
         raise Refused('AGENT_INSTALL_REQUIRES_SUPPORTED_VERSION_SCHEMA_AND_PROTOCOL')
-    return version,schema
+    return version,pair[0]
 
 def validate_layout(policy):
     project=checked_path(policy['project']);data=checked_path(policy['data']);backups=checked_path(policy['backups'])

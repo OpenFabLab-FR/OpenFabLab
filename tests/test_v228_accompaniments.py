@@ -51,7 +51,7 @@ class AccompanimentTests(unittest.TestCase):
             referral=core.save_project(db,dict(title='Orientation fictive',started_on='2026-04-01',closed_on='2026-04-03',state='referred'),sid)
             report=dashboard(db,'2026-03-01','2026-04-30')
             self.assertEqual(report['counts'],dict(structures=1,solicited=1,businesses=1,new=1,received=3,
-                exchanges=4,opened=2,helped=2,done=0,minutes=20,timed=2,located=0))
+                exchanges=4,opened=2,helped=2,ongoing=1,done=0,minutes=20,timed=2,located=0))
             self.assertEqual(sum(report['categories'].values()),3)
             self.assertEqual(dashboard(db,'2026-05-01','2026-05-31')['counts']['done'],1)
             self.assertNotIn(referral,{core.row(db,'exchanges',e['id'])['project_id'] for e in report['exchanges']})
@@ -181,14 +181,14 @@ class AccompanimentTests(unittest.TestCase):
             db.execute("INSERT OR REPLACE INTO app_settings VALUES('setup_completed','1')")
             db.execute("INSERT OR REPLACE INTO app_settings VALUES('module_public_reservations','1')")
         html=c.get('/admin').get_data(as_text=True)
-        self.assertIn('Voir les structures',html)
+        self.assertIn('Suivi des accompagnements',html)
         with c.session_transaction() as session:session['access_role']='moderator'
-        self.assertNotIn('Voir les structures',c.get('/admin').get_data(as_text=True))
+        self.assertNotIn('Suivi des accompagnements',c.get('/admin').get_data(as_text=True))
         with c.session_transaction() as session:session['access_role']='admin'
         with self.f.database() as db,transaction(db):
             db.execute("UPDATE app_settings SET value='0' WHERE key='module_accompaniments'")
         html=c.get('/admin').get_data(as_text=True)
-        self.assertNotIn('Voir les structures',html)
+        self.assertNotIn('Suivi des accompagnements',html)
         self.assertTrue('Suivi des réservations' in html)
 
     def test_photograph_is_private_reencoded_and_in_database_backup(self):

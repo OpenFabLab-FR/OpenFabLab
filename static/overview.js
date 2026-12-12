@@ -1,51 +1,65 @@
 /* Administrative dashboard only: fit whole entries, then disclose history. */
 (() => {
   'use strict';
-  const columns = document.querySelector('[data-overview-columns]');
-  if (columns) {
-    const stack = columns.querySelector('[data-overview-stack]');
-    const upcoming = columns.querySelector('[data-overview-upcoming]');
-    const extra = Array.from(upcoming.querySelectorAll('[data-overview-extra]'));
-    if (extra.length) {
-      let frame = 0;
-      const show = (count) => {
-        extra.forEach((entry, index) => {
-          if (index >= count && entry.contains(document.activeElement)) {
-            upcoming.querySelector('.overview-calendar-link a').focus({preventScroll: true});
-          }
-          entry.hidden = index >= count;
-        });
-      };
-      const balance = () => {
-        frame = 0;
-        const left = stack.getBoundingClientRect();
-        const right = upcoming.getBoundingClientRect();
-        // In the stacked layout, the right panel starts below the left one.
-        if (Math.abs(left.top - right.top) > 1 || right.height === 0) {
-          show(0);
-          return;
+  const bookWindow=document.querySelector('[data-overview-booking-window]');
+  const bookToggle=document.querySelector('[data-overview-bookings-toggle]');
+  if(bookWindow && bookToggle) {
+    const more=document.querySelector('[data-overview-bookings-more]');
+    const all=document.querySelector('[data-overview-bookings-all]');
+    bookToggle.hidden=false;
+    bookToggle.addEventListener('click',()=>{
+      const open=more.hidden;
+      more.hidden=!open;all.hidden=!open;
+      bookWindow.classList.toggle('is-open',open);
+      bookToggle.textContent=open?bookToggle.dataset.less:bookToggle.dataset.more;
+      bookToggle.setAttribute('aria-expanded',String(open));
+      if(open)bookWindow.setAttribute('tabindex','0');
+      else {bookWindow.removeAttribute('tabindex');bookWindow.scrollTop=0;}
+    });
+  }
+
+  const recent=document.querySelector('[data-overview-recent]');
+  const list=recent?.querySelector('[data-overview-recent-list]');
+  const recentToggle=recent?.querySelector('[data-overview-recent-toggle]');
+  if(list && recentToggle) {
+    const mobile=matchMedia('(max-width:680px)');
+    const rows=[...list.children], count=recent.querySelector('[data-overview-recent-count]');
+    let frame=0,expanded=false;
+    recent.classList.add('is-enhanced');
+    function fit(){
+      frame=0;
+      const full=expanded||mobile.matches;
+      const focused=document.activeElement;
+      // Measure unhidden whole rows in one frame; flex reserves the space.
+      let visible=full?(expanded?rows.length:Math.min(6,rows.length)):0;
+      for(const row of rows)row.hidden=false;
+      if(!full) {
+        const cutoff=list.getBoundingClientRect().top+list.clientHeight+0.5;
+        for(const row of rows) {
+          if(row.getBoundingClientRect().bottom>cutoff)break;
+          visible++;
         }
-        // Batch measurements and restore the chosen visibility in this same
-        // frame. Observing the left stack only avoids a feedback loop.
-        extra.forEach((entry) => { entry.hidden = false; });
-        const heights = extra.map((entry) => entry.getBoundingClientRect().height);
-        let spare = left.height - upcoming.getBoundingClientRect().height
-          + heights.reduce((sum, height) => sum + height, 0);
-        let count = 0;
-        while (count < heights.length && heights[count] <= spare + 1) {
-          spare -= heights[count];
-          count += 1;
-        }
-        show(count);
-      };
-      const schedule = () => {
-        if (!frame) frame = requestAnimationFrame(balance);
-      };
-      if ('ResizeObserver' in window) new ResizeObserver(schedule).observe(stack);
-      window.addEventListener('resize', schedule, {passive: true});
-      document.fonts?.ready.then(schedule);
-      balance();
+      }
+      recentToggle.hidden=visible>=rows.length&&!expanded;
+      rows.forEach((row,index)=>{
+        row.hidden=index>=visible;
+        if(row.hidden && row.contains(focused) && !recentToggle.hidden)recentToggle.focus({preventScroll:true});
+      });
+      count.textContent=visible+' / '+rows.length;
     }
+    const schedule=()=>{if(!frame)frame=requestAnimationFrame(fit);};
+    recentToggle.addEventListener('click',()=>{
+      expanded=!expanded;
+      list.classList.toggle('is-open',expanded);
+      recentToggle.textContent=expanded?recentToggle.dataset.less:recentToggle.dataset.more;
+      recentToggle.setAttribute('aria-expanded',String(expanded));
+      if(!expanded)list.scrollTop=0;
+      fit();
+    });
+    if('ResizeObserver' in window)new ResizeObserver(schedule).observe(list);
+    window.addEventListener('resize',schedule,{passive:true});
+    document.fonts?.ready.then(schedule);
+    fit();
   }
   const toggle = document.querySelector('[data-overview-identifications-toggle]');
   const more = document.querySelector('[data-overview-identifications]');

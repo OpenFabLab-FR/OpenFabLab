@@ -1,14 +1,35 @@
 # OpenFabLab — Roadmap
 
-## Après stabilisation de la V2.30 — à étudier
+## Après la 2.37 stable
+
+- Fiche usager, dans les cinq langues : remplacer « Décisions de réservation » par « Blocage des réservations » et « Motif administratif » par « Motif du blocage » si ce libellé est propre à cette section. Explication : « Le pointage et l’accès au compte usager restent disponibles. » Garder « Suspendre les nouvelles réservations », dates, permissions, historique, fonctionnement et schéma.
+- Safari/macOS : isoler le fond noir signalé à l’export PDF des graphiques de fréquentation. Comparer à l’écran et à l’impression avec et sans le dégradé transparent de `openlab-traffic-chart` ; l’origine CSS reste à établir.
+- Qualifier une installation Docker Compose sur volume vide et la première activation de l’agent 1.3 avant diffusion du kit. Qualifier séparément le retour sous Docker et le client MCP cloud.
+- Évaluer séparément les changements en masse de files d’attente, sans activation silencieuse. Les relances locales ne programment aucun courriel.
+- Maintenir une distinction entre diffusion et analyses internes ; aucune nouvelle diffusion nominative.
+
+## Suivi historique des chantiers privés
+
+### V2.33 : conditions de qualification privée
+
+- Émission depuis l’autorité HTTPS Gestion distincte : parcours validé sur banc TLS avec une provenance dédiée. Avant activation sur DSM, vérifier que l’entrée Gestion écrase les en-têtes entrants et isole l’amont, puis effectuer la recette cloud. La synchronisation de l’adresse et de l’épinglage MCP reste un lot séparé.
+- Tester le client cloud réel et les parcours OTA sur un environnement autorisé ; le banc local ne valide ni le réseau distant ni le basculement DSM.
+- La localisation par commune reste disponible. Un géocodage externe des établissements ne doit pas transmettre d’adresse personnelle : à étudier séparément sans rendre la saisie dépendante d’un service externe.
+
+## V2.31 : vérifications après la RC2 privée
+
+- Recette MCP sur les trois réseaux réels après installation ; autonomie du client cloud à qualifier séparément, notamment son stockage sécurisé du jeton.
+- Tester une adaptation Royal MCP indépendante du NAS sans donner à l’assistant les droits génériques WordPress. Prévisualisation interactive avancée : option future, pas un prérequis d’installation.
+- Ne préparer un remplacement privé de candidates au même numéro qu’en cas de besoin réel. Conserver le refus par l’OTA ordinaire.
+- Documenter l’installation neuve de l’agent quand elle est qualifiée ; ne pas présenter le kit de transition 1.3 comme un installateur neuf.
+- Restent hors périmètre : abonnement externe aux calendriers, HelloAsso et paiement, révision du signalement QR, éditeur/galerie en ligne de thèmes, nouveau grand module ou OTA sans supervision.
+
+## Après stabilisation de la V2.30 — historique
 
 - Harmoniser les thèmes illustrés (notamment Summer) : intégrer l’en-tête et le pied de page dans le paysage, harmoniser les commandes et vérifier le contraste des logos et les performances sur tablette.
 - Attendre les retours sur le signalement QR des problèmes de machines avant d’envisager des retouches ergonomiques.
 - Étudier une action MCP dédiée au mode maintenance WordPress, avec permissions explicites.
 - Faire évoluer le rapport annuel seulement à partir des retours d’usage.
-- Simplifier à terme le diagnostic hors service, les procédures de
-  récupération et le nombre d’interventions de maintenance. Étudier
-  la coordination entre assistants sans élargir les permissions par défaut.
 
 ## 2.24 — Développement privé
 

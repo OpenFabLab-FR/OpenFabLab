@@ -26,24 +26,24 @@ def journal(db, modules, role):
             rows.append(dict(title=title, detail=native(label), date=when, url=link, kind=kind,person=person))
 
     if modules['users']:
-        for row in db.execute('SELECT id,first_name,last_name,created_at FROM users ORDER BY created_at DESC,id DESC LIMIT 15'):
+        for row in db.execute('SELECT id,first_name,last_name,created_at FROM users ORDER BY created_at DESC,id DESC LIMIT 24'):
             add(row['first_name']+' '+row['last_name'], 'Compte usager créé', row['created_at'],
                 url_for('v215.user_history',user_id=row['id']), 'people')
         for row in db.execute('''SELECT u.id,u.first_name,u.last_name,e.created_at FROM user_profile_activity e
-            JOIN users u ON u.id=e.user_id ORDER BY e.created_at DESC,e.id DESC LIMIT 15'''):
+            JOIN users u ON u.id=e.user_id ORDER BY e.created_at DESC,e.id DESC LIMIT 24'''):
             add(row['first_name']+' '+row['last_name'], 'Compte usager modifié', row['created_at'],
                 url_for('v215.user_history',user_id=row['id']), 'people')
     if modules['activities'] and modules['public_reservations']:
         for row in db.execute('''SELECT s.id,s.title,b.created_at,b.first_name,b.last_name FROM animation_bookings b JOIN fablab_services s ON s.id=b.service_id
             WHERE b.group_uuid IS NULL OR NOT EXISTS(SELECT 1 FROM animation_bookings newer
                 WHERE newer.group_uuid=b.group_uuid AND (newer.created_at,newer.external_uuid)>(b.created_at,b.external_uuid))
-            ORDER BY b.created_at DESC,b.external_uuid DESC LIMIT 15'''):
+            ORDER BY b.created_at DESC,b.external_uuid DESC LIMIT 24'''):
             add(row['title'], 'Inscription à une animation', row['created_at'],
                 url_for('admin_animation_bookings',service_id=row['id']), 'calendar',name(row))
     if modules['resources']:
         for row in db.execute('''SELECT b.booking_uuid,r.name,b.created_at,u.first_name,u.last_name FROM resource_bookings b JOIN resources r USING(resource_uuid)
             LEFT JOIN users u ON u.id=b.user_id
-            ORDER BY b.created_at DESC,b.booking_uuid DESC LIMIT 15'''):
+            ORDER BY b.created_at DESC,b.booking_uuid DESC LIMIT 24'''):
             add(row['name'], 'Réservation de ressource', row['created_at'],
                 url_for('evolution.resource_bookings')+'#reservation-'+row['booking_uuid'], 'loan',name(row) if modules['users'] else '')
         for row in db.execute('''SELECT b.booking_uuid,r.name,e.action,e.created_at,u.first_name,u.last_name FROM evolution_audit e
@@ -52,12 +52,12 @@ def journal(db, modules, role):
             WHERE e.entity_type='resource_booking' AND e.action IN('confirmed','refused','cancelled','performed','billing_linked')
             AND e.id>(SELECT MIN(i.id) FROM evolution_audit i WHERE i.entity_type='resource_booking'
                       AND i.entity_key=e.entity_key)
-            ORDER BY e.created_at DESC,e.id DESC LIMIT 15'''):
+            ORDER BY e.created_at DESC,e.id DESC LIMIT 24'''):
             add(row['name'], 'Réservation modifiée', row['created_at'],
                 url_for('evolution.resource_bookings')+'#reservation-'+row['booking_uuid'], 'loan',name(row) if modules['users'] else '')
     if modules['resources'] or machines.enabled(db):
         for row in db.execute('''SELECT s.report_id,s.resource_uuid,r.name,s.received_at FROM resource_problem_reports s
-            JOIN resources r USING(resource_uuid) ORDER BY s.received_at DESC LIMIT 15'''):
+            JOIN resources r USING(resource_uuid) ORDER BY s.received_at DESC LIMIT 24'''):
             add(row['name'], 'Nouveau signalement', row['received_at'],
                 url_for('resource_portal.page',key=row['resource_uuid'],report=row['report_id'],_anchor='signalement-'+row['report_id']), 'report')
     if machines.enabled(db):
@@ -66,7 +66,7 @@ def journal(db, modules, role):
             WHERE h.action='intervention' OR (h.action='condition' AND
               CASE WHEN json_valid(h.before_json) AND json_valid(h.after_json) THEN
                 json_extract(h.before_json,'$.status') IS NOT json_extract(h.after_json,'$.status') ELSE 0 END)
-            ORDER BY h.created_at DESC,h.id DESC LIMIT 15'''):
+            ORDER BY h.created_at DESC,h.id DESC LIMIT 24'''):
             section = 'availability' if row['action']=='condition' else 'intervention-'+row['entity_uuid']
             add(row['name'], 'État de la ressource modifié' if row['action']=='condition' else 'Intervention enregistrée',
                 row['created_at'],url_for('resource_portal.page',key=row['resource_uuid'],_anchor=section),'resource',
@@ -78,7 +78,7 @@ def journal(db, modules, role):
             ('invoice_date','Facture datée','invoice_number IS NOT NULL','invoice'),
             ('paid_at','Facture réglée','paid_at IS NOT NULL','invoice'),
         ):
-            for row in db.execute(f'SELECT id,title,client_structure,client_contact,{column} AS stamp FROM billing_records WHERE {where} ORDER BY {column} DESC,id DESC LIMIT 15'):
+            for row in db.execute(f'SELECT id,title,client_structure,client_contact,{column} AS stamp FROM billing_records WHERE {where} ORDER BY {column} DESC,id DESC LIMIT 24'):
                 add(row['title'],label,row['stamp'],url_for('admin_billing_detail',record_id=row['id']),kind,row['client_structure'] or row['client_contact'])
     # The existing audit has one handover/return event per real action, not
     # per reservation date. Ignore orphaned rows and hide contract data from moderators.
@@ -91,7 +91,7 @@ def journal(db, modules, role):
             JOIN resources r ON r.resource_uuid=b.resource_uuid OR r.legacy_machine_key=c.rental_machine_key
             LEFT JOIN users u ON u.id=COALESCE(b.user_id,c.rental_user_id)
             WHERE e.entity_type='resource_loan' AND ((? AND b.booking_uuid IS NOT NULL) OR (? AND c.id IS NOT NULL))
-            ORDER BY e.created_at DESC,e.id DESC LIMIT 15''',(int(modules['resources']),int(role=='admin' and modules['billing'] and modules['rentals']))):
+            ORDER BY e.created_at DESC,e.id DESC LIMIT 24''',(int(modules['resources']),int(role=='admin' and modules['billing'] and modules['rentals']))):
             link=(url_for('admin_billing_detail',record_id=row['contract_id']) if row['contract_id'] is not None else
                   url_for('evolution.resource_bookings')+'#reservation-'+row['booking_uuid'])
             person=name(row) if modules['users'] else ''

@@ -271,6 +271,9 @@ class WaitlistTests(unittest.TestCase):
         self.assertNotIn('Code PIN à quatre chiffres.',page);self.assertIn('id="login-error" class="login-error" hidden',page)
 
     def test_two_responsibles_and_children_equal_four_places(self):
+        import family_model
+        family_model.link(self.db,self.f.b,self.f.a)
+        self.db.commit()
         value=self.book([self.f.a,self.f.b,self.f.c,self.f.d])
         self.assertEqual((value['count'],self.status(value)),(4,'confirmed'))
         self.assertEqual(booking_capacity_used(self.db,self.service),4)

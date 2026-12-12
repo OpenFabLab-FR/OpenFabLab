@@ -11,8 +11,8 @@
     <i class="overview-entry-arrow">{{ icon('chevron') }}</i>
 </a>
 {%- endmacro %}
-<div class="v215-summary-columns" data-overview-columns>
-  <div class="overview-stack" data-overview-stack>
+<div class="v215-summary-columns overview-aligned" data-overview-columns>
+  <div class="overview-stack">
     <section class="admin-section overview-panel{% if summary.actions %} overview-attention{% endif %}" id="summary-tasks" aria-labelledby="overview-tasks-title">
         <div class="section-heading"><h2 id="overview-tasks-title"><i class="overview-icon">{{ icon('tasks') }}</i> À traiter</h2></div>
         {% for item in summary.actions %}
@@ -28,15 +28,22 @@
           {% else %}{{ entry(item, 'task') }}{% endif %}
         {% else %}<div class="overview-empty">{{ icon('empty') }}<div><strong>Rien à traiter pour le moment</strong><p>Les éléments nécessitant une action apparaîtront ici.</p></div></div>{% endfor %}
     </section>
-<section class="admin-section overview-panel" aria-labelledby="overview-recent-title">
+<section class="admin-section overview-panel" aria-labelledby="overview-recent-title" data-overview-recent>
     <div class="section-heading"><h2 id="overview-recent-title"><i class="overview-icon">{{ icon('activity') }}</i> Activité récente</h2></div>
-    {% for item in summary.recent[:8] %}{{ entry(item, 'recent') }}
-    {% else %}<div class="overview-empty">{{ icon('empty') }}<p>Aucune activité enregistrée.</p></div>{% endfor %}
-    {% if summary.recent|length > 8 %}<details class="v215-fold overview-fold"><summary>{{ _('Voir plus') }}</summary>{% for item in summary.recent[8:] %}{{ entry(item, 'recent') }}{% endfor %}</details>{% endif %}
+    {% if summary.recent %}
+    <div class="overview-recent-list" id="overview-recent-list" data-overview-recent-list>
+      {% for item in summary.recent %}{{ entry(item, 'recent',loop.index>6) }}{% endfor %}
+    </div>
+    <div class="overview-bottom-actions overview-recent-foot">
+      <button type="button" class="overview-quiet-action" data-overview-recent-toggle data-more="{{ _('Voir plus') }}" data-less="{{ _('Voir moins') }}" aria-controls="overview-recent-list" aria-expanded="false" hidden>{{ _('Voir plus') }}</button>
+      <small aria-hidden="true" data-overview-recent-count></small>
+    </div>
+    {% else %}<div class="overview-empty">{{ icon('empty') }}<p>Aucune activité enregistrée.</p></div>{% endif %}
 </section>
   </div>
   <section class="admin-section overview-panel" aria-labelledby="overview-upcoming-title" data-overview-upcoming>
     <div class="section-heading"><h2 id="overview-upcoming-title"><i class="overview-icon">{{ icon('calendar') }}</i> Prochainement</h2></div>
+    <p class="form-help overview-caption">{{ _('Les prochaines échéances du FabLab') }}</p>
     {% for day,items in summary.upcoming|groupby('day') %}
       <h3 class="ofl-overview-day"><time datetime="{{ day }}">{{ day|date_fr }}</time></h3>
       {% for item in items %}{{ entry(item, 'upcoming') }}{% endfor %}

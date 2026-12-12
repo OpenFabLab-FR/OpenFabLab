@@ -88,7 +88,7 @@ def _hour_chart(day,width=176*mm):
         chart.add(Rect(i*step,25,max(1,step-2),58*bar['average_users']/scale,fillColor=colors.HexColor(BLUE),strokeColor=None))
         every=max(1,(len(bars)+7)//8)
         if i%every==0:chart.add(String(i*step,10,bar['start'],fontName='OFLRegular',fontSize=7,fillColor=colors.HexColor(MUTED)))
-    chart.add(String(0,90,'Maximum : '+str(peak).replace('.',',')+(' usager' if peak==1 else ' usagers')+' en moyenne / quart d’heure',fontName='OFLRegular',fontSize=8,fillColor=colors.HexColor(MUTED)))
+    chart.add(String(0,90,'Maximum : '+str(round(peak,2)).replace('.',',')+(' usager' if peak==1 else ' usagers')+' en moyenne / quart d’heure',fontName='OFLRegular',fontSize=8,fillColor=colors.HexColor(MUTED)))
     return chart
 
 def _distribution_table(dimension,p,width,intro=None):
@@ -143,7 +143,7 @@ def generate_visual_report(statistics,structure,territorial=None):
         story+=[p('Jours les plus fréquentés','h1'),p('Usagers distincts en moyenne par journée avec passages identifiés ; pas un décompte des ouvertures organisées.','small'),_bars(data['days'],'label','average_users',width)]
     if data['hours']:
         start_hour_section=[p('Habitudes de fréquentation','h1'),p('Présence moyenne par quart d’heure','h2'),
-            p('Sessions terminées sur les plages configurées, les jours avec passages identifiés. Les visites anonymes n’ont pas de durée mesurée.','small')]
+            p('Temps des sessions terminées divisé par la durée du créneau et le nombre de jours avec passage, horaires exceptionnels compris. Les arrivées anonymes ne mesurent pas une présence.','small')]
         for index,day in enumerate(data['hours']):
             label=day['label']+f" - {day['days']} "+('jour observé' if day['days']==1 else 'jours observés')
             chart=_hour_chart(day,width) if any(b['average_users'] for b in day['bars']) else p('Aucune présence terminée mesurée sur la plage horaire configurée.','small')

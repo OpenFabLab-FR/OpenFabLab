@@ -1197,7 +1197,7 @@ class OpenFabLabTestCase(unittest.TestCase):
         page = response.get_data(as_text=True)
         self.assertEqual(response.status_code, 200)
         self.assertIn("Statistiques", page)
-        self.assertIn("Genre renseigné", page)
+        self.assertIn('id="completeness-title"', page)
         self.assertIn("Ville Fictive", page)
         self.assertIn("France", page)
         self.assertIn(str(previous_year), page)
@@ -1210,9 +1210,9 @@ class OpenFabLabTestCase(unittest.TestCase):
         self.assertIn('data-dimension="nationality"', page)
         self.assertIn("data-stat-bar", page)
         self.assertIn('"gender": "male"', page)
-        self.assertIn("OpenLabs les plus fréquentés", page)
-        self.assertIn("Temps moyen par session", page)
-        self.assertIn("OpenLabs effectués", page)
+        self.assertIn("Jours avec passages identifiés les plus fréquentés", page)
+        self.assertIn("Durée moyenne d", page)
+        self.assertIn("Jours avec passages identifiés", page)
         self.assertIn(">120 min<", page)
         self.assertLess(page.index('id="nationality-title"'), page.index("data-statistics-filters"))
 
@@ -1436,18 +1436,18 @@ class OpenFabLabTestCase(unittest.TestCase):
             page,
         )
         self.assertNotIn('data-openlab-weekday="3"', page)
-        self.assertIn("OpenLabs effectués", page)
+        self.assertIn("Jours avec passages identifiés", page)
         self.assertIn(">Affluence</h2>", page)
         self.assertIn("Comparer les jours ensemble", page)
         self.assertIn("Arrivées par quart d’heure", page)
-        self.assertIn("personnes au pic", page)
-        self.assertIn("entre 14h00 et 14h15", page)
+        self.assertNotIn("personnes au pic", page)
+        self.assertIn("14:00–14:15", page)
         self.assertIn('data-traffic-weekday="1"', page)
         self.assertIn(
             'data-traffic-start="14:00" data-traffic-average="6.5"', page
         )
         self.assertIn('data-traffic-average-visitors="1.0"', page)
-        self.assertIn('data-traffic-average-people="7.5"', page)
+        self.assertNotIn('data-traffic-average-people', page)
         self.assertIn('data-traffic-weekday="1" data-traffic-slots="12"', page)
         self.assertIn('data-traffic-weekday="2" data-traffic-slots="12"', page)
         self.assertIn('data-traffic-weekday="5" data-traffic-slots="14"', page)
@@ -1457,19 +1457,19 @@ class OpenFabLabTestCase(unittest.TestCase):
         day_color = re.search(r"--traffic-day-color: (#[0-9a-f]{6})", wednesday_card).group(1)
         week_color = re.search(r"--traffic-week-color: (#[0-9a-f]{6})", wednesday_card).group(1)
         self.assertEqual(day_color, week_color)
-        self.assertIn("1 usa.", wednesday_card)
+        self.assertIn("<small>1</small>", wednesday_card)
         self.assertIn("data-attendance-scale-toggle", page)
         self.assertIn("data-attendance-visitors-toggle checked", page)
-        self.assertIn("Inclure les visiteurs", page)
-        self.assertIn("1 vis.", page)
+        self.assertIn("Afficher les visiteurs", page)
+        self.assertIn("<small>1</small>", page)
         self.assertIn("Échelle propre à chaque jour", page)
-        self.assertIn("Journée record d’affluence", page)
+        self.assertIn("Record de présence moyenne", page)
         self.assertIn('data-record-includes-visitors="0"', page)
         self.assertIn('data-record-includes-visitors="1"', page)
         expected_record_date = first_tuesday.astimezone(ZoneInfo("Europe/Paris")).date()
         self.assertIn(f'data-record-date="{expected_record_date.isoformat()}"', page)
         self.assertIn(
-            'traffic-visitor-average"><strong>2</strong> visiteurs en moyenne',
+            'Arrivées par jour observé · 2',
             page,
         )
         self.assertNotIn("Chaque barre représente le nombre moyen", page)
@@ -1488,8 +1488,8 @@ class OpenFabLabTestCase(unittest.TestCase):
         decimal_wednesday_card = decimal_page.split(
             'data-traffic-weekday="2"', 1
         )[1].split("</article>", 1)[0]
-        self.assertIn("1,0 usa.", decimal_wednesday_card)
-        self.assertIn("1,0 vis.", decimal_page)
+        self.assertIn("<small>1,0</small>", decimal_wednesday_card)
+        self.assertIn("<small>1,0</small>", decimal_page)
 
         statistics_export = self.client.get(
             f"/admin/exports/statistiques.csv?year={current_year}"
@@ -1497,11 +1497,11 @@ class OpenFabLabTestCase(unittest.TestCase):
         self.assertIn("Commune 11", statistics_export)
         self.assertIn("Pays 11", statistics_export)
         self.assertIn("Temps moyen par catégorie", statistics_export)
-        self.assertIn("Jours d'OpenLab les plus fréquentés", statistics_export)
+        self.assertIn("Jours avec passages identifiés les plus fréquentés", statistics_export)
         self.assertIn("Affluence par quart d'heure · Mardi", statistics_export)
-        self.assertIn("OpenLabs effectués;3", statistics_export)
+        self.assertIn("Jours avec passages identifiés;3", statistics_export)
 
-    def test_attendance_record_changes_when_visitors_are_included(self):
+    def test_attendance_records_are_independent(self):
         current_year = datetime.now(timezone.utc).year
         paris = ZoneInfo("Europe/Paris")
         first_day = datetime(current_year, 1, 1, tzinfo=paris)
@@ -1557,11 +1557,11 @@ class OpenFabLabTestCase(unittest.TestCase):
             f"/admin/frequentation/statistiques?year={current_year}"
         ).get_data(as_text=True)
         user_record = page.split(
-            'class="openlab-traffic-card traffic-record-card traffic-record-users"',
+            'class="openlab-traffic-card traffic-record-card flow-record-users"',
             1,
         )[1].split("</article>", 1)[0]
         combined_record = page.split(
-            'class="openlab-traffic-card traffic-record-card traffic-record-combined"',
+            'class="openlab-traffic-card traffic-record-card flow-record-arrivals"',
             1,
         )[1].split("</article>", 1)[0]
         self.assertIn(
@@ -1571,7 +1571,7 @@ class OpenFabLabTestCase(unittest.TestCase):
             f'data-record-date="{second_tuesday.date().isoformat()}"',
             combined_record,
         )
-        self.assertIn(">4</strong> personnes au pic", combined_record)
+        self.assertIn("Pic · 3 · 14:00–14:15", combined_record)
 
     def test_admin_exports_are_excel_compatible_and_protected(self):
         current_year = datetime.now(timezone.utc).year
@@ -3231,7 +3231,7 @@ class OpenFabLabTestCase(unittest.TestCase):
         self.login_admin("8642")
         page = self.client.get("/admin/themes").get_data(as_text=True)
         self.assertIn("<h1>Thèmes</h1>", page)
-        self.assertEqual(page.count('name="home_theme" type="radio"'), 8)
+        self.assertEqual(page.count('name="home_theme" type="radio"'), 9)
         self.assertNotIn('name="openlab_attendance_show_decimals"', page)
         self.assertNotIn('name="wake_lock_start"', page)
         self.assertNotIn('name="normal_hourly"', page)
@@ -3244,7 +3244,7 @@ class OpenFabLabTestCase(unittest.TestCase):
             follow_redirects=True,
         ).get_data(as_text=True)
         self.assertIn("Les options ont été enregistrées", saved)
-        self.assertIn('value="summer" checked', saved)
+        self.assertRegex(saved, r'value="summer"[^>]*\bchecked')
         self.assertIn("home-theme-summer", self.client.get("/").get_data(as_text=True))
         self.assertEqual(self.client.get("/admin/reglages/affichage").status_code, 302)
         self.assertEqual(self.client.get("/admin/facturation").status_code, 302)
@@ -3408,7 +3408,8 @@ class OpenFabLabTestCase(unittest.TestCase):
             f"/admin/frequentation/journee?date={selected_day}"
         ).get_data(as_text=True)
         self.assertIn("Fréquentation de la journée", page)
-        self.assertIn("Nombre de personnes présentes par quart d’heure", page)
+        self.assertIn("Présence moyenne par quart d’heure", page)
+        self.assertIn("pas dans la présence moyenne", page)
         self.assertIn("data-attendance-visitors-toggle checked", page)
         self.assertLess(
             page.index("Fréquentation de la journée"),
@@ -3416,12 +3417,13 @@ class OpenFabLabTestCase(unittest.TestCase):
         )
         self.assertIn(
             'data-traffic-start="14:15" data-traffic-average="2.0" '
-            'data-traffic-average-users="2.0" data-traffic-average-visitors="1.0" '
-            'data-traffic-average-people="3.0"',
+            'data-traffic-average-users="2.0" data-traffic-average-visitors="1.0"',
             page,
         )
-        self.assertIn(">3</strong> personnes au pic", page)
-        self.assertIn('class="traffic-visitor-count">1 vis.', page)
+        self.assertNotIn("data-traffic-average-people", page)
+        self.assertEqual(page.count('class="openlab-traffic-chart"'), 1)
+        self.assertIn('class="flow-arrivals"', page)
+        self.assertNotIn('traffic-combined', page)
 
         with self.database() as database:
             second_session_id = database.execute(
@@ -3443,8 +3445,7 @@ class OpenFabLabTestCase(unittest.TestCase):
         ).get_data(as_text=True)
         self.assertIn(
             'data-traffic-start="14:15" data-traffic-average="1.0" '
-            'data-traffic-average-users="1.0" data-traffic-average-visitors="1.0" '
-            'data-traffic-average-people="2.0"',
+            'data-traffic-average-users="1.0" data-traffic-average-visitors="1.0"',
             updated,
         )
         self.assertIn(
@@ -3459,8 +3460,7 @@ class OpenFabLabTestCase(unittest.TestCase):
         ).get_data(as_text=True)
         self.assertIn(
             'data-traffic-start="14:15" data-traffic-average="1.0" '
-            'data-traffic-average-users="1.0" data-traffic-average-visitors="0.0" '
-            'data-traffic-average-people="1.0"',
+            'data-traffic-average-users="1.0" data-traffic-average-visitors="0.0"',
             without_visitor,
         )
 

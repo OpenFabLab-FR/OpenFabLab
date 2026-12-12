@@ -2,6 +2,12 @@
 
 ## Agent 1.3 et protocole local 1
 
+**OpenFabLab 2.37 fonctionne sans agent.** Pour une 2.36 avec agent 1.3 opérationnel, conservez-le et suivez le [parcours OTA](upgrade.md). Le manifeste de niveau 2 est distinct du protocole local 1.
+
+La diffusion du kit facultatif de première activation pour 2.37 est différée. Seule sa validation hors Docker a été effectuée. Il vise exclusivement une installation neuve 2.37 déjà fonctionnelle, SQLite 35, sans agent. Ne pas importer de kit dans le champ ZIP applicatif, ni réutiliser un kit antérieur ou le kit de transition 1.2 → 1.3.
+
+## Historique : 2.29 et 2.30
+
 Les ZIP 2.29 et 2.30 exigent un agent 1.3 pour la mise à jour intégrée. Le protocole du
 socket local reste 1 ; le niveau 2 du manifeste contrôle la compréhension
 de l’archive, pas le protocole du socket. L’agent 1.2 refuse l’archive avant

@@ -164,6 +164,15 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
     if role=='admin' and modules.get('users'):
         for kind,count in db.execute("SELECT kind,count(*) FROM online_requests WHERE state='review' AND expires>? GROUP BY kind",(int(current.timestamp()),)):
             action(native({'child':'Rattachements familiaux à vérifier','claim':'Accès usagers à examiner','signup':'Demandes de création de compte'}[kind]),count,url_for('online_admin.queue'),kind='accounts')
+    if role=='admin' and modules['activities'] and modules.get('accompaniments'):
+        for follow in db.execute("""SELECT exchange_id,task,due FROM support_followups
+                WHERE done=0 AND (due IS NULL OR due<=?) ORDER BY due,exchange_id""",(horizon.isoformat(),)):
+            url=url_for('accompaniments.exchange',key=follow['exchange_id'])
+            due=follow['due']
+            if due and due>today.isoformat():
+                if not actions_only:schedule_item(follow['task'],due,'Accompagnements',url)
+            else:
+                action(follow['task'],1,url,'Accompagnements',late=bool(due and due<today.isoformat()))
     groups=[dict(title=items[0]['title'],count=sum(i['count'] for i in items),kind='resource',
                  url=url_for('resource_portal.page',key=key),tasks=sorted(items,key=lambda i:not i['late']),
                  late=any(i['late'] for i in items)) for key,items in grouped.items()]
@@ -173,14 +182,25 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
     # Keep a bounded, independent list for each column of the dashboard.
     bookings=None
     if modules['activities'] and modules['public_reservations']:
-        from reservation_overview import report,totals
+        from reservation_overview import upcoming_bookings
         try:
-            data=report(db,today.isoformat(),horizon.isoformat(),now=current,charts=False)
-            bookings=totals([row for row in data['rows'] if row['state']!='unpublished'
-                            and row['participation']['stage']!='ended'])
+            bookings=upcoming_bookings(db,today,now=current)
         except ValueError:
             # The detailed report can narrow periods with unusually many animations.
             pass
-    return dict(cards=cards,actions=actions,action_count=sum(item['count'] for item in actions),bookings=bookings,
+    support=None
+    if role=='admin' and modules['activities'] and modules.get('accompaniments'):
+        start=today.replace(month=1,day=1)
+        structures,received=db.execute("""SELECT count(DISTINCT structure_id),
+            count(CASE WHEN direction='received' THEN 1 END) FROM support_exchanges
+            WHERE exchanged_on BETWEEN ? AND ?""",(start.isoformat(),today.isoformat())).fetchone()
+        ongoing=db.execute("SELECT COUNT(*) FROM support_projects WHERE state='ongoing'").fetchone()[0]
+        exchanges=db.execute("""SELECT e.id,e.subject,e.exchanged_on,e.structure_id,coalesce(nullif(b.structure_name,''),s.name) AS name
+            FROM support_exchanges e JOIN support_structures s ON s.id=e.structure_id
+            LEFT JOIN support_client_references ref ON ref.structure_id=s.id AND ref.client_id=s.billing_client_id
+            LEFT JOIN billing_clients b ON b.id=ref.client_id
+            ORDER BY e.exchanged_on DESC,e.id DESC LIMIT 3""").fetchall()
+        support=dict(structures=structures,received=received,ongoing=ongoing,exchanges=exchanges,year=today.year)
+    return dict(cards=cards,actions=actions,action_count=sum(item['count'] for item in actions),bookings=bookings,support=support,
                 upcoming=sorted(upcoming,key=lambda r:moment(r['date']).astimezone(timezone.utc))[:12],
-                recent=sorted(recent,key=lambda r:moment(r['date']) or datetime.min.replace(tzinfo=timezone.utc),reverse=True)[:15])
+                recent=sorted(recent,key=lambda r:moment(r['date']) or datetime.min.replace(tzinfo=timezone.utc),reverse=True)[:24])

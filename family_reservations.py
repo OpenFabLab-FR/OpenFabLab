@@ -47,11 +47,17 @@ def choices(db, owner_id, today=None):
     owner=db.execute('SELECT * FROM users WHERE id=? AND active=1',(owner_id,)).fetchone()
     if not owner:
         raise ValueError('Compte inactif ou inconnu.')
-    linked=family.members(db,owner_id) if family.eligible(db,owner,today) else []
+    now=family.local_day(db)
+    linked=family.members(db,owner_id) if family.eligible(db,owner,now) and family.eligible(db,owner,today) else []
     result={owner_id:dict(owner,label='Moi-même')}
-    result.update({u['id']:dict(u,label='Membre rattaché') for u in linked if u['active']})
-    for member in [owner,*linked]:
-        for responsible in family.responsibles(db,member['id']):
+    # No rights through shared members or the reverse of an adult link.
+    for member in linked:
+        if not member['active']:continue
+        adult=(family.age(member,now) or 0)>=18
+        if adult and (family.age(owner,now) or 0)<18:continue
+        result[member['id']]=dict(member,label='Membre adulte' if adult else 'Membre rattaché')
+    if (family.age(owner,now) or 0)<18:
+        for responsible in family.responsibles(db,owner_id):
             if family.eligible(db,responsible,today):
                 result.setdefault(responsible['id'],dict(responsible,label='Responsable'))
     return list(result.values())
@@ -142,7 +148,12 @@ def validate_group(db, group, rows, service):
         if len(rows)!=1:raise BusinessRefusal('eligibility','Vérifiez l’accompagnement de cette inscription.')
         guardian=_confirmed_guardian(db,rows[0]['user_id'],service,group['slot_uuid'],group['environment'],
                                      booking_uuid=links[0][0])['user_id']
-    return participants(db,group['owner_id'],[r['user_id'] for r in rows],service,True,guardian=guardian)
+    checked=participants(db,group['owner_id'],[r['user_id'] for r in rows],service,True,guardian=guardian)
+    if group['owner_id'] is not None and any(r['source'] in ('family_wordpress','family_kiosk') for r in rows):
+        allowed={u['id'] for u in choices(db,group['owner_id'],date.fromisoformat(service['service_date']))}
+        if any(r['user_id'] not in allowed for r in rows):
+            raise BusinessRefusal('eligibility','Choisissez uniquement des comptes actifs autorisés.')
+    return checked
 
 
 def _confirmed_guardian(db,child,service,slot,environment,*,group_uuid=None,booking_uuid=None):

@@ -5,7 +5,7 @@ import animation_organization as organization
 import openfablab_mcp as mcp
 
 PRIVATE=('animations.notes.edit','animations.speakers.edit')
-MAINTENANCE=('maintenance.intervention.edit','maintenance.plan.edit')
+MAINTENANCE=('maintenance.intervention.edit','maintenance.plan.edit','maintenance.reminder.create')
 PROFILES=('resources.profile.edit',)
 
 
@@ -18,7 +18,8 @@ def state(db,action,target,fields,*,operation_id=None):
         return {'animation':{'title':row['title']},'organization':organization.state(db,target)}
     mcp.resource_state(db,target)
     is_plan=action=='maintenance.plan.edit'
-    table,key=('machine_maintenance_slots','slot_uuid') if is_plan else ('machine_interventions','intervention_uuid')
+    table,key=(('machine_maintenance_slots','slot_uuid') if is_plan else ('machine_reminders','reminder_uuid')
+               if action=='maintenance.reminder.create' else ('machine_interventions','intervention_uuid'))
     identifier=operation_id or fields.get('identifier')
     row=db.execute(f'SELECT * FROM {table} WHERE {key}=? AND resource_uuid=?',(identifier,target)).fetchone() if identifier else None
     if identifier and (row is None or (is_plan and row['cancelled_at'])):
@@ -47,7 +48,14 @@ def apply(db,action,target,before,fields,*,key=None):
             return {'animation':before['animation'],'organization':after},None
         old=before['record'] or {}
         identifier=fields.get('identifier') or key
-        if action=='maintenance.plan.edit':
+        if action=='maintenance.reminder.create':
+            from machine_maintenance import reminder
+            if db.execute("""SELECT 1 FROM machine_reminders
+                WHERE resource_uuid=? AND due_on=? AND subject=? AND state='pending'""",
+                (target,fields['due_on'],fields['subject'].strip())).fetchone():
+                raise mcp.Refused('DUPLICATE','Un rappel identique existe déjà.')
+            identifier=reminder(db,target,fields,'admin','mcp')
+        elif action=='maintenance.plan.edit':
             from maintenance_planning import save
             row=old|fields
             if old:row.update(identifier=identifier,revision=str(old['revision']))
@@ -76,10 +84,15 @@ def undo(db,action,target,before,after):
             return {'animation':after['animation'],'organization':restored}
         old=before['record'];latest=after['record']
         planned=action=='maintenance.plan.edit'
-        identifier=latest['slot_uuid' if planned else 'intervention_uuid']
+        is_reminder=action=='maintenance.reminder.create'
+        identifier=latest['slot_uuid' if planned else 'reminder_uuid' if is_reminder else 'intervention_uuid']
         if state(db,action,target,{},operation_id=identifier)!=after:
             raise ValueError('L’intervention a changé ; rien n’a été écrasé.')
-        if planned:
+        if is_reminder:
+            from machine_maintenance import reminder_action
+            reminder_action(db,target,dict(identifier=identifier,revision=latest['revision'],action='reminder_cancel'),
+                'admin','mcp-undo')
+        elif planned:
             from maintenance_planning import save
             save(db,target,(old or {})|dict(identifier=identifier,revision=str(latest['revision'])),'admin',cancel=not old)
         elif old:
@@ -185,4 +198,7 @@ def maintenance(db,target):
         FROM machine_interventions WHERE resource_uuid=? ORDER BY performed_on DESC, created_at DESC LIMIT 30""",(target,))]
     planned=[dict(row) for row in db.execute("""SELECT slot_uuid AS identifier,starts_on,ends_on,starts_time,ends_time,tentative,revision
         FROM machine_maintenance_slots WHERE resource_uuid=? AND cancelled_at IS NULL ORDER BY starts_on DESC LIMIT 30""",(target,))]
-    return {'status':resource['resource']['status'],'performed':performed,'planned':planned,'notes_withheld':True}
+    reminders=[dict(row) for row in db.execute("""SELECT reminder_uuid AS identifier,due_on,state
+        FROM machine_reminders WHERE resource_uuid=? AND state='pending' ORDER BY due_on LIMIT 30""",(target,))]
+    return {'status':resource['resource']['status'],'performed':performed,'planned':planned,
+            'reminders':reminders,'notes_withheld':True}

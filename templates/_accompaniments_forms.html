@@ -2,26 +2,45 @@
 <form method="post" class="admin-section support-form">
   <h2>{{ _('Modifier la structure') if key else _('Ajouter une structure') }}</h2>
   {{ post_fields(values) }}
-  {% if clients %}<details class="settings-disclosure"><summary>{{ _('Réutiliser une fiche client existante') }}</summary><div class="support-columns">
+  {% if reference.linked %}<div class="support-reference">
+    <div class="support-heading"><div><h3>{{ reference.name }}</h3><span class="form-help">{{ _(reference.type_name) }} · {{ _('Facturation') }}</span></div>
+    {% if clients %}<a class="admin-button secondary compact" href="{{ url_for('admin_billing_client_form',client_id=reference.billing_client_id) }}">{{ _('Modifier les coordonnées de référence') }}</a>{% endif %}</div>
+    {{ common_coordinates(reference) }}
+    {% if reference.reference_conflicts %}<details class="settings-disclosure"><summary>{{ _('Coordonnées à vérifier') }}</summary>
+      <dl>{% for field,(local,common) in reference.reference_conflicts.items() %}
+        <div><dt>{{ _(reference_labels[field]) }}</dt><dd>{{ local }} <span aria-hidden="true">/</span> {{ common }}</dd></div>
+      {% endfor %}</dl>
+      {% if clients %}<label class="checkbox-field"><input name="share_reference" type="checkbox" value="1"><span>{{ _('Utiliser la fiche de Facturation comme référence commune. La fiche historique et les documents sont conservés.') }}</span></label>{% endif %}
+    </details>{% endif %}
+  </div>
+  {% elif clients %}<details class="settings-disclosure"><summary>{{ _('Rattacher une fiche de Facturation') }}</summary><div class="support-columns">
     <label class="form-field"><span>{{ _('Rechercher une fiche client') }}</span><input type="search" data-support-search="billing_client_id"></label>
     <label class="form-field"><span>{{ _('Fiche client existante') }}</span><select name="billing_client_id"><option value="">{{ _('Sans fiche client') }}</option>
       {% for client in clients %}<option value="{{ client.id }}" data-name="{{ client.structure_name }}" data-city="{{ client.city }}" data-postal="{{ client.postal_code }}"{% if client.id|string==values.billing_client_id|string %} selected{% endif %}>{{ client.structure_name }}{% if client.city %} · {{ client.city }}{% endif %}</option>{% endfor %}
     </select></label><p class="form-help" data-support-client-preview aria-live="polite"></p>
-    <button type="button" class="admin-button secondary compact" data-support-client-apply>{{ _('Reprendre les informations') }}</button>
   </div></details>{% endif %}
+  {% if reference.linked %}<label class="checkbox-field"><input name="separate_address" type="checkbox" value="1" data-support-separate aria-controls="support-address-fields"{% if reference.separate_address and (values.address or values.postal or values.city) %} checked{% endif %}><span>{{ _('Adresse postale professionnelle distincte') }}</span></label>{% endif %}
+  {% if not reference.linked %}
   <div class="support-columns support-two">
     {{ field('Nom de la structure','name',values.name|default(''),required=true) }}
-    <label class="form-field"><span>{{ _('Type de structure') }} *</span><select name="type_key" required><option value="">{{ _('Choisir un type') }}</option>{{ choices(taxonomy.type,values.type_key) }}</select></label>
+    <label class="form-field"><span>{{ _('Type de structure') }}</span><select name="type_key"><option value="">{{ _('Non renseigné') }}</option>{{ choices(taxonomy.type,values.type_key) }}</select></label>
+  </div>{% endif %}
+  <div id="support-address-fields" class="support-columns support-two"{% if reference.linked and not (reference.separate_address and (values.address or values.postal or values.city)) %} hidden{% endif %}>
+    <div class="support-full">{{ field('Adresse postale','address',values.address|default(''),limit=240) }}</div>
     {{ field('Code postal','postal',values.postal|default(''),limit=12) }}
     <label class="form-field"><span>{{ _('Commune') }}</span><input name="city" value="{{ values.city|default('') }}" maxlength="120" autocomplete="off" data-support-communes="{{ url_for('accompaniments.communes') }}"><div class="support-commune-results" data-support-commune-results></div></label>
     <input type="hidden" name="commune_code" value="{{ values.commune_code|default('') }}">
   </div>
   <details class="settings-disclosure"><summary>{{ _('Informations complémentaires') }}</summary><div class="support-columns support-two">
-    {{ field('Adresse professionnelle','address',values.address|default(''),limit=240) }}{{ field('SIRET','siret',values.siret|default(''),limit=22) }}
-    {{ field('Contact','contact',values.contact|default(''),limit=240) }}
+    {{ field('SIRET','siret',values.siret|default(''),limit=22) }}
+    {% if not reference.linked %}
+      {{ field('Nom du contact','contact',values.contact|default(''),limit=240) }}
+      {{ field('Adresse e-mail','email',values.email|default(''),'email') }}
+      {{ field('Téléphone','phone',values.phone|default(''),'tel',40) }}
+    {% endif %}
     <div class="support-full">{{ area('Notes internes','notes',values.notes,5000) }}</div>
   </div></details>
-  {% if precise %}<details class="settings-disclosure"><summary>{{ _('Localisation précise du site professionnel') }}</summary>
+  {% if precise %}<details class="settings-disclosure"><summary>{{ _('Corriger manuellement la localisation') }}</summary>
     <p class="form-help">{{ _('Saisir les coordonnées d’un établissement vérifié, jamais celles d’un domicile privé. Videz les deux champs pour retirer la localisation.') }}</p>
     <div class="support-columns">{{ field('Latitude','lat',values.lat|default(''),limit=20) }}{{ field('Longitude','lon',values.lon|default(''),limit=20) }}</div>
     <label class="checkbox-field"><input type="checkbox" name="verified_site" value="1"{% if values.lat is defined and values.lat is not none %} checked{% endif %}> <span>{{ _('Site professionnel vérifié') }}</span></label>
@@ -31,46 +50,77 @@
   <button class="admin-button secondary" name="then" value="structure">{{ _('Créer uniquement la structure') }}</button>{% endif %}</div>
 </form>
 {% elif view=='exchange' %}
-<form method="post" class="admin-section support-form" data-support-exchange>
-  <section class="admin-section support-form"><h2>{{ _('Modifier l’échange') if key else _('Enregistrer un échange') }}</h2>
-    <p class="form-help">{{ _('Un appel suffit : aucun projet ni réservation n’est obligatoire.') }}</p>
-    {{ post_fields(values) }}
-    {% if not key %}<label class="form-field"><span>{{ _('Rechercher une structure') }}</span><input type="search" data-support-search="structure_id"></label>{% endif %}
-    <label class="form-field"><span>{{ _('Structure') }} *</span><select name="structure_id" required{% if key %} disabled{% endif %}>
-      <option value="">{{ _('Choisir une structure') }}</option>
-      {% for item in options %}<option value="{{ item.id }}"{% if item.id==values.structure_id %} selected{% endif %}>{{ item.name }}{% if item.city %} · {{ item.city }}{% endif %}</option>{% endfor %}
-    </select></label>
-    {% if not key %}<details class="settings-disclosure" data-quick-structure="{{ url_for('accompaniments.quick_structure') }}"><summary>{{ _('Ajouter une structure') }}</summary>
-      <div class="support-columns support-two"><label class="form-field">{{ _('Nom de la structure') }}<input data-quick="name" maxlength="180"></label>
-      <label class="form-field">{{ _('Type de structure') }}<select data-quick="type_key"><option value="">{{ _('Choisir un type') }}</option>{{ choices(taxonomy.type) }}</select></label>
-      <label class="form-field">{{ _('Code postal') }}<input data-quick="postal" maxlength="12"></label>
-      <label class="form-field">{{ _('Commune') }}<input data-quick="city" maxlength="120"></label></div>
-      <p class="form-help" data-quick-output aria-live="polite"></p><button class="admin-button secondary compact" data-quick-save type="button">{{ _('Créer et sélectionner') }}</button>
-      <noscript><a class="admin-button secondary compact" href="{{ url_for('accompaniments.edit_structure') }}">{{ _('Ajouter une structure') }}</a></noscript>
-    </details>{% endif %}
-    <div class="support-columns support-two">
-      {{ field('Date','exchanged_on',values.exchanged_on,'date',required=true) }}
-      {{ selection('Nature de l’échange','direction',directions.items(),values.direction) }}
+<form method="post" class="admin-section support-form support-exchange-card" data-support-exchange>
+  <h2>{{ _('Modifier l’échange') if key else _('Enregistrer un échange') }}</h2>
+  {{ post_fields(values) }}
+  {% if key %}<p class="support-chosen"><strong>{{ chosen_structure.name }}</strong> · {{ chosen_structure.city or _('Commune non renseignée') }}</p>
+    <input type="hidden" name="structure_id" value="{{ values.structure_id }}">
+  {% else %}
+    <div data-support-picker data-url="{{ url_for('accompaniments.suggestions') }}"
+        data-loading="{{ _('Recherche…') }}" data-empty="{{ _('Aucune fiche correspondante.') }}"
+        data-error="{{ _('La recherche est momentanément indisponible.') }}"
+        data-required="{{ _('Sélectionnez une fiche ou ajoutez une structure.') }}">
+      <input type="hidden" name="structure_id" value="{{ values.structure_id or '' }}">
+      <input type="hidden" name="client_ref" value="{{ values.client_ref or '' }}">
+      <input type="hidden" name="structure_source" value="{{ values.structure_source or '' }}">
+      <label class="form-field"><span>{{ _('Structure') }} *</span>
+        <input type="search" data-support-query placeholder="{{ _('Rechercher une structure ou un client') }}"
+            value="{{ chosen_structure.name if chosen_structure else '' }}" autocomplete="off" maxlength="120" aria-controls="support-suggestions"></label>
+      <p class="form-help" data-support-status role="status">{% if chosen_structure %}{{ chosen_structure.city or _('Commune non renseignée') }}{% endif %}</p>
+      <div class="support-chosen support-heading" data-support-selected hidden>
+        <div><strong data-support-selected-name></strong><div class="form-help" data-support-selected-meta></div></div>
+        <button class="admin-button secondary compact" type="button" data-support-change>{{ _('Changer de structure') }}</button>
+      </div>
+      <ul class="support-suggestions" id="support-suggestions" hidden></ul>
+      <button class="admin-button secondary compact" data-support-create type="button" aria-controls="support-quick-new" aria-expanded="{{ 'true' if values.structure_source=='new' else 'false' }}">{{ _('Créer une nouvelle structure') }}</button>
+      <div id="support-quick-new" class="support-form support-quick-new"{% if values.structure_source!='new' %} hidden{% endif %}>
+        {{ field('Nom de la structure','quick_name',values.quick_name|default('')) }}
+        <div class="support-columns support-two">
+          <label class="form-field"><span>{{ _('Type de structure') }}</span><select name="quick_type_key"><option value="">{{ _('Non renseigné') }}</option>{{ choices(taxonomy.type,values.quick_type_key) }}</select></label>
+          {{ field('Code postal','quick_postal',values.quick_postal|default(''),limit=12) }}
+          {{ field('Commune','quick_city',values.quick_city|default(''),limit=120) }}
+        </div>
+      </div>
+      <noscript><a class="admin-button secondary compact" href="{{ url_for('accompaniments.directory') }}">{{ _('Choisir une fiche dans le répertoire') }}</a></noscript>
     </div>
-    {{ field('Objet de l’échange','subject',values.subject|default(''),required=true) }}
-    {{ area('Aide apportée','answer',values.answer) }}
-    {{ area('Résultat ou suite','result',values.result,2000) }}
+  {% endif %}
+  <div class="support-columns support-two">
+    {{ field('Date','exchanged_on',values.exchanged_on,'date',required=true) }}
     <label class="form-field"><span>{{ _('Mode d’échange') }}</span><select name="channel_key"><option value="">{{ _('Non renseigné') }}</option>{{ choices(taxonomy.channel,values.channel_key) }}</select></label>
-    {{ categories_picker(categories) }}
-  </section>
-  <details class="settings-disclosure"{% if values.project_open or values.new_project %} open{% endif %}><summary>{{ _('Projet et informations complémentaires') }}</summary><div class="support-form">
-    <label class="form-field"><span>{{ _('Projet') }}</span><select name="project_id"><option value="">{{ _('Sans projet') }}</option>
+  </div>
+  <fieldset class="support-picks support-choices"><legend>{{ _('Nature de l’échange') }}</legend>
+    {% for k,label in directions.items() if k != ('follow_up' if values.direction=='response' else 'response') %}
+    <label><input type="radio" name="direction" value="{{ k }}"{% if values.direction==k %} checked{% endif %}><span>{{ _(label) }}</span></label>
+    {% endfor %}</fieldset>
+  {{ field('Objet de l’échange','subject',values.subject|default(''),required=true) }}
+  {{ area('Résumé de l’échange','summary',values.summary) }}
+  <details class="settings-disclosure"{% if values.next_action or values.due %} open{% endif %}>
+    <summary>{{ _('Prochaine action') }}</summary>
+    <div class="support-columns support-two">
+      {{ field('Action','next_action',values.next_action,'text',240) }}
+      {{ field('Échéance','due',values.due or '','date') }}
+    </div>
+    <label class="checkbox-field"><input type="checkbox" name="done" value="1"{% if values.done %} checked{% endif %}>{{ _('Action terminée') }}</label>
+  </details>
+  {{ categories_picker(categories) }}
+    <label class="form-field"><span>{{ _('Projet associé') }}</span><select name="project_id"><option value="">{{ _('Sans projet') }}</option>
       {% for project in projects %}<option value="{{ project.id }}" data-structure="{{ project.structure_id }}"{% if project.id==values.project_id %} selected{% endif %}>{{ project.title }}</option>{% endfor %}
+      {% if not key %}<option value="new"{% if values.project_open or values.new_project %} selected{% endif %}>{{ _('Créer un nouveau projet') }}</option>{% endif %}
     </select></label>
-    {% if not key %}<details class="settings-disclosure"{% if values.project_open or values.new_project %} open{% endif %}><summary>{{ _('Créer un projet avec cet échange') }}</summary>
-      {{ field('Intitulé du nouveau projet','new_project',values.new_project|default('')) }}
-    </details>{% endif %}
-    {% if show_duration %}
+  {% if not key %}<div data-support-inline-project{% if not (values.project_open or values.new_project) %} hidden{% endif %}>
+    {{ field('Intitulé du nouveau projet','new_project',values.new_project|default('')) }}
+  </div>{% endif %}
+  <details class="settings-disclosure"><summary>{{ _('Informations complémentaires') }}{% if values.answer or values.result or values.notes or values.staff_id or (values.minutes is defined and values.minutes is not none) %} · {{ _('Renseignées') }}{% endif %}</summary>
+    <div class="support-form support-extra">
+      {{ area('Aide apportée','answer',values.answer) }}
+      {{ area('Résultat ou suite','result',values.result,2000) }}
+      {% if show_duration %}
       <label class="form-field"><span>{{ _('Durée (minutes)') }}</span><input type="number" min="0" max="1440" name="minutes" value="{{ values.minutes if values.minutes is defined and values.minutes is not none else '' }}"></label>
-    {% endif %}
+      {% endif %}
       <label class="form-field"><span>{{ _('Accompagnement assuré par') }}</span><select name="staff_id"><option value="">{{ _('Non renseigné') }}</option>{% for person in staff %}<option value="{{ person.id }}"{% if person.id==values.staff_id %} selected{% endif %}>{{ person.first_name }} {{ person.last_name }}</option>{% endfor %}</select></label>
       {{ area('Notes internes','notes',values.notes,5000) }}
-  </div></details>
+    </div>
+  </details>
   <div class="form-actions support-submit"><button class="admin-button primary">{{ _('Enregistrer l’échange') }}</button>
     <a class="admin-button secondary" href="{{ url_for('accompaniments.structure',key=values.structure_id) if values.structure_id else url_for('accompaniments.index') }}">{{ _('Annuler') }}</a></div>
 </form>
@@ -91,7 +141,8 @@
   <div class="form-actions"><button class="admin-button primary">{{ _('Enregistrer le projet') }}</button>
     <a class="admin-button secondary" href="{{ url_for('accompaniments.structure',key=parent.id) }}">{{ _('Retour à la structure') }}</a></div>
 </form>
-<section class="admin-section"><h2>{{ _('Échanges associés') }}</h2>
+<section class="admin-section"><div class="support-heading"><h2>{{ _('Échanges associés') }}</h2>
+  {% if key %}<a class="admin-button secondary compact" href="{{ url_for('accompaniments.exchange',structure_id=parent.id,project_id=key) }}">{{ _('Ajouter un échange') }}</a>{% endif %}</div>
   <ol class="support-timeline">{% for item in history %}{{ entry(item) }}{% else %}<li>{{ _('Aucun échange associé.') }}</li>{% endfor %}</ol>
   {% if key %}<details id="support-photos" class="settings-disclosure"><summary>{{ _('Photographies privées') }} · {{ photos|length }}</summary>
     <p class="form-help">{{ _('JPEG, PNG ou WebP, jusqu’à 5 Mo à l’envoi. Les métadonnées sont retirées.') }}</p>
