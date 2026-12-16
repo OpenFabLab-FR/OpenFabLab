@@ -240,18 +240,20 @@ def animations(db, info, start, end, now, tz):
         [*params,start.astimezone(tz).date().isoformat(),
          max(end,now+timedelta(days=366)).astimezone(tz).date().isoformat()])
     past, future, collective = [], [], Counter()
+    from reservations_sync import booking_presence
     present = 0
     for row in rows:
+        presence = booking_presence(row)
         begin = instant(row['starts_at']) if row['starts_at'] else datetime.fromisoformat(row['service_date']+'T'+(row['start_time'] or '00:00')).replace(tzinfo=tz).astimezone(UTC)
-        if start <= begin < end and row['is_present'] == 1:
+        if start <= begin < end and presence is True:
             present += 1
             collective[(row['service_id'],row['title'])] += 1
         if info['mode'] != 'user':
             continue
         entry = dict(title=row['title'],date=begin.astimezone(tz).date().isoformat(),
             hours=(row['start_time'] or '')+'–'+(row['end_time'] or ''),
-            status=STATUS.get(row['status'],__ui_native__('Autre état enregistré')),presence=__ui_native__('Présence renseignée' if row['is_present']==1
-            else ('Absence renseignée' if row['status']=='absent' else 'Présence non renseignée')),places=1)
+            status=STATUS.get(row['status'],__ui_native__('Autre état enregistré')),presence=__ui_native__('Présence renseignée' if presence is True
+            else ('Absence renseignée' if presence is False else 'Présence non renseignée')),places=1)
         if begin >= now and row['status'] in ('confirmed','waitlisted','offer_pending'):
             future.append(entry)
         elif start <= begin < end and begin < now:

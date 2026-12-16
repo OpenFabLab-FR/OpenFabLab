@@ -1,24 +1,13 @@
-## OpenFabLab 2.16.0 — plateformes et compatibilité
-
-Utiliser le ZIP applicatif vérifié et suivre [les étapes initiales](installation.md).
-Une installation neuve crée SQLite 28. L’agent est séparé et facultatif ;
-consulter [ses prérequis et limites](update-agent.md). Sans agent compatible,
-utiliser le [parcours manuel](upgrade.md). [Reservations 2.15.3](wordpress-2.15.3.md)
-est facultatif et s’installe séparément.
-Les références numérotées ci-dessous décrivent les versions historiques.
-
----
-
 # Architectures, prérequis et portée des validations
 
-OpenFabLab : Python 3.10+ ; image actuelle **Python 3.12 slim Bookworm**, Flask/Gunicorn, SQLite, Pillow, resvg_py, python-docx, ReportLab et Segno. Les deux derniers rendent les documents et QR ; plusieurs dépendances possèdent des extensions natives. Les nouvelles installations documentées exigent un OS **64 bits**.
+OpenFabLab 2.39 : privilégier Python 3.12 ; image actuelle **Python 3.12 slim Bookworm**, Flask/Gunicorn, SQLite, Pillow, resvg_py, python-docx, ReportLab et Segno. Les deux derniers rendent les documents et QR ; plusieurs dépendances possèdent des extensions natives. Les nouvelles installations documentées exigent un OS **64 bits**.
 
 L’image Python de base est décrite dans la [liste officielle docker-library](https://github.com/docker-library/official-images/blob/master/library/python). Docker sait cibler [AMD64 et ARM64 sur Linux](https://docs.docker.com/engine/install/). Les métadonnées PyPI des versions épinglées offrent des wheels Linux AMD64 et ARM64 pour les dépendances directes, notamment [Pillow](https://pypi.org/project/Pillow/11.3.0/) et [resvg_py](https://pypi.org/project/resvg-py/0.2.0/). Cela établit une possibilité de construction, **pas** une validation d’exécution multiarchitecture.
 
 | Environnement | Portée réelle |
 |---|---|
 | macOS ARM64, Python et navigateurs locaux | Environnement des tests applicatifs et simulations. Pas une image Linux. |
-| Synology compatible | Mise à jour réelle par ZIP 2.15.5 → 2.16.0, SQLite 28 et agent déjà connecté, confirmée par le FougèresLab. Ni installation neuve sur chaque modèle ni activation initiale du kit 2.16.0 certifiée. |
+| Synology compatible | Mise à jour 2.38 → 2.39 confirmée au FougèresLab avec agent 1.3 existant, Docker et SQLite 35. Ni installation Docker vierge ni activation du kit qualifiées. |
 | Linux AMD64 / ARM64 | Guides et métadonnées de dépendances vérifiés ; pas de nouveau build Docker ni essai Linux réel ici. |
 | Raspberry Pi 3/4/5 64 bits | Étude conditionnelle, sans essai physique ni certification. |
 | Windows 11 + WSL2/Docker Desktop | Guide préparé, non exécuté matériellement. |

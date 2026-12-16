@@ -92,7 +92,8 @@ def generate_animation_bookings_pdf(service, config, bookings, structure, catego
                       for other in groups.get(row["group_uuid"], []) if other["external_uuid"] != row["external_uuid"]]
         cells = [cell(f"{row['first_name']} {row['last_name']}"),
                      Paragraph(f"{escape(age)}<br/>{escape(category)}", body),
-                     cell(STATUS_LABELS.get(booking_reservation_status(row), "Non renseignée")),
+                     cell(__ui_native__("Inscription exceptionnelle") if row.get('exceptional') and booking_reservation_status(row)=='confirmed'
+                          else STATUS_LABELS.get(booking_reservation_status(row), "Non renseignée")),
                      Paragraph(escape(label) + "<br/><br/>" + ("____________" if slot_mode else "________________"), small),
                      cell(LINK_LABELS.get(row["link_status"], "Non rattaché"), small),
                      Paragraph("<br/>".join(escape(str(value)) for value in (row["email"], row["phone"]) if value) or "-", small),

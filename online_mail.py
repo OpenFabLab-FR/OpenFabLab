@@ -71,8 +71,10 @@ def deliver_one(db,path,now=None,transport=None,config=None):
             message['Subject']=title
             message.set_content(body)
             message.add_alternative(html,subtype='html')
-            if kind=='child_welcome':
+            # Only the verified identifier delivery, never its initial challenge.
+            if kind=='child_welcome' or (kind=='identifier' and user and public_id):
                 message.add_attachment(welcome_mail.qr_png(public_id),maintype='image',subtype='png',filename='OpenFabLab-QR.png')
+            if kind=='child_welcome':
                 # Retries after an uncertain SMTP result use the same Message-ID.
                 import hashlib
                 message['Message-ID']='<ofl-'+hashlib.sha256(f"{row['id']}:{row['created']}:{row['address']}".encode()).hexdigest()+'@'+conf['sender_email'].split('@')[-1]+'>'

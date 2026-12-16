@@ -32,8 +32,15 @@
     <link rel="stylesheet" href="{{ url_for('static',filename='i18n.css') }}">
     {% if admin_access_role in ('admin','moderator') and request.path.startswith('/admin') %}<link rel="stylesheet" href="{{ url_for('static',filename='online-admin.css') }}">{% endif %}
     <script type="application/json" id="ui-language-data">{{ dict(language=ui_language,catalog=ui_catalog,admin=ui_admin,idle=ui_idle_minutes,idleEnabled=ui_idle_enabled)|tojson }}</script>
+    {% set kiosk_subpage = request.blueprint == 'tablet_reservations' or request.endpoint in ('family.booking','evolution.enroll','evolution.enrollment_done') %}
+    {% if kiosk_subpage or request.endpoint in ('index','identification','evolution.recover_badge') %}
+    <link rel="stylesheet" href="{{ url_for('static',filename='kiosk-access.css') }}">
+    {% endif %}
+    {% if request.endpoint in ('index','identification','evolution.recover_badge') %}
+    <script defer src="{{ url_for('static',filename='kiosk-access.js') }}"></script>
+    {% endif %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}{% if kiosk_subpage %} kiosk-subpage{% endif %}">
     {% set admin_search_available = admin_access_role in ('admin','moderator') and request.path.startswith('/admin') %}
     <header class="site-header{% if admin_search_available %} site-header--management{% endif %}">
         {% if admin_search_available %}<div class="v215-header-identity">{% endif %}
@@ -58,6 +65,19 @@
                 {% endfor %}
             </details>
             <script defer src="{{ url_for('static',filename='online-tasks.js') }}"></script>
+            {% endif %}
+            {% if request.endpoint in ('index','identification') %}
+            {% if tablet_reservations_enabled and modules.public_reservations %}
+            <a class="kiosk-shortcut" aria-label="Animations" title="Animations" href="{{ url_for('tablet_reservations.catalogue') }}">{{ icon('calendar') }}<span>Animations</span></a>
+            {% endif %}
+            {% if modules.users and (self_enrollment_enabled or badge_available) %}
+            <details class="kiosk-account"><summary class="kiosk-shortcut" title="Mon compte" aria-label="Mon compte">{{ icon('people') }}<span>Mon compte</span>⌄</summary>
+              <nav aria-label="Mon compte">
+                {% if self_enrollment_enabled %}<a href="{{ url_for('evolution.enroll') }}">Créer mon compte</a>{% endif %}
+                {% if badge_available %}<a href="{{ url_for('evolution.recover_badge') }}">Récupérer mon identifiant</a>{% endif %}
+              </nav>
+            </details>
+            {% endif %}
             {% endif %}
             {% if ui_language_switch and ui_language_choices|length>1 %}<details class="ui-language-menu"><summary aria-label="Choisir la langue"><span class="ui-language-flag" aria-hidden="true">{{ ui_language_registry[ui_language][1] }}</span><span>{{ ui_language|upper }}</span><svg viewBox="0 0 12 8" width="10" height="7" aria-hidden="true"><path d="m1 1 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></summary><form class="ui-language-form" action="{{ url_for('language.select') }}" method="post"><input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="scope" value="{{ 'admin' if ui_admin else 'kiosk' }}"><input type="hidden" name="next" value="{{ request.script_root ~ request.full_path }}">{% for lang,label in ui_language_names %}{% if lang in ui_language_choices %}<button type="submit" name="language" value="{{ lang }}" lang="{{ lang }}" {% if lang==ui_language %}aria-current="true"{% endif %}>{{ label }}</button>{% endif %}{% endfor %}</form></details>{% endif %}
             {% if admin_search_available and (show_task_counter or (ui_language_switch and ui_language_choices|length>1)) %}</div>{% endif %}

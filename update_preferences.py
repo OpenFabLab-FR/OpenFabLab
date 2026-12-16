@@ -1,5 +1,7 @@
 """Read-only release discovery cache owned by the web app, not the OTA agent."""
 import json
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
 from threading import Lock
 from time import time
 
@@ -37,28 +39,55 @@ def attempted(db):
     return row[0] if row else 0
 
 
-def discover(db,agent,*,automatic=False,periodic=False,now=None):
+def read_scope(application, get_database):
+    """Bind a delayed read to this installation, without retaining its session or SQLite handle."""
+    from runtime_policy import storage_guard, is_test_instance
+    from pin_security import credential_path
+    path = Path(application.config['DATABASE'])
+
+    def identity():
+        db = path.stat()
+        pin = credential_path(path, 'admin')
+        return (db.st_dev, db.st_ino, application.secret_key, is_test_instance(path),
+                pin.stat().st_ino if pin.exists() else None)
+
+    with storage_guard(path):
+        original = identity()
+
+    @contextmanager
+    def scope():
+        with storage_guard(path), application.app_context():
+            if original != identity():
+                raise Refused('INSTALLATION_CHANGED')
+            yield get_database()
+    return scope
+
+
+def discover(db,agent,*,automatic=False,periodic=False,now=None,scope=None):
+    """Only wait for the signed, read-only agent response outside the storage guard."""
     now=int(time()) if now is None else now
-    enabled,hours=options(db)
-    cached=metadata(db)
-    if automatic and not enabled:return cached
-    last=attempted(db)
-    delay=hours*3600 if periodic and not cached.get('check_problem') else 600 if automatic else 60
-    if 0 <= now-last < delay:return cached
+    scope = scope or (lambda: nullcontext(db))
+    with scope() as current:
+        enabled,hours=options(current)
+        cached=metadata(current)
+        if automatic and not enabled:return cached
+        delay=hours*3600 if periodic and not cached.get('check_problem') else 600 if automatic else 60
+        if 0 <= now-attempted(current) < delay:return cached
     if not _checking.acquire(blocking=False):return cached
     try:
-        last=attempted(db)
-        if 0 <= now-last < delay:return metadata(db)
-        db.execute("""INSERT INTO release_discovery VALUES (1,?,'{}') ON CONFLICT(id)
-                      DO UPDATE SET attempted_at=excluded.attempted_at""",(now,))
-        db.commit()
+        with scope() as current:
+            if 0 <= now-attempted(current) < delay:return metadata(current)
+            current.execute("""INSERT INTO release_discovery VALUES (1,?,'{}') ON CONFLICT(id)
+                              DO UPDATE SET attempted_at=excluded.attempted_at""",(now,))
+            current.commit()
         try:
             value=agent('discover',{})|{'last_checked':now}
         except Refused as error:
             value=cached|{'check_problem':error.code}
-        db.execute('UPDATE release_discovery SET snapshot=? WHERE id=1',
-                   (json.dumps(value,ensure_ascii=False,separators=(',',':')),))
-        db.commit()
+        with scope() as current:
+            current.execute('UPDATE release_discovery SET snapshot=? WHERE id=1 AND attempted_at=?',
+                            (json.dumps(value,ensure_ascii=False,separators=(',',':')), now))
+            current.commit()
         return value
     finally:
         _checking.release()

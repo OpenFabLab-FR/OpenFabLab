@@ -3705,8 +3705,22 @@ body.home-theme-christmas:is(.winter-full,.winter-light) :is(.theme-landmark,.th
     grid-auto-flow: column;
     grid-auto-columns: minmax(max-content, 1fr);
     gap: 3px;
-    background: repeating-linear-gradient(to top, #4652731a 0 1px, transparent 1px 25%)
-        center 8px / 100% var(--plot) no-repeat;
+    position: relative;
+    background: white;
+}
+/* Four one-pixel graduations without a transparent repeating gradient. */
+@media screen {
+    .openlab-traffic-chart::before {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        inset: calc(7px + var(--plot)) 0 auto;
+        height: 1px;
+        color: #eceef1;
+        background: currentColor;
+        box-shadow: 0 calc(-.25 * var(--plot)), 0 calc(-.5 * var(--plot)), 0 calc(-.75 * var(--plot));
+    }
+    .openlab-traffic-chart .traffic-bar-column { position: relative; }
 }
 .openlab-traffic-grid .openlab-traffic-chart { --plot: 155px; }
 .traffic-bar-column {
@@ -6566,7 +6580,8 @@ tbody tr:last-child td {
 .calendar-today .calendar-day-label { background:#e2f3f6; color:#185b70; }
 .calendar-all-day { height:72px; overflow:auto; font-size:.75rem; border-bottom:1px solid #d7e1e5; }
 .calendar-week .calendar-all-day { position:sticky; top:42px; z-index:1; background:#fff; }
-.calendar-timeline { height:var(--timeline-height,600px); position:relative; background:repeating-linear-gradient(to bottom,transparent,transparent 59px,#e9eff2 59px,#e9eff2 60px); }
+.calendar-timeline { height:var(--timeline-height,600px); position:relative; }
+.calendar-rule { position:absolute; inset-inline:0; margin-top:-1px; border-top:1px solid #e9eff2; pointer-events:none; }
 .calendar-hours .calendar-timeline > span { position:absolute; font-size:.75rem; padding-left:4px; }
 .calendar-event { position:absolute; padding:4px; border:1px solid var(--event-color); border-left:4px solid var(--event-color); border-radius:6px; background:#f8fafb; color:#203e47; overflow:auto; font-size:.75rem; box-sizing:border-box; }
 .calendar-event strong,.calendar-event small { display:block; }
@@ -7015,3 +7030,47 @@ tbody tr:last-child td {
 .coverage-grid236 article { padding:12px; background:var(--surface-soft,#f1f7fa); border-radius:14px; font-size:.86rem }
 .coverage-grid236 strong { display:block; font-size:1.28rem; margin-bottom:4px }
 @media(max-width:850px){.coverage-grid236{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* The transparent repeating gradient can turn black in a print compositor. */
+@media print {
+    .openlab-traffic-grid, .traffic-record-grid { display: block; }
+    .openlab-traffic-card { break-inside: avoid; margin-bottom: 12px; }
+    .openlab-traffic-card > header { break-after: avoid; }
+    .openlab-traffic-scroll { overflow: visible; }
+    .openlab-traffic-chart {
+        display: flex; flex-wrap: wrap; width: 100%; gap: 12px 2px;
+        background: white !important;
+    }
+    .openlab-traffic-chart .traffic-bar-column b { font-size: .65rem; }
+    .openlab-traffic-chart .traffic-bar-column {
+        flex: 1 0 44px; break-inside: avoid;
+        font-size: .64rem;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+}
+.facdepot-section .facdepot-years,
+.ofl-report-controls .ofl-annual-downloads {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 10px;
+}
+.facdepot-years > .ofl-year-field {
+    display: grid;
+    gap: 5px;
+}
+.facdepot-years select, .ofl-report-controls select {
+    min-height: 42px;
+    min-width: 104px;
+}
+.facdepot-years button, .ofl-report-controls a.admin-button {
+    min-height: 42px;
+    gap: 7px;
+}
+.facdepot-years svg { width: 17px; height: 17px; }
+@media (max-width: 640px) {
+    .facdepot-section .facdepot-years, .ofl-report-controls { width: 100%; }
+    .facdepot-years > .ofl-year-field { flex-basis: 100%; }
+    .facdepot-years button { flex: 1 1 auto; }
+}

@@ -85,3 +85,9 @@
 @media(max-width:600px){.mcp-approval-option {grid-template-columns:auto minmax(0,1fr)} .mcp-approval-option .mcp-state {grid-column:2; justify-self:start}}
 .mcp-remote-select { width:100%; min-height:2.9rem; }
 [data-mcp-remote-for][hidden] { display:none!important; }
+
+.mcp-client .mcp-rename{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+.mcp-client .mcp-rename label{min-width:0;flex:1 1 14rem}
+.mcp-client .mcp-rename small{width:100%;color:var(--muted)}
+.mcp-client .mcp-class{font-size:.72rem;color:var(--muted);font-weight:500;display:block}
+.mcp-client-name,.mcp-client .checkbox-field span{overflow-wrap:anywhere;min-width:0}

@@ -1,5 +1,5 @@
-<section class="admin-section" id="etat-installation" aria-labelledby="installation-title">
-    <div class="section-heading"><div><p class="eyebrow">Maintenance · lecture seule</p><h2 id="installation-title">État de l’installation</h2></div><div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('admin_settings_data') }}#etat-installation">Actualiser le diagnostic</a><a class="admin-button secondary compact" href="{{ url_for('admin_export_technical_diagnostic') }}">{{ _('Exporter un diagnostic') }}</a></div></div>
+{% set errors = installation_diagnostic.panels|selectattr('state','equalto','error')|list %}
+<p class="form-help" data-outcome>{% if errors %}Erreur signalée par le diagnostic.{% else %}Diagnostic terminé.{% endif %} Dernières observations connues, sans nouvel appel aux services externes.</p>
     <dl class="installation-health-grid">
         {% for panel in installation_diagnostic.panels %}<div class="health-panel"><details><summary><strong>{{ panel.title }}</strong> <span class="status-badge health-{{ panel.state }}">{{ {'observed':'Observation positive','attention':'Attention nécessaire','error':'Erreur','unknown':'Non vérifié ou non configuré'}[panel.state] }}</span></summary><p>{{ panel.evidence }}</p>{% if panel.last %}<p>Dernière réussite ou observation : {{ panel.last|paris_datetime }}</p>{% endif %}<p class="field-help">{{ panel.hint }}</p></details></div>{% endfor %}
     </dl>
@@ -7,4 +7,3 @@
     {% if installation_diagnostic.wordpress %}<h3>Synchronisation WordPress</h3>
     {% if not installation_diagnostic.wordpress.configured %}<p>Non configurée. Aucun échange n’est vérifié.</p>{% else %}
     {% for state in installation_diagnostic.wordpress.states %}{% include '_wordpress_relay_diagnostic.html' %}{% endfor %}{% endif %}{% endif %}
-</section>

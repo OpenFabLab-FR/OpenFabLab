@@ -41,6 +41,14 @@ class BookingsHotfix(unittest.TestCase):
         self.assertIn('<span class="footer-version">'+'.'.join(technical.split('.')[:2])+'</span>', response.text)
         self.assertIn(f'data-runtime-version="{technical}"', response.text)
 
+    def test_canonical_calendar_only(self):
+        self.login_admin()
+        self.assertEqual(self.client.get("/admin/animations").status_code, 200)
+        for retired in ("/admin/activites", "/admin/activites/nouveau",
+                        "/admin/activites/1/modifier", "/admin/activites/1/calendrier.ics"):
+            self.assertEqual(self.client.get(retired).status_code, 404)
+        self.assertEqual(self.client.post("/admin/activites/1/supprimer").status_code, 404)
+
     def test_bookings_render_for_both_roles_without_rewriting_history(self):
         from tests.test_families import FamilyTests
 
@@ -71,13 +79,13 @@ class BookingsHotfix(unittest.TestCase):
             self.login_admin(pin)
             with self.client.session_transaction() as session:
                 self.assertEqual(session["access_role"], role)
-            listing = self.client.get("/admin/activites", follow_redirects=True)
+            listing = self.client.get("/admin/animations", follow_redirects=True)
             self.assertIn(f'href="{self.url(future)}"', listing.text)
             for service_id, content in (
                 (empty, ("Aucun participant dans ce groupe.", "Ajouter des participants")),
                 (no_config, ("Aucun participant dans ce groupe.",)),
                 (future, ("Anne TEST", 'value="present"', 'value="absent"')),
-                (full, ("Anne TEST", "<strong>0</strong><span>Places disponibles")),
+                (full, ("Anne TEST", "<h3>Places disponibles</h3><strong>0</strong>")),
                 (waitlist, ("booking-waitlisted", "Liste d’attente")),
                 (past, ("presence-present", "presence-absent", "Annulée")),
             ):
@@ -134,7 +142,7 @@ class BookingsHotfix(unittest.TestCase):
             self.assertEqual(page.status_code, status)
             self.assert_version(page)
         self.login_admin()
-        for route in ("/admin/activites", "/admin/reglages/systeme/mises-a-jour"):
+        for route in ("/admin/animations", "/admin/reglages/systeme/mises-a-jour"):
             page = self.client.get(route, follow_redirects=True)
             self.assertEqual(page.status_code, 200)
             self.assert_version(page)

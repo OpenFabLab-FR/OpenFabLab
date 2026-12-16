@@ -25,6 +25,7 @@
 {% if p.historical_present %}<p>{{ _('Présences historiques sans détail : {0}.', p.historical_present) }}</p>{% endif %}
 {% if p.excess %}<p class="ofl-stat-notice">{{ _('Dépassement constaté : {0}.', p.excess) }}</p>{% endif %}
 {% else %}
+{% if exceptional_count %}<p class="form-help">{{ _('Inscriptions exceptionnelles') }} : <strong>{{ exceptional_count }}</strong> · {{ _('Capacité publique inchangée') }}</p>{% endif %}
 <div class="ofl-stat-metrics" aria-label="Réservations">
 {% for label,value in [('Capacité',number(p.capacity)),('Réservations confirmées',number(p.confirmed)),('Places disponibles',number(remaining if booking_config and booking_config.enabled and p.capacity else none)),('Liste d’attente',number(counts.waitlisted))] %}
 <article><h3>{{ _(label) }}</h3><strong>{{ value }}</strong></article>{% endfor %}
@@ -51,6 +52,7 @@
 {% for responsible in booking.responsibles %}<small>Responsable : {{ responsible.first_name }} {{ responsible.last_name }}</small>{% endfor %}
 </div>
 <div class="booking-statuses"><span class="booking-status">{{ {'confirmed':'Confirmée','offer_pending':'Place proposée','waitlisted':'Liste d’attente','cancelled':'Annulée','declined':'Refusée','expired':'Expirée'}.get(reservation_status,reservation_status) }}</span>
+{% if booking.exceptional and reservation_status=='confirmed' %}<span class="booking-status">{{ _('Inscription exceptionnelle') }}</span>{% endif %}
 {% if reservation_status=='confirmed' %}<span class="presence-badge presence-{{ 'present' if presence is sameas true else 'absent' if presence is sameas false else 'unknown' }}">{{ 'Présent' if presence is sameas true else 'Absent' if presence is sameas false else 'Présence à renseigner' }}</span>{% endif %}
 {% if booking.offer_expires_at %}<small>Réponse avant {{ booking.offer_expires_at|paris_datetime }}</small>{% endif %}</div>
 {% if reservation_status == 'confirmed' %}<form method="post" action="{{ url_for('admin_animation_booking_action',service_id=service.id,booking_uuid=booking.external_uuid) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -69,6 +71,9 @@
 {% set picker_name='person_ids' %}{% set picker_multiple=true %}{% include '_participant_picker.html' %}
 {% if booking_config.booking_mode == 'slots' %}<label class="form-field"><span>Créneau *</span><select name="slot_uuid" required><option value="">Choisir un créneau</option>{% for slot in slots %}<option value="{{ slot.slot_uuid }}">{{ slot.label }} · {{ slot.available }} disponible(s)</option>{% endfor %}</select></label>{% endif %}
 {% include '_booking_quota_override.html' %}
+{% if admin_access_role == 'admin' %}
+<label class="admin-checkbox"><input type="checkbox" name="capacity_override" value="1"> {{ _('Si complet, inscrire exceptionnellement sans augmenter la capacité publique') }}</label>
+{% endif %}
 <button class="admin-button primary" type="submit">Inscrire les personnes sélectionnées</button></form></section>{% endif %}
 {% if tablet_requests %}<section class="admin-section"><h2>Demandes depuis la borne</h2><p>Les demandes en attente ne sont pas des places confirmées. Une réponse perdue impose une vérification de l’inscription WordPress avant tout nouvel envoi.</p><div class="evolution-cards">{% for item in tablet_requests %}<article class="authorization-card"><h3>{{ item.payload.request.first_name }} {{ item.payload.request.last_name }}</h3><p>{{ item.state_label }} · {{ item.created_at|paris_datetime }}</p>{% if item.last_error %}<p>{{ item.last_error }}</p>{% endif %}{% if item.payload.state=='pending' %}<form method="post" action="{{ url_for('tablet_reservations.cancel_request',service_id=service.id,key=item.entity_key) }}"><input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><button class="admin-button secondary compact">Annuler la demande non transmise</button></form>{% endif %}</article>{% endfor %}</div></section>{% endif %}
 <script src="{{ url_for('static',filename='participant-picker.js') }}" defer></script>

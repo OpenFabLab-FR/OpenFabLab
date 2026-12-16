@@ -36,6 +36,17 @@ class SocketUI(unittest.TestCase):
         while self.service.worker and self.service.worker.is_alive() and time.monotonic()<deadline:
             self.service.worker.join(.05)
         self.assertFalse(self.service.worker.is_alive())
+    def test_browser_reads_over_socket_after_request_teardown(self):
+        token=self.login()
+        for operation,field in [('status','phase'),('discover','latest')]:
+            response=self.client.post('/admin/reglages/systeme/mises-a-jour',
+                data={'operation':operation, 'evolution_csrf':token},
+                headers={'Accept':'application/json'},buffered=True)
+            self.assertTrue(response.json['ok'])
+            self.assertIn(field,response.json['value'])
+            self.assertIn('no-store',response.headers['Cache-Control'])
+        self.assertNotIn('stop_source',self.executor.calls)
+
     def test_actual_ui_prepare_confirm_and_status_across_authenticated_socket(self):
         token=self.login()
         path='/admin/reglages/systeme/mises-a-jour'

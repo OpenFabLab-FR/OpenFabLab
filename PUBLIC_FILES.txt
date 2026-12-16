@@ -59,6 +59,7 @@ docs/branding.md
 docs/candidate-2.28.md
 docs/candidate-2.29.md
 docs/candidate-2.8-guide.md
+docs/catalogue-2.38.md
 docs/collecte-2.24.md
 docs/comptes-en-ligne-217.md
 docs/configuration.md
@@ -128,6 +129,8 @@ docs/version-2.29.md
 docs/version-2.30.md
 docs/version-2.36.md
 docs/version-2.37.md
+docs/version-2.38.md
+docs/version-2.39.md
 docs/wordpress-2.14.0.md
 docs/wordpress-2.14.4.md
 docs/wordpress-2.15.0.md
@@ -155,6 +158,8 @@ machine_maintenance.py
 maintenance_planning.py
 mcp_224.py
 mcp_231.py
+mcp_238.py
+mcp_briefing.py
 mcp_proxy_operator.py
 mcp_routes.py
 mcp_schema.py
@@ -180,6 +185,7 @@ public_calendar_history.py
 public_resource_labels.py
 public_snapshot.py
 report_territory.py
+reporting_years.py
 requirements-dev.lock
 requirements-dev.txt
 requirements-nas.txt
@@ -207,6 +213,7 @@ static/accompaniments.css
 static/accompaniments.js
 static/admin-search.js
 static/animation-slots.js
+static/annual-year.js
 static/app.js
 static/attendance-analysis.css
 static/attendance-analysis.js
@@ -224,6 +231,8 @@ static/icons/OpenFabLab-favicon.ico
 static/icons/OpenFabLab-icon-192.png
 static/icons/OpenFabLab-icon-512.png
 static/icons/OpenFabLab-icon.svg
+static/kiosk-access.css
+static/kiosk-access.js
 static/kiosk-sound.js
 static/kiosk-themes.css
 static/kiosk-themes.js
@@ -365,6 +374,7 @@ templates/animation_program.html
 templates/annual_report_form.html
 templates/attendance_analysis.html
 templates/authorizations.html
+templates/badge_recovery.html
 templates/base.html
 templates/billing_client_form.html
 templates/billing_detail.html
@@ -461,6 +471,7 @@ tests/test_attendance237.py
 tests/test_attendance_226.py
 tests/test_automne_231.py
 tests/test_badge_palette.py
+tests/test_booking238.py
 tests/test_booking_account_links.py
 tests/test_branding.py
 tests/test_candidate_revision.py
@@ -468,6 +479,7 @@ tests/test_catalogue_limits_290.py
 tests/test_claim_227.py
 tests/test_clients_290.py
 tests/test_consolidation_212.py
+tests/test_corrective239.py
 tests/test_corrective_2101.py
 tests/test_corrective_271.py
 tests/test_corrective_285.py
@@ -485,6 +497,7 @@ tests/test_final_pass_ui.js
 tests/test_guest_reservations.py
 tests/test_kiosk_themes_231.py
 tests/test_logo_shadow_ui.js
+tests/test_mcp238.py
 tests/test_mcp_222.py
 tests/test_mcp_business_231.py
 tests/test_mcp_management_233.py
@@ -513,6 +526,7 @@ tests/test_private_backup.py
 tests/test_public_guest_qr.js
 tests/test_publication.py
 tests/test_publication_clock.php
+tests/test_recovery238.py
 tests/test_reservation_email_templates.py
 tests/test_reservation_notifications.py
 tests/test_resource_documents.py
@@ -594,6 +608,7 @@ tests/test_wordpress_service_availability.php
 tests/test_wordpress_slots.php
 tests/test_wordpress_test_maintenance.php
 tests/test_wordpress_transport.php
+tests/test_years238.py
 tests/wordpress-stubs.php
 tools/agent-setup-2.15.1/README.md
 tools/agent-setup-2.15.1/activate.py
@@ -638,6 +653,8 @@ translations/de/v231rc2.json
 translations/de/v232.json
 translations/de/v236.json
 translations/de/v237.json
+translations/de/v238.json
+translations/de/v239.json
 translations/en/common.json
 translations/en/consolidation-2141.json
 translations/en/domain.json
@@ -669,6 +686,8 @@ translations/en/v231rc2.json
 translations/en/v232.json
 translations/en/v236.json
 translations/en/v237.json
+translations/en/v238.json
+translations/en/v239.json
 translations/en/zz-resources-2141.json
 translations/es/v215.json
 translations/es/v2151.json
@@ -692,6 +711,8 @@ translations/es/v231rc2.json
 translations/es/v232.json
 translations/es/v236.json
 translations/es/v237.json
+translations/es/v238.json
+translations/es/v239.json
 translations/fi/v215.json
 translations/fi/v2151.json
 translations/fi/v2152.json
@@ -714,6 +735,8 @@ translations/fi/v231rc2.json
 translations/fi/v232.json
 translations/fi/v236.json
 translations/fi/v237.json
+translations/fi/v238.json
+translations/fi/v239.json
 update_preferences.py
 update_wire.py
 updater_agent/__init__.py

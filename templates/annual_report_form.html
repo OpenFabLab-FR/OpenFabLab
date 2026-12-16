@@ -4,7 +4,7 @@
 {% block title %}Rapport d'activité {{ report.year }} · OpenFabLab{% endblock %}
 {% block body_class %}admin-page statistics-page annual-report-page{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('admin_frequency_exports',year=report.year) }}">← {{ _('Exports') }}</a>{% endblock %}
-{% block page_scripts %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}">{% endblock %}
+{% block page_scripts %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}"><script defer src="{{ url_for('static',filename='annual-year.js') }}"></script>{% endblock %}
 
 {% block content %}
 <section class="content-heading statistics-heading">
@@ -12,7 +12,10 @@
         <h1>Rapport d'activité {{ report.year }}</h1>
         <p>{{ _('Les téléchargements utilisent le dernier récit et les dernières options enregistrés.') }}</p>
     </div>
-    <div class="form-actions ofl-annual-downloads">{% for format in ('pdf','docx') %}<a class="admin-button secondary compact" href="{{ url_for('admin_activity_report_document',year=report.year,output_format=format) }}">{{ icon('download') }} {{ format|upper }}</a>{% endfor %}</div>
+    <div class="year-selector ofl-report-controls"><label for="report-year">{{ _('Année du rapport') }}</label>
+    <div class="form-actions ofl-annual-downloads"><select id="report-year">
+        {% for y in report_years %}<option value="{{ y }}" data-url="{{ url_for('admin_activity_report_form',year=y) }}" {{ 'selected' if y==report.year }}>{{ y }}</option>{% endfor %}
+    </select>{% for format in ('pdf','docx') %}<a class="admin-button secondary compact" href="{{ url_for('admin_activity_report_document',year=report.year,output_format=format) }}">{{ icon('download') }} {{ format|upper }}</a>{% endfor %}</div></div>
 </section>
 {% include '_admin_nav.html' %}{% include '_frequency_nav.html' %}
 
@@ -21,6 +24,7 @@
     <input type="hidden" name="annual_report_section_picker" value="1">
     <section class="admin-section ofl-annual-metrics">
         <h2>{{ _('Repères de l’année') }}</h2>
+        <p class="form-help">{{ _('Les chiffres sont recalculés à partir des données disponibles, corrections comprises.') }}</p>
         <p class="form-help">{{ statistics.coverage.message }} {{ statistics.coverage.period }}</p>
         <div class="annual-summary-grid">
             <article><strong>{{ statistics.selected_summary.total }}</strong><span>Passages comptabilisés</span></article>

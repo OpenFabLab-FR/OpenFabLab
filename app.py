@@ -2320,7 +2320,7 @@ def local_day_utc_bounds(local_day):
     )
 
 
-def parse_admin_local_datetime(date_value, time_value, label):
+def parse_admin_local_datetime(date_value, time_value, label, zone=PARIS_TIMEZONE):
     """Interprète un horaire saisi en Europe/Paris et refuse les heures inexistantes."""
     cleaned_date = (date_value or "").strip()
     cleaned_time = (time_value or "").strip()
@@ -2330,11 +2330,11 @@ def parse_admin_local_datetime(date_value, time_value, label):
         )
     except ValueError:
         return None, f"{label} n'est pas valide."
-    local_value = naive.replace(tzinfo=PARIS_TIMEZONE)
+    local_value = naive.replace(tzinfo=zone)
     utc_value = local_value.astimezone(timezone.utc)
-    round_trip = utc_value.astimezone(PARIS_TIMEZONE)
+    round_trip = utc_value.astimezone(zone)
     if round_trip.replace(tzinfo=None) != naive:
-        return None, f"{label} n'existe pas dans le fuseau Europe/Paris."
+        return None, f"{label} n'existe pas dans le fuseau {zone}."
     return utc_value, None
 
 
@@ -2373,6 +2373,30 @@ def humanize_attendance_audit_json(value):
             if key in payload:
                 payload[key] = presence_method_label(payload[key])
     return json.dumps(payload, ensure_ascii=False, sort_keys=True)
+
+
+def add_visitor_event(database,created_at):
+    cursor = database.execute(
+        "INSERT INTO visitors (created_at) VALUES (?)",
+        (created_at.isoformat(timespec="seconds"),),
+    )
+    new_row = database.execute(
+        "SELECT * FROM visitors WHERE id = ?", (cursor.lastrowid,)
+    ).fetchone()
+    record_attendance_correction(
+        database, "add", "visitor", cursor.lastrowid,
+        new_values=attendance_record_values(new_row, "visitor"),
+    )
+    return cursor.lastrowid
+
+
+def remove_visitor_event(database,row):
+    visitor_id=row['id']
+    old_values = attendance_record_values(row, "visitor")
+    database.execute("DELETE FROM visitors WHERE id = ?", (visitor_id,))
+    record_attendance_correction(
+        database, "delete", "visitor", visitor_id, old_values=old_values
+    )
 
 
 def record_attendance_correction(
@@ -2831,9 +2855,26 @@ def local_year(value):
     return parse_timestamp(value).astimezone(PARIS_TIMEZONE).year
 
 
-def parse_requested_year(value, allow_total=False):
+def frequency_years(database):
+    """Actual local entry years plus scheduled services, saved reports and today."""
+    from statistics_quality import local_zone
+    zone = local_zone(database)
+    years = {datetime.now(zone).year}
+    for row in database.execute("""
+        SELECT check_in FROM sessions UNION ALL SELECT created_at FROM visitors
+    """):
+        years.add(parse_timestamp(row[0]).astimezone(zone).year)
+    years.update(int(r[0]) for r in database.execute("""
+        SELECT DISTINCT substr(service_date,1,4) FROM fablab_services
+        UNION SELECT year FROM annual_activity_reports
+    """) if str(r[0]).isdigit() and 1 <= int(r[0]) <= 9999)
+    return sorted(years, reverse=True)
+
+
+def parse_requested_year(value, allow_total=False, database=None):
     """Valide l'année demandée, avec une période cumulée si elle est autorisée."""
-    current_year = datetime.now(PARIS_TIMEZONE).year
+    from family_model import local_day
+    current_year = local_day(database).year if database is not None else datetime.now(PARIS_TIMEZONE).year
     if allow_total and str(value or "").strip().lower() == "total":
         return "total"
     try:
@@ -2841,6 +2882,8 @@ def parse_requested_year(value, allow_total=False):
     except (TypeError, ValueError):
         return current_year
     if 2000 <= selected_year <= current_year:
+        return selected_year
+    if database is not None and selected_year <= 2200 and selected_year in frequency_years(database):
         return selected_year
     return current_year
 
@@ -3040,6 +3083,27 @@ def demographic_age(user, reference):
     return None, "unknown"
 
 
+def attendance_buckets(day, intervals, visitors, start, end, zone):
+    """One local quarter-hour histogram, shared by weekly bars and records."""
+    midnight = datetime.combine(day, datetime.min.time(), tzinfo=zone)
+    limits = [midnight + timedelta(minutes=m) for m in range(start, end, 15)]
+    seconds = [0.0] * len(limits)
+    arrivals = [0] * len(limits)
+    limits.append(midnight + timedelta(minutes=end))
+    def index(t):
+        return int((t - limits[0]).total_seconds() // 900)
+    for check_in, check_out in intervals:
+        left, right = check_in.astimezone(zone), check_out.astimezone(zone)
+        for i in range(max(0, index(left)), min(len(seconds), index(right) + 1)):
+            overlap = min(right, limits[i+1]) - max(left, limits[i])
+            seconds[i] += max(0, overlap.total_seconds())
+    for stamp in visitors:
+        local = stamp.astimezone(zone)
+        if limits[0] <= local < limits[-1]:
+            arrivals[index(local)] += 1
+    return seconds, arrivals
+
+
 def build_single_day_attendance_bars(
     local_day,
     session_intervals,
@@ -3050,33 +3114,14 @@ def build_single_day_attendance_bars(
     zone=PARIS_TIMEZONE,
 ):
     """Construit le profil d'une journée avec la convention des pics existants."""
-    local_day_start = datetime(
-        local_day.year,
-        local_day.month,
-        local_day.day,
-        tzinfo=zone,
+    seconds, arrivals = attendance_buckets(
+        local_day, session_intervals, visitor_times, start_minutes, end_minutes, zone
     )
     bars = []
-    for bucket_start_minutes in range(start_minutes, end_minutes, 15):
+    for i, bucket_start_minutes in enumerate(range(start_minutes, end_minutes, 15)):
         bucket_end_minutes = min(bucket_start_minutes + 15, end_minutes)
-        bucket_start = local_day_start + timedelta(minutes=bucket_start_minutes)
-        bucket_end = local_day_start + timedelta(minutes=bucket_end_minutes)
-        occupied_seconds = 0.0
-        for session_start, session_end in session_intervals:
-            local_session_start = session_start.astimezone(zone)
-            local_session_end = session_end.astimezone(zone)
-            overlap_start = max(local_session_start, bucket_start)
-            overlap_end = min(local_session_end, bucket_end)
-            if overlap_end > overlap_start:
-                occupied_seconds += (overlap_end - overlap_start).total_seconds()
-        visitor_arrivals = sum(
-            1
-            for created_at in visitor_times
-            if bucket_start <= created_at.astimezone(zone) < bucket_end
-        )
-        bucket_seconds = (bucket_end_minutes - bucket_start_minutes) * 60
-        users = occupied_seconds / bucket_seconds if bucket_seconds else 0.0
-        visitors = float(visitor_arrivals)
+        users = seconds[i] / ((bucket_end_minutes - bucket_start_minutes) * 60)
+        visitors = float(arrivals[i])
         start_hour, start_minute = divmod(bucket_start_minutes, 60)
         end_hour, end_minute = divmod(bucket_end_minutes, 60)
         bars.append(
@@ -3338,9 +3383,9 @@ def load_statistics(database, selected_year):
     for item in selected_sessions:
         visited_users[item["row"]["statistical_user_key"]] = item["row"]
 
-    total_duration_seconds = sum(
-        item["duration_seconds"] or 0 for item in selected_sessions
-    )
+    from reporting_years import duration_years
+    durations = duration_years(parsed_sessions, zone)
+    total_duration_seconds = sum(durations.values()) if is_total_period else durations[selected_year]
     completed_durations = [
         item["duration_seconds"]
         for item in selected_sessions
@@ -3592,6 +3637,7 @@ def load_statistics(database, selected_year):
             slot.update(active=True, start_minutes=low, end_minutes=high,
                         start=f"{low//60:02d}:{low%60:02d}", end=f"{high//60:02d}:{high%60:02d}")
 
+    day_profiles = {}
     hourly_attendance_days = []
     for schedule_day in attendance_schedule:
         if not schedule_day["active"]:
@@ -3602,6 +3648,11 @@ def load_statistics(database, selected_year):
             for local_date, attendance in daily_attendance.items()
             if (attendance["users"] or attendance["visitors"]) and local_date.weekday() == weekday
         ]
+        for day in open_lab_dates:
+            day_profiles[day] = attendance_buckets(
+                day, ((item["check_in"], item["check_out"]) for item in sessions_by_date[day]),
+                visitors_by_date[day], schedule_day["start_minutes"], schedule_day["end_minutes"], zone
+            )
         bars = []
         for bucket_start_minutes in range(
             schedule_day["start_minutes"],
@@ -3612,36 +3663,9 @@ def load_statistics(database, selected_year):
                 bucket_start_minutes + 15,
                 schedule_day["end_minutes"],
             )
-            occupied_seconds = 0.0
-            visitor_arrivals = 0
-            for local_date in open_lab_dates:
-                local_day_start = datetime(
-                    local_date.year,
-                    local_date.month,
-                    local_date.day,
-                    tzinfo=zone,
-                )
-                bucket_start = local_day_start + timedelta(
-                    minutes=bucket_start_minutes
-                )
-                bucket_end = local_day_start + timedelta(minutes=bucket_end_minutes)
-                for item in sessions_by_date[local_date]:
-                    session_start = item["check_in"].astimezone(zone)
-                    session_end = item["check_out"].astimezone(zone)
-                    overlap_start = max(session_start, bucket_start)
-                    overlap_end = min(session_end, bucket_end)
-                    if overlap_end > overlap_start:
-                        occupied_seconds += (
-                            overlap_end - overlap_start
-                        ).total_seconds()
-                visitor_arrivals += sum(
-                    1
-                    for created_at in visitors_by_date[local_date]
-                    if bucket_start
-                    <= created_at.astimezone(zone)
-                    < bucket_end
-                )
-
+            i = len(bars)
+            occupied_seconds = sum(day_profiles[day][0][i] for day in open_lab_dates)
+            visitor_arrivals = sum(day_profiles[day][1][i] for day in open_lab_dates)
             bucket_seconds = (bucket_end_minutes - bucket_start_minutes) * 60
             average_users = (
                 occupied_seconds / (bucket_seconds * len(open_lab_dates))
@@ -3786,12 +3810,27 @@ def load_statistics(database, selected_year):
     schedule_by_weekday = {
         day["weekday"]: day for day in attendance_schedule if day["active"]
     }
-    record_candidates = []
-    for local_date, attendance in daily_attendance.items():
-        schedule_day = schedule_by_weekday.get(local_date.weekday())
-        if schedule_day is None or not (attendance["users"] or attendance["visitors"]):
-            continue
+    # Only the two winners need labels, colour scales and peak flags.
+    def record(metric):
+        best = None
+        for day, buckets in day_profiles.items():
+            slot = schedule_by_weekday[day.weekday()]
+            values = buckets[metric]
+            if metric == 0:
+                minutes = slot["end_minutes"] - slot["start_minutes"]
+                values = [v / (min(15, minutes - i * 15) * 60) for i, v in enumerate(values)]
+            peak = max(values, default=0)
+            if peak:
+                key = (peak, sum(values), day)
+                if best is None or key > best:
+                    best = key
+        return best[2] if best else None
 
+    user_day, arrivals_day = record(0), record(1)
+    records = {}
+    for local_date in {user_day, arrivals_day} - {None}:
+        schedule_day = schedule_by_weekday[local_date.weekday()]
+        attendance = daily_attendance[local_date]
         profile = build_single_day_attendance_bars(
             local_date,
             [
@@ -3808,53 +3847,30 @@ def load_statistics(database, selected_year):
         peak = profile["peak"]
         arrivals_peak = profile["arrivals_peak"]
 
-        record_candidates.append(
-            {
-                "date": local_date.isoformat(),
-                "date_ordinal": local_date.toordinal(),
-                "date_label": (
-                    f"{weekday_labels[local_date.weekday()]} {local_date.day} "
-                    f"{FRENCH_MONTH_NAMES[local_date.month - 1]} {local_date.year}"
-                ),
-                "start": schedule_day["start"],
-                "end": schedule_day["end"],
-                "bars": bars,
-                "peak": peak if peak and peak["average_users"] > 0 else None,
-                "arrivals_peak": (
-                    arrivals_peak
-                    if arrivals_peak and arrivals_peak["average_visitors"] > 0
-                    else None
-                ),
-                "total_visitors": attendance["visitors"],
-                "user_load": sum(bar["average_users"] for bar in bars),
-                "arrivals_load": round(
-                    sum(bar["average_visitors"] for bar in bars), 1
-                ),
-            }
-        )
-
-    user_record = max(
-        (candidate for candidate in record_candidates if candidate["peak"]),
-        key=lambda candidate: (
-            candidate["peak"]["average_users"],
-            candidate["user_load"],
-            candidate["date_ordinal"],
-        ),
-        default=None,
-    )
-    arrivals_record = max(
-        (
-            candidate
-            for candidate in record_candidates
-            if candidate["arrivals_peak"]
-        ),
-        key=lambda candidate: (
-            candidate["arrivals_peak"]["average_visitors"],
-            candidate["arrivals_load"],
-            candidate["date_ordinal"],
-        ),
-        default=None,
-    )
+        records[local_date] = {
+            "date": local_date.isoformat(),
+            "date_ordinal": local_date.toordinal(),
+            "date_label": (
+                f"{weekday_labels[local_date.weekday()]} {local_date.day} "
+                f"{FRENCH_MONTH_NAMES[local_date.month - 1]} {local_date.year}"
+            ),
+            "start": schedule_day["start"],
+            "end": schedule_day["end"],
+            "bars": bars,
+            "peak": peak if peak and peak["average_users"] > 0 else None,
+            "arrivals_peak": (
+                arrivals_peak
+                if arrivals_peak and arrivals_peak["average_visitors"] > 0
+                else None
+            ),
+            "total_visitors": attendance["visitors"],
+            "user_load": sum(bar["average_users"] for bar in bars),
+            "arrivals_load": round(
+                sum(bar["average_visitors"] for bar in bars), 1
+            ),
+        }
+    user_record = records.get(user_day)
+    arrivals_record = records.get(arrivals_day)
 
     annual_data = defaultdict(
         lambda: {
@@ -3870,11 +3886,12 @@ def load_statistics(database, selected_year):
         year_data = annual_data[item["year"]]
         year_data["sessions"] += 1
         year_data["unique_user_ids"].add(item["row"]["statistical_user_key"])
-        year_data["duration_seconds"] += item["duration_seconds"] or 0
         year_data["open_lab_dates"].add(item["local_date"])
     for item in parsed_visitors:
         annual_data[item["year"]]["visitors"] += 1
 
+    for year, seconds in durations.items():
+        annual_data[year]["duration_seconds"] = seconds
     history = []
     for year in sorted(annual_data, reverse=True):
         data = annual_data[year]
@@ -5844,14 +5861,18 @@ def start_automatic_closure_worker(application):
         next_mcp_purge=0
         while True:
             try:
+                if os.environ.get('OPENFABLAB_UPDATE_SOCKET') and os.environ.get('OPENFABLAB_UPDATE_TOKEN_FILE'):
+                    from update_preferences import discover as check_release, read_scope
+                    from updater_client import request as update_request
+                    with storage_guard(application.config['DATABASE']), application.app_context():
+                        if not external_allowed(application.config['DATABASE']):
+                            return
+                        scope = read_scope(application, get_database)
+                    check_release(None,update_request,automatic=True,periodic=True,scope=scope)
                 with storage_guard(application.config['DATABASE']), application.app_context():
                     if not external_allowed(application.config['DATABASE']):
                         return
                     database = get_database()
-                    if os.environ.get('OPENFABLAB_UPDATE_SOCKET') and os.environ.get('OPENFABLAB_UPDATE_TOKEN_FILE'):
-                        from update_preferences import discover as check_release
-                        from updater_client import request as update_request
-                        check_release(database,update_request,automatic=True,periodic=True)
                     run_automatic_closure(database)
                     from animation_attendance import process as process_animation_attendance
                     process_animation_attendance(database)
@@ -6160,23 +6181,12 @@ def create_database_safety_copy(database, label):
     return safety_path
 
 
-def record_user_presence(database, user_id, presence_method="manual"):
-    """Enregistre l'arrivée ou le départ et retourne le message à afficher."""
-    # Seules les valeurs prévues par le modèle de données peuvent être enregistrées.
-    if presence_method not in {
-        "manual", "id", "qr", "admin", "automatic", "list", "departure"
-    }:
-        presence_method = "manual"
-
-    # Le verrou évite deux actions simultanées créant deux sessions ouvertes.
-    database.execute("BEGIN IMMEDIATE")
-    from kiosk_feedback import Feedback,replay,receipt,committed
+def apply_presence(database, user_id, presence_method, intent=None):
+    """Inside the caller's write transaction. An explicit intent never toggles twice."""
+    from kiosk_feedback import Feedback
     import memberships
-    payload=dict(action='presence',user=user_id,method=presence_method)
-    previous=replay(database,payload)
-    if previous:
-        database.commit()
-        return previous
+    if not database.in_transaction or intent not in (None,'arrival','departure'):
+        raise ValueError('Transaction de pointage invalide.')
     user = database.execute(
         """
         SELECT id, first_name, active, statistics_key, category, birth_year,
@@ -6187,7 +6197,6 @@ def record_user_presence(database, user_id, presence_method="manual"):
         (user_id,),
     ).fetchone()
     if user is None or not user["active"]:
-        database.rollback()
         return None
 
     open_session = database.execute(
@@ -6198,6 +6207,9 @@ def record_user_presence(database, user_id, presence_method="manual"):
         (user_id,),
     ).fetchone()
     action_time = utc_now_iso()
+
+    if intent and intent!=('departure' if open_session else 'arrival'):
+        return False
 
     if open_session:
         database.execute(
@@ -6214,7 +6226,6 @@ def record_user_presence(database, user_id, presence_method="manual"):
     else:
         decision=memberships.access(database,user_id,datetime.fromisoformat(action_time))
         if not decision['allowed']:
-            database.rollback()
             raise memberships.EntryDenied('Compte reconnu. '+decision['message'])
         cursor=database.execute(
             """
@@ -6239,9 +6250,38 @@ def record_user_presence(database, user_id, presence_method="manual"):
         if decision['enabled']:message+=' '+decision['message']
         result=Feedback(message,'arrival',warning=decision.get('warning',False))
 
+    return result, user['first_name']
+
+
+def record_user_presence(database, user_id, presence_method="manual"):
+    """Enregistre l'arrivée ou le départ et retourne le message à afficher."""
+    # Seules les valeurs prévues par le modèle de données peuvent être enregistrées.
+    if presence_method not in {
+        "manual", "id", "qr", "admin", "automatic", "list", "departure"
+    }:
+        presence_method = "manual"
+
+    # Le verrou évite deux actions simultanées créant deux sessions ouvertes.
+    database.execute("BEGIN IMMEDIATE")
+    from kiosk_feedback import Feedback,replay,receipt,committed
+    import memberships
+    payload=dict(action='presence',user=user_id,method=presence_method)
+    previous=replay(database,payload)
+    if previous:
+        database.commit()
+        return previous
+    try:
+        changed = apply_presence(database,user_id,presence_method)
+    except memberships.EntryDenied:
+        database.rollback()
+        raise
+    if not changed:
+        database.rollback()
+        return None
+    result,first_name=changed
     receipt(database,payload,result)
     database.commit()
-    committed(result,user['first_name'])
+    committed(result,first_name)
     refresh_animation_attendance(database,user_id)
     return result
 
@@ -6401,8 +6441,8 @@ def register_admin_protection(application):
     moderator_endpoints = {
         "admin", "admin_logout", "admin_users_directory", "admin_add_user",
         "admin_user_qr", "admin_user_badge", "admin_statistics", "admin_statistical_periods",
-        "admin_frequency_day", "admin_services", "admin_services_legacy", "admin_reservation_overview",
-        "admin_service_calendar", "admin_service_calendar_legacy",
+        "admin_frequency_day", "admin_services", "admin_reservation_overview",
+        "admin_service_calendar",
         "admin_statistics_legacy", "admin_communes_api",
         "admin_moderator_themes",
         "admin_animation_bookings", "admin_animation_bookings_csv", "admin_animation_bookings_pdf",
@@ -6444,9 +6484,8 @@ def register_admin_protection(application):
             'v211.walkins', 'v211.settings',
             'admin_animation_bookings', 'admin_animation_bookings_csv', 'admin_animation_bookings_pdf',
             'admin_animation_booking_action',
-            "admin_services", "admin_services_legacy", "admin_service_form", "admin_reservation_overview", "admin_animation_speakers", "admin_animation_preparation",
-            "admin_service_form_legacy_new", "admin_service_form_legacy_edit",
-            "admin_delete_service", "admin_service_calendar", "admin_service_calendar_legacy",
+            "admin_services", "admin_service_form", "admin_reservation_overview", "admin_animation_speakers", "admin_animation_preparation",
+            "admin_delete_service", "admin_service_calendar",
             "admin_export_animations", "admin_export_paid_services",
             'evolution.calendar', 'evolution.resource_directory', 'evolution.resource_bookings', 'evolution.authorizations',
             'v210.calendar_note',
@@ -6464,7 +6503,7 @@ def register_admin_protection(application):
             "admin_billing_create_invoice", "admin_billing_toggle_cancellation",
             "admin_billing_mark_sent", "admin_billing_mark_paid", "admin_billing_reminder",
             "admin_billing_delete", "admin_billing_delete_invoice",
-            "admin_billing_document", "admin_billing_facdepot",
+            "admin_billing_document", "admin_billing_facdepot", "admin_billing_balance",
         },
     }
 
@@ -7148,17 +7187,7 @@ def register_routes(application):
         if error:
             flash(error, "error")
             return attendance_day_redirect(selected_date)
-        cursor = database.execute(
-            "INSERT INTO visitors (created_at) VALUES (?)",
-            (created_at.isoformat(timespec="seconds"),),
-        )
-        new_row = database.execute(
-            "SELECT * FROM visitors WHERE id = ?", (cursor.lastrowid,)
-        ).fetchone()
-        record_attendance_correction(
-            database, "add", "visitor", cursor.lastrowid,
-            new_values=attendance_record_values(new_row, "visitor"),
-        )
+        add_visitor_event(database,created_at)
         database.commit()
         flash("Le visiteur anonyme a été ajouté.", "success")
         return attendance_day_redirect(selected_date)
@@ -7249,11 +7278,7 @@ def register_routes(application):
         if request.form.get("confirmation") != "SUPPRIMER":
             flash("La suppression du visiteur n'a pas été confirmée.", "error")
             return attendance_day_redirect(request.form.get("date"))
-        old_values = attendance_record_values(row, "visitor")
-        database.execute("DELETE FROM visitors WHERE id = ?", (visitor_id,))
-        record_attendance_correction(
-            database, "delete", "visitor", visitor_id, old_values=old_values
-        )
+        remove_visitor_event(database,row)
         database.commit()
         flash("Le visiteur a été supprimé.", "success")
         return attendance_day_redirect(request.form.get("date"))
@@ -7530,6 +7555,18 @@ def register_routes(application):
 
     def render_settings_page(settings_view):
         database = get_database()
+        if settings_view == 'donnees':
+            # Keep the no-script refresh link. Normal navigation doesn't need
+            # the relay queue scans, disk probe, SMTP or unrelated settings.
+            diagnostic = None
+            if request.args.get('diagnostic') == '1':
+                from installation_health import diagnostic as observe
+                diagnostic = observe(database)
+            return render_template('database_backup.html', settings_view=settings_view,
+                installation_diagnostic=diagnostic, pin_csrf_token=pin_csrf_token(),
+                structure_settings=load_structure_settings(database),
+                retention=load_retention_settings(database),
+                automatic_backup=load_automatic_backup_settings(database, application))
         security_events = []
         if settings_view == "borne":
             purge_security_events(database)
@@ -7560,8 +7597,6 @@ def register_routes(application):
             "database_backup.html",
             settings_view=settings_view,
             admin_task_counter_enabled=settings_view=="affichage" and read_setting(database,"online_header_tasks","1")=="1",
-            installation_diagnostic=__import__('installation_health').diagnostic(database)
-                if settings_view == 'donnees' else None,
             keep_screen_awake=wake_lock["enabled"], wake_lock=wake_lock,
             openlab_schedule=load_openlab_schedule(database),
             show_attendance_decimals=(read_setting(database, "openlab_attendance_show_decimals", "0") == "1"),
@@ -8107,11 +8142,31 @@ def register_routes(application):
     def admin_settings_tariffs():
         return render_settings_page("tarifs")
 
+    def health_response(response, started):
+        response.headers['Cache-Control'] = 'private, no-store'
+        response.headers['Server-Timing'] = (
+            f"guard;dur={request.environ.get('openfablab.guard_ms', 0):.2f}, "
+            f"view;dur={(time.monotonic()-started)*1000:.2f}")
+        return response
+
     @application.route("/admin/reglages/donnees", methods=["GET", "POST"])
     def admin_settings_data():
         if request.method == "POST":
             return restore_uploaded_database()
-        return render_settings_page("donnees")
+        started = time.monotonic()
+        response = application.make_response(render_settings_page("donnees"))
+        return health_response(response, started)
+
+    @application.get("/admin/reglages/donnees/observations")
+    def admin_data_observations():
+        from evolution_routes import require_team
+        from installation_health import diagnostic
+        require_team(admin=True)
+        started = time.monotonic()
+        observation = diagnostic(get_database())
+        response = jsonify(html=render_template('_installation_health.html',
+                                                installation_diagnostic=observation))
+        return health_response(response, started)
 
     @application.post("/admin/reglages/donnees/test-sauvegarde")
     def admin_probe_backup_location():
@@ -8633,10 +8688,6 @@ def register_routes(application):
             flash("La base n'a pas pu être remise à zéro.", "error")
         return redirect(url_for("admin_settings_data"))
 
-    @application.get("/admin/activites")
-    def admin_services_legacy():
-        return redirect(url_for("admin_services", **request.args))
-
     @application.get("/admin/animations")
     def admin_services():
         """Liste les animations, réservations et locations enregistrées."""
@@ -8684,14 +8735,6 @@ def register_routes(application):
             "services.html", services=services, years=years, search=search,
             selected_type=selected_type, selected_year=selected_year,
         )
-
-    @application.get("/admin/activites/nouveau")
-    def admin_service_form_legacy_new():
-        return redirect(url_for("admin_service_form"))
-
-    @application.get("/admin/activites/<int:service_id>/modifier")
-    def admin_service_form_legacy_edit(service_id):
-        return redirect(url_for("admin_service_form", service_id=service_id))
 
     @application.get('/admin/animations/intervenants/recherche')
     def admin_animation_speakers():
@@ -8829,7 +8872,6 @@ def register_routes(application):
             flash(str(exc),'error')
         return redirect(url_for('admin_service_form',service_id=service_id,_anchor='preparation'))
 
-    @application.post("/admin/activites/<int:service_id>/supprimer")
     @application.post("/admin/animations/<int:service_id>/supprimer")
     def admin_delete_service(service_id):
         """Supprime une ligne après confirmation textuelle explicite."""
@@ -8888,13 +8930,14 @@ def register_routes(application):
     def admin_animation_bookings(service_id):
         database = get_database()
         from family_waitlist import process_due, contact
-        from booking_presentation import ACCOUNT_COLUMNS, demographics, sections
+        from booking_presentation import ACCOUNT_COLUMNS, CAPACITY_MARKER, demographics, sections
         if load_modules(database)['public_reservations']:process_due(database)
         service, config = booking_service(database, service_id)
         bookings = database.execute(
             f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS}, "
             "EXISTS(SELECT 1 FROM sessions s WHERE s.user_id = b.user_id "
-            "AND s.check_out IS NULL) AS on_site "
+            "AND s.check_out IS NULL) AS on_site, "
+            f"{CAPACITY_MARKER} "
             "FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
             "LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid "
             "WHERE b.service_id = ? ORDER BY COALESCE(sl.starts_at,''), CASE b.status "
@@ -8969,6 +9012,7 @@ def register_routes(application):
             booking_sections=booking_sections,active_offers=active_offers,
             tablet_requests=__import__('tablet_reservations').requests_for(database,service_id),
             bookings=bookings, counts=counts, users=users,
+            exceptional_count=sum(b["exceptional"] for b in bookings if booking_reservation_status(b) == "confirmed"),
             booking_quota=__import__('booking_quota').settings(database),
             attendance_summary=attendance_summary,
             reservation_state=reservation_state,
@@ -8983,31 +9027,33 @@ def register_routes(application):
 
     @application.get("/admin/animations/<int:service_id>/inscriptions.csv")
     def admin_animation_bookings_csv(service_id):
-        from booking_presentation import ACCOUNT_COLUMNS, demographics
+        from booking_presentation import ACCOUNT_COLUMNS, CAPACITY_MARKER, demographics
         from family_waitlist import export_contact
         database = get_database()
         service, _config = booking_service(database, service_id)
         zone = read_setting(database, "structure_timezone", "Europe/Paris")
         stream = io.StringIO()
         writer = csv.writer(stream, delimiter=";")
+        from animation_program import csv_safe
         writer.writerow(["Animation", "Date", "Statut", "Prénom", "Nom", "Année de naissance",
                          "Âge à l’animation (estimé si seule l’année est connue)", "Type", "Catégorie", "Rattachement", "Présence", "E-mail", "Téléphone"]
-                        + (["Créneau"] if _config and _config["booking_mode"] == "slots" else []))
+                        + (["Créneau"] if _config and _config["booking_mode"] == "slots" else []) + [__ui_native__("Inscription exceptionnelle")])
         rows = database.execute(
-            f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS} FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
+            f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS}, {CAPACITY_MARKER} FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
             "LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid WHERE b.service_id = ? ORDER BY COALESCE(sl.starts_at,''), b.created_at", (service_id,)
         )
         for row in rows:
             row=demographics(export_contact(database,row),service['service_date'],zone)
             presence = booking_presence(row)
-            writer.writerow([service["title"], service["service_date"], booking_reservation_status(row),
+            writer.writerow(map(csv_safe,[service["title"], service["service_date"], booking_reservation_status(row),
                              row["first_name"], row["last_name"], row["birth_year"] or "",
                              row["age_at_event"],
                              "Sans compte" if row['source']=='family_guest_wordpress' and not row['user_id'] else "Usager" if row["user_id"] else "Visiteur",
                              dynamic_category_label(database,row['category']) if row['category'] else '',
                              row["link_status"], "Oui" if presence is True else "Non" if presence is False else "Non renseignée",
                              row["email"], row["phone"]]
-                            + ([slot_label(row, zone)] if _config and _config["booking_mode"] == "slots" else []))
+                            + ([slot_label(row, zone)] if _config and _config["booking_mode"] == "slots" else [])
+                            + ["Oui" if row["exceptional"] and booking_reservation_status(row)=="confirmed" else "Non"]))
         filename = f"openfablab-inscriptions-{service_id}.csv"
         return Response("\ufeff" + stream.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{filename}"',
@@ -9015,13 +9061,13 @@ def register_routes(application):
 
     @application.get("/admin/animations/<int:service_id>/inscriptions.pdf")
     def admin_animation_bookings_pdf(service_id):
-        from booking_presentation import ACCOUNT_COLUMNS, demographics
+        from booking_presentation import ACCOUNT_COLUMNS, CAPACITY_MARKER, demographics
         from family_waitlist import export_contact
         database = get_database()
         service, config = booking_service(database, service_id)
         zone = read_setting(database, "structure_timezone", "Europe/Paris")
         bookings = database.execute(
-            f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS} FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
+            f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS}, {CAPACITY_MARKER} FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
             "LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid WHERE b.service_id = ? ORDER BY COALESCE(sl.starts_at,''), b.created_at, b.external_uuid", (service_id,)
         ).fetchall()
         bookings = [dict(demographics(export_contact(database,row),service['service_date'],zone), slot_label=slot_label(row, zone)) for row in bookings]
@@ -9193,15 +9239,12 @@ def register_routes(application):
             config=database.execute('SELECT environment FROM animation_reservation_config WHERE service_id=?',(service_id,)).fetchone()
             value=reserve(database,int(selected[0]),selected,service_id,request.form.get('slot_uuid') or None,
                           secrets.token_urlsafe(32),config['environment'] if config else 'production','administration',True,
-                          staff_role=session.get('access_role'),quota_override=request.form.get('quota_override')=='1')
+                          staff_role=session.get('access_role'),quota_override=request.form.get('quota_override')=='1',
+                          capacity_policy='exception' if request.form.get('capacity_override')=='1' else 'usual')
             flash('Groupe confirmé.' if value['status']=='confirmed' else 'Tout le groupe est en liste d’attente.','success')
         except ValueError as error:
             database.rollback();flash(str(error),'error')
         return redirect(url_for('admin_animation_bookings',service_id=service_id))
-
-    @application.get("/admin/activites/<int:service_id>/calendrier.ics")
-    def admin_service_calendar_legacy(service_id):
-        return redirect(url_for("admin_service_calendar", service_id=service_id))
 
     @application.get("/admin/animations/<int:service_id>/calendrier.ics")
     def admin_service_calendar(service_id):
@@ -9299,9 +9342,12 @@ def register_routes(application):
                 "client_structure LIKE ? OR client_contact LIKE ? OR title LIKE ?)"
             )
             parameters.extend([pattern] * 5)
-        if re.fullmatch(r"\d{4}", selected_year):
-            conditions.append("substr(quote_date, 1, 4) = ?")
-            parameters.append(selected_year)
+        from reporting_years import dossier_years, local_zone
+        from family_model import local_day
+        zone = local_zone(database)
+        current_year = str(local_day(database).year)
+        if not re.fullmatch(r"\d{4}", selected_year):
+            selected_year = ""
         status_conditions = {
             "quote": "quote_cancelled_at IS NULL AND quote_signed_at IS NULL",
             "signed": (
@@ -9321,19 +9367,14 @@ def register_routes(application):
             + " ORDER BY quote_date DESC, id DESC",
             parameters,
         ).fetchall()
-        records = [billing_record_dict(row) for row in rows]
-        years = [
-            row[0]
-            for row in database.execute(
-                "SELECT DISTINCT substr(quote_date, 1, 4) AS year "
-                "FROM billing_records ORDER BY year DESC"
-            ).fetchall()
-            if row[0]
-        ]
+        records = [billing_record_dict(row) for row in rows
+                   if not selected_year or selected_year in dossier_years(row, zone)]
         all_records = [
             billing_record_dict(row)
             for row in database.execute("SELECT * FROM billing_records").fetchall()
         ]
+        years = sorted({current_year}.union(*(dossier_years(r, zone) for r in all_records)),reverse=True)
+        signature = document_brand_assets(database)[3]
         totals = {
             "quotes": sum(
                 1 for record in all_records
@@ -9380,7 +9421,7 @@ def register_routes(application):
             ,client_parameters).fetchall()
         ]
         return render_template(
-            "billing_list.html",
+            "billing_list.html", current_year=current_year, signed_pdf=bool(signature and signature.is_file()),
             records=records,
             years=years,
             search=search,
@@ -9942,7 +9983,11 @@ def register_routes(application):
 
     @application.post("/admin/facturation/<int:record_id>/creer-facture")
     def admin_billing_create_invoice(record_id):
+        from family_model import local_day
         database = get_database()
+        # Allocate the series number and check the same dossier under one writer lock.
+        if not database.in_transaction:
+            database.execute("BEGIN IMMEDIATE")
         record = load_billing_record(database, record_id)
         if record.get("quote_cancelled_at"):
             flash("Un devis annulé doit être réouvert avant de créer sa facture.", "error")
@@ -9953,7 +9998,7 @@ def register_routes(application):
         if record.get("invoice_number"):
             flash("Une facture existe déjà pour ce devis.", "error")
             return redirect(url_for("admin_billing_detail", record_id=record_id))
-        today = datetime.now(PARIS_TIMEZONE).strftime("%Y-%m-%d")
+        today = local_day(database).isoformat()
         try:
             invoice_number = next_billing_number(
                 database, "invoice_number", int(today[:4]),
@@ -10164,6 +10209,13 @@ def register_routes(application):
             },
         )
 
+    @application.get("/admin/facturation/facdepot/bilan")
+    def admin_billing_balance():
+        year=request.args.get("year",type=int)
+        fmt=request.args.get("format")
+        if not year or fmt not in ("pdf","xlsx"):abort(400)
+        return redirect(url_for("admin_billing_facdepot",year=year,output_format=fmt))
+
     @application.get("/admin/facturation/facdepot/<int:year>.<string:output_format>")
     def admin_billing_facdepot(year, output_format):
         from family_model import local_day
@@ -10177,7 +10229,16 @@ def register_routes(application):
             """,
             (str(year),),
         ).fetchall()
+        from reporting_years import civil
+        from statistics_quality import local_zone
+        zone = local_zone(get_database())
         records = [billing_record_dict(row) for row in rows]
+        # Le bilan suit la date de facture, mais les événements horodatés
+        # doivent afficher leur jour civil dans la structure, pas en UTC.
+        for record in records:
+            for field in ("paid_at", "invoice_sent_at", "reminder_one_at", "reminder_two_at"):
+                if record.get(field):
+                    record[field] = civil(record[field], zone).isoformat()
         structure, _institution, _main, signature_path = document_brand_assets(get_database())
         document_bytes = (
             generate_facdepot_pdf(records, year, signature_path, structure)
@@ -10220,6 +10281,14 @@ def register_routes(application):
             "partnerships": "",
             "additional_notes": "",
         }
+        def render_report_editor():
+            return render_template(
+                "annual_report_form.html", report=report, selected_year=year,
+                report_years=sorted(set(frequency_years(database)) | {year}, reverse=True),
+                statistics=load_statistics(database, year), report_sections=options(database,year,modules),
+                section_labels=LABELS, evolution_csrf=csrf_token(),
+            )
+
         if request.method == "POST":
             require_csrf()
             fields = (
@@ -10230,11 +10299,7 @@ def register_routes(application):
             if any(len(value) > 12000 for value in values.values()):
                 flash("Chaque rubrique est limitée à 12 000 caractères.", "error")
                 report.update(values)
-                return render_template(
-                    "annual_report_form.html", report=report,
-                    statistics=load_statistics(database, year), report_sections=options(database,year,modules),
-                    section_labels=LABELS, evolution_csrf=csrf_token(),
-                ), 400
+                return render_report_editor(), 400
             timestamp = utc_now_iso()
             database.execute(
                 """
@@ -10264,11 +10329,7 @@ def register_routes(application):
             database.commit()
             flash(f"Le rapport d'activité {year} a été enregistré.", "success")
             return redirect(url_for("admin_activity_report_form", year=year))
-        return render_template(
-            "annual_report_form.html", report=report,
-            statistics=load_statistics(database, year), report_sections=options(database,year,modules),
-            section_labels=LABELS, evolution_csrf=csrf_token(),
-        )
+        return render_report_editor()
 
     @application.get("/admin/rapport-activite/<int:year>.<string:output_format>")
     @application.get("/admin/frequentation/exports/rapport/<int:year>.<string:output_format>")
@@ -10509,7 +10570,7 @@ def register_routes(application):
     def admin_statistics():
         database = get_database()
         selected_year = parse_requested_year(
-            request.args.get("year"), allow_total=True
+            request.args.get("year"), allow_total=True, database=get_database()
         )
         statistics = load_statistics(database, selected_year)
         show_inactive = request.args.get('show_inactive') == '1'
@@ -10527,18 +10588,14 @@ def register_routes(application):
         """Regroupe les exports de fréquentation sans les exposer au modérateur."""
         database = get_database()
         selected_year = parse_requested_year(
-            request.args.get("year"), allow_total=True
+            request.args.get("year"), allow_total=True, database=get_database()
         )
-        statistics = load_statistics(database, selected_year)
-        from family_model import local_day
-        saved_report_years={row[0] for row in database.execute("SELECT year FROM annual_activity_reports")}
-        available_years=saved_report_years|{local_day(database).year}|set(statistics['available_years'])
         return render_template(
             "frequency_exports.html",
             selected_year=selected_year,
-            selected_period_label=statistics["selected_period_label"],
-            available_years=sorted(available_years,reverse=True),
-            is_total_period=statistics["is_total_period"],
+            selected_period_label="Toutes les années" if selected_year == "total" else str(selected_year),
+            available_years=frequency_years(database),
+            is_total_period=selected_year == "total",
         )
 
     def export_users(category=None):
@@ -10634,7 +10691,7 @@ def register_routes(application):
     def admin_export_sessions():
         database = get_database()
         selected_year = parse_requested_year(
-            request.args.get("year"), allow_total=True
+            request.args.get("year"), allow_total=True, database=get_database()
         )
         statistics = load_statistics(database, selected_year)
         rows = []
@@ -10683,7 +10740,7 @@ def register_routes(application):
     def admin_export_statistics():
         database = get_database()
         selected_year = parse_requested_year(
-            request.args.get("year"), allow_total=True
+            request.args.get("year"), allow_total=True, database=get_database()
         )
         statistics = load_statistics(database, selected_year)
         summary = statistics["selected_summary"]
@@ -10802,7 +10859,7 @@ def register_routes(application):
         from report_territory import protected_map
         from visual_report import generate_visual_report
         database=get_database()
-        selected_year=parse_requested_year(request.args.get('year'),allow_total=True)
+        selected_year=parse_requested_year(request.args.get('year'),allow_total=True,database=database)
         statistics=load_statistics(database,selected_year)
         territorial=protected_map(database,statistics['coverage'],selected_year)
         content=generate_visual_report(statistics,load_structure_settings(database),territorial)
@@ -10813,7 +10870,7 @@ def register_routes(application):
     @application.get("/admin/exports/animations.csv")
     def admin_export_animations():
         selected_year = parse_requested_year(
-            request.args.get("year"), allow_total=True
+            request.args.get("year"), allow_total=True, database=get_database()
         )
         year_clause = (
             "" if selected_year == "total" else "AND substr(service_date, 1, 4) = ?"
@@ -10854,7 +10911,7 @@ def register_routes(application):
     @application.get("/admin/exports/reservations-locations.csv")
     def admin_export_paid_services():
         selected_year = parse_requested_year(
-            request.args.get("year"), allow_total=True
+            request.args.get("year"), allow_total=True, database=get_database()
         )
         year_clause = (
             "" if selected_year == "total" else "AND substr(service_date, 1, 4) = ?"

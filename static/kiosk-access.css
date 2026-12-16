@@ -1,0 +1,82 @@
+body:is(.home-page,.identification-page,.badge-page,.kiosk-subpage){display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+body:is(.home-page,.identification-page,.badge-page,.kiosk-subpage)>.page-shell{flex:1 0 auto;min-width:0}
+body:is(.home-page,.identification-page,.badge-page,.kiosk-subpage)>.site-footer{margin-top:auto;flex-shrink:0;padding-bottom:max(.8rem,env(safe-area-inset-bottom))}
+body .site-header:has(.header-tools .kiosk-shortcut){position:relative;z-index:52;overflow:visible}
+body .site-header .header-tools a.kiosk-shortcut,body .site-header .kiosk-account nav a{color:#124968}
+.kiosk-account{position:relative}
+.header-tools .kiosk-shortcut{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;border:1px solid #c9dce6;color:#124968;background:#f6fbff;border-radius:14px;padding:0 12px;font-size:.88rem;font-weight:650;cursor:pointer;text-decoration:none;list-style:none}
+.kiosk-shortcut::-webkit-details-marker{display:none}
+.kiosk-account nav{position:absolute;top:calc(100% + 6px);right:0;min-width:min(242px,92vw);background:white;border:1px solid #cbdce8;box-shadow:0 8px 26px #143b5924;border-radius:16px;padding:6px;z-index:15}
+.kiosk-account nav a{display:flex;align-items:center;padding:9px 12px;min-height:44px;text-decoration:none;color:#154767;font-size:.93rem;font-weight:600}
+.kiosk-account nav a:hover,.kiosk-account[open] .kiosk-shortcut{background:#e5f4fd;border-radius:12px}
+.kiosk-account :focus-visible,.kiosk-shortcut:focus-visible{outline:3px solid #e68d20;outline-offset:2px}
+.badge-page .page-shell{display:grid;place-items:center}
+.badge-recovery{width:min(100%,560px);margin:18px auto;padding:clamp(16px,4vw,36px);line-height:1.55}
+.badge-recovery h1{font-size:clamp(1.3rem,4vw,1.8rem);line-height:1.2}
+.badge-recovery input[type=email]{display:block;width:100%;margin:7px 0 16px;border:1px solid #aebfce;border-radius:12px;padding:12px;font:inherit;background:white;color:#16354c}
+.badge-recovery .form-help{margin-top:16px}
+.badge-recovery .form-actions{display:flex;flex-wrap:wrap;gap:10px}
+.badge-recovery .admin-button,.identification-secondary-actions .admin-button{min-height:44px;white-space:normal;text-align:center}
+@media(max-width:1199px){.kiosk-shortcut span{display:none}.header-tools .kiosk-shortcut{padding:0 5px}}
+@media(max-width:760px){.site-header .header-tools{flex-wrap:wrap;gap:6px;max-width:100%}.site-header:has(.kiosk-account){flex-wrap:wrap}.site-header .header-tools:has(.kiosk-account){position:relative}.kiosk-account{position:static}.kiosk-account nav{top:calc(100% + 6px);right:0}.identification-secondary-actions{flex-wrap:wrap}}
+@media (orientation:landscape) and (min-width:761px) and (min-height:621px){body.home-page.home-scroll-locked>.page-shell{flex:1 1 0;min-height:0}}
+
+/* Navigation only: leave Classic and the dimensions of the header alone.
+   The dropdown is an opaque panel, independent of the colour of the sky. */
+body:is(.home-page,.identification-page):not(.home-theme-classic) .site-header {
+    --nav-bg: var(--surface);
+    --nav-ink: var(--primary-dark);
+    --nav-stroke: var(--border);
+}
+body.home-theme-christmas.winter-full .site-header {
+    --nav-bg: #203f53b3;
+    --nav-ink: #f5fafc;
+    --nav-stroke: #aec5ce75;
+}
+body.home-theme-summer:is(.home-page,.identification-page) .site-header {
+    --nav-bg: #f0fbfc;
+    --nav-ink: #174451;
+    --nav-stroke: #a9cdd5;
+}
+body.ofl-theme-custom.ofl-kit-integrated .site-header {
+    --nav-bg: var(--ofl-primary);
+    --nav-ink: var(--ofl-primary-text);
+    --nav-stroke: var(--ofl-border);
+}
+body:is(.home-page,.identification-page):not(.home-theme-classic) .site-header :is(.kiosk-shortcut,.identification-home-link) {
+    background: var(--nav-bg);
+    color: var(--nav-ink);
+    border-color: var(--nav-stroke);
+}
+body:is(.home-page,.identification-page):not(.home-theme-classic) .site-header :is(.kiosk-shortcut:hover,.kiosk-account[open] summary,.identification-home-link:hover) {
+    box-shadow: inset 0 0 0 1px currentColor;
+    border-color: currentColor;
+}
+body:is(.home-page,.identification-page):not(.home-theme-classic) .site-header :is(.kiosk-shortcut,.identification-home-link):active {
+    box-shadow: inset 0 0 0 2px currentColor;
+}
+body:not(.home-theme-classic) .site-header .kiosk-account nav a {
+    color: #124968;
+    border-radius: 12px;
+}
+body:not(.home-theme-classic) .site-header .kiosk-account nav a:is(:hover,:focus-visible,:active) {
+    color: #0b3854;
+    background: #dcedf8;
+}
+.home-theme-christmas.winter-full .identification-heading {
+    background: #18384dc9;
+    border-radius: 14px;
+    padding: 6px;
+}
+.home-theme-christmas.winter-full .identification-heading :is(h1,p) { color: #f5fafc; }
+.home-theme-christmas.winter-full .identification-heading .eyebrow { color: #c9efeb; }
+.home-theme-christmas.winter-full .manual-fallback a { color: #fff; background: #203f53; }
+.home-theme-christmas.winter-full .manual-fallback a:is(:hover,:focus-visible) { background: #155878; }
+.identification-page.home-theme-easter .eyebrow { color: #994266; }
+/* The badge actions used white type even on amber and pastel buttons. */
+.identification-page.home-theme-steampunk .user-action.arrival { color: #172f32; }
+.identification-page:is(.home-theme-easter,.home-theme-summer) .user-action.arrival { background: var(--primary-dark); }
+.identification-page:is(.home-theme-dark,.home-theme-halloween,.home-theme-steampunk) .identifier-form input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}

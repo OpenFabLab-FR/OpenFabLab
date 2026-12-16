@@ -11,6 +11,11 @@ ACCOUNT_COLUMNS = """u.id AS account_id, u.first_name AS account_first_name,
     u.birth_date AS account_birth_date"""
 
 
+# Same persisted administrative decision for Gestion, the two exports and MCP.
+CAPACITY_MARKER = """EXISTS(SELECT 1 FROM reservation_actions x
+    WHERE x.booking_uuid=b.external_uuid AND x.action='confirm_capacity_override') AS exceptional"""
+
+
 def demographics(booking, service_date, zone='Europe/Paris'):
     """Project the participant for display/export, not the original booking data."""
     result = dict(booking)

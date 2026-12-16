@@ -16,7 +16,22 @@ animation ou de suivre la maintenance des ressources. Ils ne sont pas
 activés pour les clients existants par défaut. Voir [les opérations et
 leurs limites](operations-2.24.md).
 
-## 2.37 · continuité du connecteur et du profil Gestion
+## 2.39 stable · 66 outils et 63 permissions
+
+Catalogue 2.38 conservé (66 outils et 63 permissions). Aucun renouvellement de jeton ni reprovisionnement. Chaque assistant local ou distant doit disposer de son propre accès révocable. Commencez en lecture seule. La publication n’ouvre aucun port, ne configure aucun accès cloud et ne donne aucun droit à un client. La consultation n’entraîne pas de notification Discord ; les écritures disposent de messages dédiés lorsque les notifications sont configurées.
+
+## Accès par mission
+
+[Catalogue des 66 fonctions](catalogue-2.38.md) · [Parcours et changements](version-2.38.md). Les 41 fonctions historiques gardent leurs droits. Les nouveaux droits ne sont pas attribués aux clients existants. Un client peut devoir se reconnecter pour rafraîchir son catalogue ; la vérification des droits côté serveur ne dépend pas de cet affichage. Renommer un client dans Gestion ne change ni son jeton ni ses droits.
+
+- Commencer par « Quelle version répond ? » avec `diagnostic.read`. Pour le point du jour : `summary.read` et `summary.internal`, puis les seules rubriques autorisées. Les chiffres internes exacts ne constituent pas une synthèse publique.
+- Pour rechercher une personne, autoriser `users.identity`. Les fenêtres de 30 et 90 jours sont des indices de classement, pas une preuve d’identité. Pour son numéro de borne, droit distinct `users.identifier`. Ne pas demander d’identifiant pour une réservation si la fiche est déjà résolue.
+- Une inscription passe par `animation_booking` ; la dérogation impose **en plus** `animations.bookings.exception` et `authorize_overflow: true`. Une demande explicite ne dispense pas de choisir le bon groupe ni d’une approbation imposée. L’ouverture publique d’une place par `animation_capacity` est une autre action.
+- Pour un visiteur anonyme, `visitor_add` accepte de 1 à 100 passages dans le lot. Des permissions distinctes protègent l’antériorité et la correction ciblée. Une correction nécessite les références précises ; ne pas supprimer les dernières entrées au hasard.
+- Notifications Discord : autoriser séparément les événements souhaités. Les résumés par fonction ne reprennent pas les arguments privés. L’affichage du nom de client est facultatif, désactivé par défaut ; choisir un intitulé non personnel. Pas d’envoi à un vrai serveur pendant la recette.
+- Les accès distants restent optionnels, sans synchronisation automatique d’autorité ni télémétrie de projet. Aucun changement de preuve, de profil Gestion, d’autorisation de volume ou de jeton ne fait partie de la mise à jour.
+
+## Historique 2.37 · continuité du connecteur et du profil Gestion
 
 41 outils au catalogue, seule la partie autorisée est visible par un client. La mise à jour 2.36 → 2.37 ne requiert ni création ni renouvellement de jeton. Garder les permissions, l’épinglage, le profil Gestion, l’autorisation du volume et le journal ; ne pas provisionner de fichier pendant l’OTA. Les révisions et déclencheurs de thème restent actifs. Aucun accès cloud supplémentaire n’est activé ni qualifié. Une nouvelle installation ne demande ni client MCP ni profil Gestion.
 
@@ -331,6 +346,6 @@ La copie brute de sécurité OTA 1.3, contrairement à un ZIP privé, inventorie
 
 ## Diagnostic et annulation de thème 2.36
 
-Les 41 outils n’impliquent pas 41 droits par client. Ne pas confondre le diagnostic du navigateur Gestion, la validité structurelle du profil et de l’autorisation du volume, ni une dernière opération réussie connue avec une sonde du connecteur ou un test cloud. Aucun test réseau supplémentaire n’est lancé. Le pair direct, le marqueur distinct et les autorisations restent requis.
+Le nombre d’outils ne détermine pas les droits d’un client. Ne pas confondre le diagnostic du navigateur Gestion, la validité structurelle du profil et de l’autorisation du volume, ni une dernière opération réussie connue avec une sonde du connecteur ou un test cloud. Aucun test réseau supplémentaire n’est lancé. Le pair direct, le marqueur distinct et les autorisations restent requis.
 
 La révision transactionnelle suit home_theme, kiosk_theme_motion, kiosk_theme_ambiance, winter_intensity et winter_motion. Les écritures SQL applicatives (y compris depuis Gestion) font avancer cette révision. L’annulation vérifie l’état, la révision attendue et les dépendances avant de rétablir les préférences et la révision précédentes. Annuler dans l’ordre inverse des changements. Un aller-retour manuel interdit de réutiliser l’ancienne opération. Les anciennes opérations dépourvues de preuve restent consultables ; ne pas en forcer l’annulation.

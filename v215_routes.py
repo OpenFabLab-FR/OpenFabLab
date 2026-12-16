@@ -186,6 +186,31 @@ def register(application, namespace):
                     return jsonify(ok=False,message='Confirmez explicitement l’installation préparée.'),400
                 arguments['confirmation']=request.form.get('confirmation','')
             try:
+                if operation in ('status','discover') and configured and request.accept_mimetypes.best=='application/json':
+                    # The browser awaits one JSON response. A WSGI iterable runs after
+                    # request teardown: no session, open transaction or guard during IPC.
+                    from flask import Response
+                    from update_preferences import read_scope
+                    import json
+                    scope=read_scope(application,a.get_database)
+                    auto=request.form.get('automatic')=='1'
+
+                    def observation():
+                        try:
+                            if operation=='discover':
+                                value=discover_cached(None,agent_request,automatic=auto,scope=scope)
+                            else:
+                                with scope():
+                                    pass  # refuse if a restore intervened before dispatch
+                                value=agent_request('status',{})|{'web_version':application.config['APP_VERSION']}
+                            with scope():
+                                body=json.dumps(dict(ok=True,value=value))
+                        except (Refused,OSError) as exc:
+                            code=exc.code if isinstance(exc,Refused) else 'AGENT_UNAVAILABLE_MANUAL_UPDATE_AVAILABLE'
+                            body=json.dumps(dict(ok=False,code=code))
+                        yield body
+
+                    return Response(observation(),mimetype='application/json',headers={'Cache-Control':'private, no-store'})
                 if operation=='discover' and configured:
                     return jsonify(ok=True,value=discover_cached(db,agent_request,automatic=request.form.get('automatic')=='1'))
                 if operation=='prepare_zip':

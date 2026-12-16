@@ -254,13 +254,97 @@ MCP_PUBLIC_ACTIONS={
 }
 
 
+def notice_tool(action):
+    from mcp_routes import TOOLS,READ_TOOLS
+    if action=='animations.duplicate':return 'animation_duplicate'
+    return next((name for name,(scope,_,_) in TOOLS.items()
+                 if scope==action and name not in READ_TOOLS and name!='animation_duplicate'),None)
+
+
+def capture_mcp_result(db,operation,kind,data):
+    name=notice_tool(operation['action'])
+    if not name:return
+    if len(data['ids'])==1 and setting(db,'mcp_show_client_label','0')=='1':
+        row=db.execute('SELECT label FROM mcp_clients WHERE id=?',(operation['client_id'],)).fetchone()
+        if row:
+            label=plain(row[0],60)
+            if not re.search(r'ofl_|[A-Za-z0-9_-]{24,}',row[0],re.I):
+                data['client']=re.sub(r'[^\w .–—-]','',label)[:60]
+    count=data.setdefault('functions',{}).setdefault(name,{'total':0,'unchanged':0})
+    count['total']+=1
+    if kind!='mcp_change':return
+    record=db.execute("SELECT after_state FROM mcp_operations WHERE id=? AND status='applied'",(operation['id'],)).fetchone()
+    if not record:return
+    value=json.loads(record[0] or '{}')
+    if value.get('changed')==0:count['unchanged']+=1
+    if name in ('visitor_add','visitor_record_past') and type(value.get('added')) is int:
+        count['added']=count.get('added',0)+value['added']
+    if name=='kiosk_theme_select':
+        from app import HOME_THEMES
+        theme=value.get('settings',{}).get('home_theme')
+        if theme in HOME_THEMES:count['theme']=theme
+
+
+# Public wording only. Never interpolate operation fields, titles or private results.
+MCP_FUNCTION_LABELS = {
+    "presence_record": "Pointage",
+    "visitor_add": "Visiteurs anonymes",
+    "visitor_record_past": "Passages rétroactifs",
+    "visitor_correct": "Correction de passages",
+    "animation_booking": "Réservations",
+    "animation_exception": "Inscription avec dérogation autorisée",
+    "animation_capacity": "Capacité publique",
+    "animation_attendance": "Présences à une animation",
+    "animation_walkins": "Participants sans inscription",
+    "animation_task": "Préparatifs",
+    "account_request_decide": "Décision sur une demande",
+    "support_structure_save": "Structure",
+    "support_exchange_save": "Échange",
+    "support_project_save": "Projet",
+    "kiosk_theme_select": "Thème de la borne",
+    "maintenance_release": "Fin de maintenance",
+    "resource_profile_propose": "Fiche ressource",
+    "animation_create": "Création",
+    "animation_duplicate": "Duplication",
+    "animation_edit": "Modification",
+    "animation_publish": "Publication",
+    "animation_unpublish": "Retrait",
+    "resource_set_availability": "Disponibilité",
+    "animation_internal_notes_edit": "Notes internes",
+    "animation_external_speakers_edit": "Intervenants extérieurs",
+    "maintenance_record": "Intervention",
+    "maintenance_reminder_create": "Rappel",
+    "maintenance_plan": "Planification"
+}
+
+
+def function_summary(data):
+    from mcp_routes import TOOLS,READ_TOOLS
+    from app import HOME_THEMES
+    parts=[]
+    for name,value in sorted(data.get('functions',{}).items()):
+        if name not in TOOLS or name in READ_TOOLS:continue
+        n=value['total']
+        label=MCP_FUNCTION_LABELS.get(name,"Opération")
+        text=label if n==1 else f"{label} × {n}"
+        if value.get('unchanged'):text+=f" (sans effet : {value['unchanged']})"
+        elif 'added' in value:
+            amount=value['added']
+            text=f"{amount} visiteur anonyme ajouté" if amount==1 else f"{amount} visiteurs anonymes ajoutés"
+        elif n==1 and value.get('theme') in HOME_THEMES:
+            text="Thème de la borne → "+plain(HOME_THEMES[value['theme']]['label'],40)
+        parts.append(f"{text} ({name})")
+    client=re.sub(r'[^\w .–—-]','',data.get('client',''))[:60]
+    return (client+' · ' if client else '')+' ; '.join(parts)
+
+
 def mcp_notice(db,kind,operation,environment,now,*,total=1):
     """Aggregate technical receipts in the existing durable outbox, never in RAM."""
     if environment!='production' or not discord_event_enabled(db,kind):return
     group=operation['group_hash'] if operation['group_key'] and (kind!='mcp_failure' or total is None) else ''
     moment=datetime.fromtimestamp(now,timezone.utc)
     action=operation['action']
-    key=hashlib.sha256(f"{kind}/{operation['client_id']}/{group}/{action if kind!='mcp_approval' else 'pending'}".encode()).hexdigest()
+    key=hashlib.sha256(f"{kind}/{operation['client_id']}/{group}/{'batch' if group else action}".encode()).hexdigest()
     pending=(db.execute("""SELECT event_key,presentation_json FROM reservation_discord_events
         WHERE event_type=? AND environment=? AND state='pending' AND created_at>=?
           AND json_extract(presentation_json,'$.mcp_key')=? ORDER BY created_at DESC LIMIT 1""",
@@ -271,6 +355,7 @@ def mcp_notice(db,kind,operation,environment,now,*,total=1):
         pending=None
         data=dict(mcp_key=key,first=now,ids=[],action=action,total=total)
     data['ids'].append(operation['id'])
+    capture_mcp_result(db,operation,kind,data)
     if kind=='mcp_approval' and data['action']!=action:data['action']='mixed'
     data['not_before']=min(data['first']+120,now+25) if group else now
     reference=f"mcp/{kind}/{operation['id']}"+(f"/{now//300}" if kind=='mcp_failure' else '')
@@ -290,6 +375,9 @@ def mcp_message(kind,label,data):
         for token,value in (('{nombre}',count),('{action}',action),('{total}',total)):label=label.replace(token,str(value))
         if count>1 and not has_count:label+=f' · {count} opérations'
         return plain(label,180) or MCP_LABELS[kind]
+    if details:=function_summary(data):
+        state={'mcp_approval':'À approuver','mcp_undo':'Annulé','mcp_failure':'Non appliqué'}.get(kind,'Traité')
+        return ('🤖 MCP : '+state+' · '+details)[:1800]
     if kind=='mcp_approval':return f'🟠 MCP : {count} '+('opération attend' if count==1 else 'opérations attendent')+' votre approbation.'
     if kind=='mcp_undo':return f'↩️ MCP : {count} '+('opération annulée.' if count==1 else 'opérations annulées.')
     if kind=='mcp_failure':

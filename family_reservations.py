@@ -202,7 +202,7 @@ def _same_person(db, person, details, service_id, slot_uuid, environment):
             raise BusinessRefusal('duplicate', 'Une inscription existe déjà pour cette personne.')
 
 
-def _store(db, owner_id, people, details, service, slot_uuid, environment, request_key, fingerprint, source, quota_override=False, *, companion=None):
+def _store(db, owner_id, people, details, service, slot_uuid, environment, request_key, fingerprint, source, quota_override=False, *, companion=None, capacity_policy='usual'):
     """Only capacity decision/insertion path, under the caller's write lock."""
     import family_waitlist as waiting
     from reservations_sync import booking_capacity_used
@@ -210,6 +210,14 @@ def _store(db, owner_id, people, details, service, slot_uuid, environment, reque
         _same_person(db,person,details,service['service_id'],slot_uuid,environment)
     available=service['capacity']-booking_capacity_used(db,service['service_id'],slot_uuid)
     state='confirmed' if available>=len(people) else 'waitlisted'
+    # The lock also protects outstanding offers. Never change public capacity.
+    excess = max(0, len(people) - max(available, 0))
+    if state=='waitlisted' and capacity_policy=='only_free':
+        raise BusinessRefusal('capacity','Places insuffisantes. Choisissez explicitement l’attente ou une inscription exceptionnelle.')
+    if capacity_policy=='wait_only' and state!='waitlisted':
+        raise BusinessRefusal('capacity','Une place est disponible. Confirmez le choix d’inscription.')
+    if capacity_policy=='exception' and not companion:
+        state='confirmed'
     if companion and state!='waitlisted':
         raise BusinessRefusal('capacity','Une place est disponible. Actualisez les inscriptions avant de continuer.')
     if state=='waitlisted' and not service['waitlist_enabled']:
@@ -224,13 +232,16 @@ def _store(db, owner_id, people, details, service, slot_uuid, environment, reque
     if environment=='production':
         from booking_milestones import before_first
         before_first(db,service['service_id'])
-    for person in people:
+    for index, person in enumerate(people):
         guest=source=='guest_wordpress'
         booking_uuid=str(uuid4())
         db.execute('''INSERT INTO animation_bookings(external_uuid,service_id,environment,first_name,last_name,birth_year,email,phone,status,link_status,public_id,user_id,group_uuid,source,is_present,created_at,updated_at,slot_uuid,guest_birth_date)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             (booking_uuid,service['service_id'],environment,person['first_name'],person['last_name'],person['birth_year'],None,None,state,
              'visitor' if guest else 'registered',person['public_id'],person['id'],group,'family_'+source,None,now,now,slot_uuid or None,person['birth_date'] if guest else None))
+        if state=='confirmed' and index >= len(people) - excess:
+            db.execute("INSERT INTO reservation_actions(booking_uuid,action,actor_role,created_at) VALUES(?,'confirm_capacity_override','admin',?)",
+                       (booking_uuid,now))
         if companion:
             db.execute('INSERT INTO family_booking_companions VALUES(?,?,?)',(booking_uuid,companion,now))
     db.execute('INSERT INTO family_booking_requests VALUES(?,?,?,?,?,?)',(request_key,fingerprint,owner_id,group,source,now))
@@ -326,7 +337,12 @@ def delete_animation(db, service_id):
 
 
 def reserve(db, owner_id, ids, service_id, slot_uuid, request_key, environment='production', source='kiosk', staff=False,
-            *, staff_role=None, quota_override=False, guardian_waitlist=False):
+            *, staff_role=None, quota_override=False, guardian_waitlist=False, capacity_policy='usual'):
+    if capacity_policy!='usual' and not (
+        capacity_policy in ('only_free','wait_only','exception') and staff is True
+        and staff_role=='admin' and source=='administration' and not guardian_waitlist
+    ):
+        raise ValueError('Décision de capacité non autorisée.')
     if source not in ('kiosk','wordpress','administration') or not re.fullmatch(r'[A-Za-z0-9_-]{24,100}',str(request_key)):
         raise ValueError('Demande invalide.')
     try:
@@ -334,6 +350,7 @@ def reserve(db, owner_id, ids, service_id, slot_uuid, request_key, environment='
     except (TypeError,ValueError):
         raise ValueError('Sélection invalide.')
     form=[owner_id,selected,service_id,slot_uuid or '',environment]
+    if capacity_policy!='usual':form.append(capacity_policy)
     if guardian_waitlist is True:form.append('guardian_waitlist')
     fingerprint=hashlib.sha256(json.dumps(form,separators=(',',':')).encode()).hexdigest()
     owns_transaction = not db.in_transaction
@@ -368,7 +385,7 @@ def reserve(db, owner_id, ids, service_id, slot_uuid, request_key, environment='
         if companion:_companion_overlap(db,selected[0],service_id,slot_uuid,environment)
         value=_store(db,owner_id,people,details,service,slot_uuid,environment,request_key,fingerprint,source,
                      quota_override=staff and staff_role=='admin' and quota_override is True,
-                     companion=companion['external_uuid'] if companion else None)
+                     companion=companion['external_uuid'] if companion else None,capacity_policy=capacity_policy)
         if companion:value['guardian_waitlist']=True
         if owns_transaction: db.commit()
         return value
@@ -437,8 +454,8 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None, *, q
         return manual(db,service_id,booking_uuid,action,role)
     if role not in ('admin','moderator') or action not in ('confirm','cancel','remove','add','add_waitlist','present','absent','verify'):
         raise ValueError('Action non autorisée pour cette réservation.')
-    db.execute('BEGIN IMMEDIATE')
-    try:
+    from memberships import atomic
+    with atomic(db):
         import family_waitlist as waiting
         waiting.adopt_candidates(db)
         waiting.settle(db)
@@ -457,7 +474,6 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None, *, q
             value=reserve(db,tutor['user_id'],[child],service_id,booking['slot_uuid'],secrets.token_urlsafe(32),
                           booking['environment'],'administration',True,staff_role=role,
                           quota_override=allow_quota_override,guardian_waitlist=True)
-            db.commit()
             return value
         if action=='add':
             from user_participation import check_new_booking
@@ -496,7 +512,10 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None, *, q
             validate_group(db,meta,group,service)
             from reservations_sync import booking_capacity_used
             pending=[b for b in group if b['status']=='waitlisted']
-            over_capacity=booking_capacity_used(db,service_id,booking['slot_uuid'])+len(pending)>service['capacity']
+            from user_participation import check_new_booking
+            check_new_booking(db,[b['user_id'] for b in group if b['user_id'] is not None])
+            available=max(0,service['capacity']-booking_capacity_used(db,service_id,booking['slot_uuid']))
+            over_capacity=len(pending)>available
             if over_capacity and not (role=='admin' and capacity_override is True):
                 raise ValueError('Il ne reste pas assez de places pour confirmer tout le groupe.')
             if booking_quota.check(db,[b['user_id'] for b in pending],booking['environment'],service_id,
@@ -508,7 +527,7 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None, *, q
                 # The responsible person in an already confirmed group is
                 # not part of this transition or its administrative audit.
                 db.executemany('INSERT INTO reservation_actions(booking_uuid,action,actor_role,created_at) VALUES(?,?,?,?)',
-                    [(b['external_uuid'],'confirm_capacity_override',role,now) for b in pending or group])
+                    [(b['external_uuid'],'confirm_capacity_override',role,now) for b in pending[available:]])
         elif action=='cancel':
             waiting.transition(db,booking['group_uuid'],'cancelled',role)
             # Local earlier candidates without a valid contact remain readable.
@@ -540,6 +559,28 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None, *, q
         waiting.settle(db)
         from animation_attendance import total
         total(db,service_id)
-        db.commit()
-    except Exception:
-        db.rollback();raise
+
+
+def increase_capacity(db, service_id, slot, action, quantity):
+    """Raise a published limit only. Never bypass topology or allocate a seat."""
+    import family_waitlist
+    import waitlist_limits
+    from memberships import atomic
+    with atomic(db):
+        service=effective_service(db,service_id,slot,check_open=False)
+        old=service['capacity']
+        new=quantity+old if action=='add' else quantity
+        config=db.execute('SELECT capacity FROM animation_reservation_config WHERE service_id=?',(service_id,)).fetchone()
+        total=config[0]+new-old
+        if action not in ('add','set') or type(quantity) is not int or new<=old or total>100000:
+            raise ValueError('Augmentez la capacité sans dépasser 100 000 places.')
+        if slot:
+            db.execute('UPDATE animation_slots SET capacity=? WHERE slot_uuid=? AND service_id=? AND active=1',
+                       (new,slot,service_id))
+        now=family.timestamp()
+        db.execute('UPDATE animation_reservation_config SET capacity=?,updated_at=? WHERE service_id=?',(total,now,service_id))
+        db.execute('UPDATE fablab_services SET expected_participants=?,updated_at=? WHERE id=?',(total,now,service_id))
+        waitlist_limits.observe_service(db,service_id)
+        family_waitlist.adopt_candidates(db)
+        family_waitlist.settle(db)
+        return dict(previous_capacity=old,capacity=new)

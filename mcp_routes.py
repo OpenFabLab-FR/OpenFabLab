@@ -21,6 +21,8 @@ from outbound_actions import transaction
 from openfablab import __version__
 from i18n import native
 import openfablab_mcp as mcp
+import mcp_238
+import mcp_briefing
 from runtime_policy import (MANAGEMENT_PROFILE as MANAGEMENT_FILE, management_origin as https_origin,
                             management_parameters, read_management_profile)
 
@@ -70,12 +72,18 @@ NON_UNDOABLE={'maintenance.release','accompaniments.structures.edit','accompanim
               'accounts.requests.decide'}
 
 
+ACTIONS.update({scope:('✓',mcp.PERMISSIONS[scope],'edit') for scope in mcp_238.ACTIONS})
+NON_UNDOABLE=NON_UNDOABLE|set(mcp_238.ACTIONS)
+
+
 def schema(properties, required=()):
     return dict(type='object',properties=properties,required=list(required),additionalProperties=False)
 
 
 def operation_title(row):
     payload=json.loads(row['submitted'] or '{}')
+    if row['action'] in mcp_238.ACTIONS:
+        return json.loads(row['before_state'] or '{}').get('title',mcp.PERMISSIONS[row['action']])
     if row['action']=='themes.edit':return 'Habillage de la borne'
     if row['action']=='accounts.requests.decide':return 'Demande de compte'
     if row['action'].startswith('accompaniments.'):
@@ -121,14 +129,15 @@ SUPPORT_STRUCTURE={'name':SHORT(180),'type_key':KEY,'city':SHORT(120),'postal':S
                    'siret':{'type':'string','pattern':r'(?:[0-9]{14})?'},'commune_code':SHORT(5)}
 SUPPORT_PROJECT={'title':SHORT(180),'started_on':DAY,'closed_on':DAY,'state':KEY,'need':SHORT(4000),'result':SHORT(4000),
                  'categories':{'type':'array','maxItems':12,'items':KEY}}
-SUPPORT_EXCHANGE={'exchanged_on':DAY,'subject':SHORT(180),'summary':SHORT(4000),'answer':SHORT(4000),'result':SHORT(2000),
+SUPPORT_EXCHANGE={'next_action':SHORT(240),'due':DAY,'done':{'type':'string','pattern':'[01]'},'exchanged_on':DAY,'subject':SHORT(180),'summary':SHORT(4000),'answer':SHORT(4000),'result':SHORT(2000),
                   'direction':KEY,'channel_key':KEY,'categories':{'type':'array','maxItems':12,'items':KEY},
                   'minutes':{'type':'integer','minimum':0,'maximum':1440}}
 SUPPORT_LINK={'structure_id':ID,'new_structure':schema(SUPPORT_STRUCTURE,('name',)),'billing_client_id':ID}
 SUPPORT_REVISION={'id':ID,'revision':ID}
 TOOLS = {
-    'account_requests':('accounts.requests.read','Lister les demandes ou consulter un résultat par identifiant, sans données nominatives.',
-        schema({'request_id':{'type':'string','pattern':'[a-f0-9]{32}'},'limit':{'type':'integer','minimum':1,'maximum':25}})),
+    **mcp_238.definitions(schema,ID,KEY,RESOURCE_ID),
+    'account_requests':('accounts.requests.read','Demandes ou résultat. identified : identité et candidats avec permission nominative distincte.',
+        schema({'identified':{'type':'boolean'},'request_id':{'type':'string','pattern':'[a-f0-9]{32}'},'limit':{'type':'integer','minimum':1,'maximum':25}})),
     'account_request_decide':('accounts.requests.decide','Traiter une demande. Créer ou rattacher exige une vérification déjà consignée par un administrateur.',
         schema(MUTATION|{'fields':schema({'request_id':{'type':'string','pattern':'[a-f0-9]{32}'},
             'decision':{'type':'string','pattern':'create|link|refuse'}},('request_id','decision'))},('request_key','fields'))),
@@ -164,9 +173,9 @@ TOOLS = {
     'resource_profile_propose':('resources.profile.edit',
         'Proposer une modification de la fiche déjà publique. Approbation obligatoire. Les listes fournies remplacent celles de leur rubrique.',
         schema(MUTATION|{'resource_id':RESOURCE_ID,'fields':PROFILE_FIELDS},('request_key','resource_id','fields'))),
-    'animations_list': ('animations.read', 'Chercher les animations sur une période donnée.',
+    'animations_list': ('animations.read', 'Titre ou description, par ordre chronologique (365 jours à venir par défaut). Garder la séance même complète, préciser les ambiguïtés.',
         schema({'from_date':{'type':'string','maxLength':10},'to_date':{'type':'string','maxLength':10},
-                'query':{'type':'string','maxLength':100},'limit':{'type':'integer','minimum':1,'maximum':50}},('from_date','to_date'))),
+                'query':{'type':'string','maxLength':100},'limit':{'type':'integer','minimum':1,'maximum':50},'offset':{'type':'integer','minimum':0,'maximum':100000}})),
     'animation_details': ('animations.read','Lire une animation, ses options de réservation et son éventuel montant historique, sans données de participants. Les tarifs ne sont pas configurables pour une animation.',
         schema({'animation_id':ID},('animation_id',))),
     'animation_prepare': ('animations.create','Valider la fiche et signaler les chevauchements sans créer d’animation.',
@@ -227,7 +236,7 @@ TOOLS = {
             'title':{'type':'string','minLength':1,'maxLength':200},'tentative':{'type':'boolean'}},('starts_on','ends_on','title'))},
             ('request_key','resource_id','fields'))),
 }
-READ_TOOLS = {'animations_list','animation_details','animation_prepare','resources_list','resource_details','summary_indicators','summary_tasks',
+READ_TOOLS = mcp_238.READS | {'animations_list','animation_details','animation_prepare','resources_list','resource_details','summary_indicators','summary_tasks',
               'statistics_period','statistics_territorial','calendar_availability','animation_internal_notes','animation_speakers','maintenance_operations',
               'accompaniments_annual_statistics','reservation_overview','technical_status','kiosk_themes_list',
               'support_options','support_structures','support_exchanges','support_projects','support_internal_report','account_requests'}
@@ -616,6 +625,7 @@ def register(app, core):
 
     def available(scope, db):
         loaded=modules(db)
+        if scope in mcp_238.PERMISSIONS:return mcp_238.enabled(scope,loaded)
         if scope=='animations.booking_status':return loaded.get('activities') and loaded.get('public_reservations')
         if scope.startswith('animations.'):return loaded.get('activities')
         if scope=='resources.edit':return mcp.setting(db,'module_maintenance','0')=='1'
@@ -629,8 +639,11 @@ def register(app, core):
         if scope.startswith('resources.'):return loaded.get('resources') or mcp.setting(db,'module_maintenance','0')=='1'
         return True
 
+    def authorized(client,scope,db):
+        return all(available(k,db) and mcp.permits(client,k) for k in (scope,*mcp_238.REQUIRES.get(scope,())))
+
     def require_access(client, scope, db):
-        if not available(scope,db) or not mcp.permits(client,scope):
+        if not authorized(client,scope,db):
             raise mcp.Refused('PERMISSION','Ce client n’a pas la permission nécessaire.')
 
     def call(db, token, name, args, now):
@@ -644,10 +657,14 @@ def register(app, core):
             require_access(client,scope,db)
             validate(args,spec)
             mcp.touch(db,client,now)
-            if name=='animations_list':result=mcp.listing(db,args)
+            if name in mcp_briefing.READS:
+                result=mcp_briefing.read(db,client,name,args,lambda right: authorized(client,right,db))
+            elif name in mcp_238.READS:result=mcp_238.read(db,name,args,lambda right: authorized(client,right,db))
+            elif name=='animations_list':result=mcp.listing(db,args,client)
             elif name=='account_requests':
                 from online_accounts import mcp_requests
-                result=mcp_requests(db,now,args.get('request_id'),args.get('limit',15))
+                if args.get('identified'):require_access(client,mcp_238.REQUEST_NAMES,db)
+                result=mcp_requests(db,now,args.get('request_id'),args.get('limit',15),identified=args.get('identified',False))
             elif name=='animation_details':result=mcp.detail(db,args['animation_id'],client)
             elif name=='animation_prepare':
                 values,form=mcp.normalize(db,args['fields'],parse)
@@ -672,10 +689,20 @@ def register(app, core):
                 from openfablab import __version__
                 from technical_diagnostic import database_observations,version
                 from updater_client import request as agent_request, Refused
-                try:agent=version(agent_request('status',timeout=.8).get('agent_version'))
+                from technical_diagnostic import project_job,timestamp
+                status={}
+                try:
+                    status=agent_request('status',timeout=.8)
+                    agent=version(status.get('agent_version'))
                 except (Refused,OSError):agent=None
                 snapshot=database_observations(db)
-                result={'application':__version__,'sqlite_schema':snapshot['schema'],'ota_agent':agent,
+                relays={r['environment']:dict(last_poll=timestamp(r['polled_at']),last_catalog=timestamp(r['catalogue_at']),
+                    error=bool(r['last_error']),pending=r['pending'],failed=r['failed']) for r in db.execute(
+                    "SELECT * FROM wordpress_relay_state WHERE environment IN ('production','test')")}
+                # The 1.3 status response is the job plus agent metadata.
+                # Project the allowlisted fields only, never the raw envelope.
+                result={'last_job':project_job(status or None),'observations':snapshot,'wordpress':relays,'mcp_online':True,
+                        'application':__version__,'sqlite_schema':snapshot['schema'],'ota_agent':agent,
                         'application_online':True,'modules':{k:bool(v) for k,v in modules(db).items()},
                         'wordpress_extensions':snapshot.get('wordpress_extensions',{})}
             elif name=='kiosk_themes_list':
@@ -782,7 +809,7 @@ def register(app, core):
             result={'tools':[dict(name=k,description=label,inputSchema=spec,
                       annotations={'readOnlyHint':k in READ_TOOLS,
                                    'openWorldHint':k in ('animation_publish','animation_unpublish','maintenance_release')})
-                    for k,(scope,label,spec) in TOOLS.items() if available(scope,db) and mcp.permits(client,scope)]}
+                    for k,(scope,label,spec) in TOOLS.items() if authorized(client,scope,db)]}
         elif method=='tools/call':
             name=params.get('name')
             if type(name) is not str or len(name)>72:return rpc_error(-32602,'Outil invalide.',identifier)
@@ -851,11 +878,15 @@ def register(app, core):
                     elif action=='add':
                         require_token_issuance()
                         token=mcp.new_client(db,request.form.get('label',''))
-                    elif action in ('permissions','revoke','renew'):
+                    elif action=='notification_label':
+                        core['write_setting'](db,'mcp_show_client_label',str(int(request.form.get('show_client')=='1')))
+                    elif action in ('permissions','revoke','renew','rename'):
                         client_id=request.form.get('client_id','')
                         client=db.execute('SELECT id,require_approval FROM mcp_clients WHERE id=? AND revoked_at IS NULL',(client_id,)).fetchone()
                         if not client:abort(404)
-                        if action=='revoke':
+                        if action=='rename':
+                            db.execute('UPDATE mcp_clients SET label=? WHERE id=?',(mcp.client_label(request.form.get('label','')),client_id))
+                        elif action=='revoke':
                             db.execute('UPDATE mcp_clients SET revoked_at=? WHERE id=?',(now,client_id))
                         elif action=='renew':
                             require_token_issuance()
@@ -877,6 +908,9 @@ def register(app, core):
                                 for key in ('themes','support'):
                                     value=request.form.get('approve_'+key)=='1'
                                     core['write_setting'](db,f'mcp_approval_{client_id}_{key}',str(int(value)))
+                            if request.form.get('approval_238_present')=='1':
+                                for key in mcp_238.APPROVALS:
+                                    core['write_setting'](db,f'mcp_approval_{client_id}_{key}',str(int(request.form.get('approve_'+key)=='1')))
                             if request.form.get('approval_accounts_present')=='1':
                                 core['write_setting'](db,f'mcp_approval_{client_id}_accounts',
                                     str(int(request.form.get('approve_accounts')=='1')))
@@ -917,7 +951,8 @@ def register(app, core):
             active_clients=db.execute('SELECT count(*) FROM mcp_clients WHERE revoked_at IS NULL').fetchone()[0],
             connection=connection,retention=int(mcp.setting(db,'mcp_retention','30')),options=mcp.RETENTION,
             remote_mode=mcp.setting(db,'mcp_remote_mode','disabled'),remote_cidrs=mcp.setting(db,'mcp_remote_cidrs',''),
-            discord_status=mcp_discord_status(db))
+            discord_status=mcp_discord_status(db),show_client=mcp.setting(db,'mcp_show_client_label','0')=='1',
+            team_writes=set(mcp_238.ACTIONS))
 
     @bp.route('/admin/reglages/mcp/historique',methods=['GET','POST'])
     def history():
@@ -1039,6 +1074,6 @@ def register(app, core):
         return render_template('mcp_history.html',evolution_csrf=csrf_token(),batches=groups,events=events,
             clients=clients,actions=ACTIONS,undo_labels=UNDO_LABELS,options=mcp.RETENTION,client_filter=client,action_filter=action,
             status_filter=status,status_options=STATUS_FILTERS,days=window,labels=LABELS,booking_labels=BOOKING_LABELS,
-            booking_value=booking_label,non_undoable=NON_UNDOABLE)
+            booking_value=booking_label,non_undoable=NON_UNDOABLE,team_actions=mcp_238.ACTIONS)
 
     app.register_blueprint(bp)

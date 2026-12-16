@@ -1,7 +1,7 @@
 # Documentation OpenFabLab
 
-Version : **2.37 stable**. Commencez par les [nouveautés](version-2.37.md),
-la [mise à jour depuis les versions précédentes](upgrade.md) ou le
+Version : **[2.39 stable](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.39)**. Commencez par les [nouveautés](version-2.39.md),
+l’[installation neuve](installation.md), la [mise à jour depuis la 2.38](upgrade.md) ou le
 [guide des cinq shortcodes](wordpress.md).
 
 Voir le guide [Accompagnements](accompagnements.md).
@@ -10,12 +10,12 @@ Voir le guide [Accompagnements](accompagnements.md).
 |---|---|
 | Démarrer un FabLab | [Installation](installation.md), [premiers usages en 2.16](prise-en-main-2.16.md), [configurer les modules](configuration.md) |
 | Évaluer un serveur | [Linux](installation-linux.md), [Synology](installation-synology.md), [Raspberry Pi](installation-raspberry-pi.md), [Windows](installation-windows.md), [compatibilité](platform-compatibility.md) |
-| Mettre à jour | [Choisir le parcours](upgrade.md), [agent, permissions et secours](update-agent.md), [mise à jour 2.16.0](upgrade-2.16.0.md) |
+| Mettre à jour | [Choisir le parcours](upgrade.md), [agent, permissions et secours](update-agent.md) |
 | Sauvegarder et vérifier une restauration | [Sauvegarde et restauration](backup-restore.md), [export privé et copie de test](private-backup.md) |
 | Diagnostiquer un incident | [Diagnostic depuis l’administration et outil autonome](diagnostic-2.30.md) |
 | Interpréter ou exporter les bilans | [Fréquentation, territoire et rapports](statistiques-2.26.md) |
 | Organiser l’accueil, les animations et les réservations | [Utilisation](utilisation.md), [créneaux](animation-slots.md), [familles](families-2.8.md) |
-| Suivre les machines, locations, maintenances et fiches QR | [Ressources et maintenance](resources-maintenance.md), [parcours 2.16.0](upgrade-2.16.0.md#ressources) |
+| Suivre les machines, locations, maintenances et fiches QR | [Ressources et maintenance](resources-maintenance.md) |
 | Ajouter WordPress, Discord ou SMTP | [Intégrations facultatives et tests](integrations.md), [WordPress](wordpress.md), [e-mails](email-templates.md) |
 | Connecter un assistant IA | [MCP, HTTPS local, droits et approbations](mcp.md) |
 | Personnaliser | [Langues](i18n.md), [identité](branding.md), [utilisation](utilisation.md) |

@@ -1,14 +1,6 @@
-## OpenFabLab 2.37 — procédure commune
-
-Utiliser `OpenFabLab-2.37.zip` vérifié avec `SHA256SUMS` et suivre [les étapes initiales](installation.md).
-Une installation neuve crée SQLite 35. L’agent 1.3 est séparé et facultatif ;
-consulter [ses prérequis et limites](update-agent.md). Son kit de première activation est différé. Sur stockage vide, l’installation neuve sous Docker reste à qualifier. Pour des données existantes, vérifier [la compatibilité de la mise à jour](upgrade.md). [Reservations 2.36](wordpress.md)
-est facultatif et s’installe séparément.
-Les références numérotées ci-dessous décrivent les versions historiques.
-
----
-
 # Exploiter OpenFabLab, quelle que soit la plateforme
+
+**OpenFabLab 2.39 stable** · [ZIP applicatif](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/OpenFabLab-2.39.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/SHA256SUMS). Suivre les [étapes communes](installation.md) sur stockage neuf : SQLite 35, [WordPress 2.36](wordpress.md) et [agent](update-agent.md) facultatifs. Le kit de première activation n’est pas distribué. Pour des données existantes, consulter la [compatibilité](upgrade.md). La recette sur stockage vierge concerne Python/WSGI, pas Docker.
 
 Une application Python/Flask/SQLite, Gunicorn dans Docker, un stockage persistant local fiable et un seul processus de réservation/synchronisation. WordPress reste facultatif. Ne pas partager la base active entre plusieurs instances ou la placer sur un montage réseau SQLite non validé.
 
@@ -44,7 +36,7 @@ Utiliser **Réglages → Données → Sauvegarde complète privée** pour une sa
 
 Pour une copie froide, arrêter proprement et copier **tout** le persistant, y compris les fichiers cachés, avant de le remplacer. Tester la restauration dans un dossier et des volumes distincts, réseaux externes neutralisés. La sauvegarde contient des données privées et n’est pas chiffrée : stockage protégé, jamais GitHub.
 
-Voir [procédure testable](backup-restore.md) et [format/restauration privés](private-backup.md). Avant mise à jour : PRE complète + runtime exact, construction avant arrêt, copie froide finale, migration, intégrité/FK, santé et paramètres, puis POST. Après une tentative publique, aucune ancienne base ne doit être restaurée automatiquement. [Guide de mise à jour](upgrade.md).
+Voir [procédure testable](backup-restore.md) et [format/restauration privés](private-backup.md). Avant mise à jour : PRE complète + runtime exact, construction avant arrêt, copie froide finale, contrôle du schéma, intégrité/FK, santé et paramètres, puis POST. Après une tentative publique, aucune ancienne base ne doit être restaurée automatiquement. [Guide de mise à jour](upgrade.md).
 
 ## Diagnostic
 

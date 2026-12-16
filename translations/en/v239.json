@@ -1,0 +1,7 @@
+{
+  "Diagnostic en cours…": "Checking…",
+  "Diagnostic indisponible. Réessayez.": "Diagnostics unavailable. Try again.",
+  "Erreur signalée par le diagnostic.": "Diagnostics reported an error.",
+  "Diagnostic terminé.": "Diagnostics complete.",
+  "Dernières observations connues, sans nouvel appel aux services externes.": "Last known observations. No new requests to external services."
+}

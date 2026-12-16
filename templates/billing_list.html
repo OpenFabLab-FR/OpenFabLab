@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_summary_icons.html" import icon %}
 
 {% block title %}Facturation · OpenFabLab{% endblock %}
 {% block body_class %}admin-page billing-page{% endblock %}
@@ -15,6 +16,7 @@
 
 {% include "_admin_nav.html" %}
 
+<p class="form-help">{{ _('Situation globale · toutes les années') }}</p>
 <section class="billing-summary" aria-label="Résumé de la facturation">
     <article><strong>{{ totals.quotes }}</strong><span>Devis en attente</span></article>
     <article><strong>{{ totals.signed }}</strong><span>Devis signés</span></article>
@@ -41,7 +43,7 @@
             </select>
         </label>
         <label>
-            <span>Année</span>
+            <span>{{ _('Année du dossier') }}</span>
             <select name="year">
                 <option value="">Toutes les années</option>
                 {% for year in years %}<option value="{{ year }}"{% if selected_year == year %} selected{% endif %}>{{ year }}</option>{% endfor %}
@@ -84,11 +86,12 @@
         <h2>Bilan de facturation</h2>
         <p>Le fichier reprend automatiquement les factures, leur règlement et les relances.</p>
     </div>
-    <div class="facdepot-years">
-        {% for year in years %}
-            <div><strong>{{ year }}</strong><a class="admin-button secondary compact" href="{{ url_for('admin_billing_facdepot', year=year|int, output_format='xlsx') }}">XLSX</a><a class="admin-button secondary compact" href="{{ url_for('admin_billing_facdepot', year=year|int, output_format='pdf') }}">PDF</a></div>
-        {% else %}<p>Aucune année disponible.</p>{% endfor %}
-    </div>
+    <form class="facdepot-years year-selector" method="get" action="{{ url_for('admin_billing_balance') }}">
+        <div class="ofl-year-field"><label for="balance-year">{{ _('Année du bilan') }}</label>
+        <select id="balance-year" name="year">{% for year in years %}<option value="{{ year }}" {{ 'selected' if current_year == year }}>{{ year }}</option>{% endfor %}</select></div>
+        <button class="admin-button secondary compact" name="format" value="xlsx">{{ icon('download') }} XLSX</button>
+        <button class="admin-button secondary compact" name="format" value="pdf">{{ icon('download') }} {{ _('PDF signé') if signed_pdf else 'PDF' }}</button>
+    </form>
 </section>
 
 <section class="admin-section billing-client-directory" id="annuaire-clients">

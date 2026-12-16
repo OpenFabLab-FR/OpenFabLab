@@ -169,3 +169,69 @@ def send_welcome(database, database_path, user):
     database.execute("UPDATE users SET welcome_sent_at=?,welcome_status='sent' WHERE id=?", (now(),user['id']))
     database.commit()
     return True
+
+
+# Keep kiosk recovery independent of the WordPress worker. The queue is
+# intentionally bounded, ephemeral and contains no credentials.
+from concurrent.futures import ThreadPoolExecutor
+from threading import BoundedSemaphore
+_recovery_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='badge')
+_slots = BoundedSemaphore(12)
+
+
+def recovery_enabled(db, path):
+    from runtime_policy import external_allowed
+    if not external_allowed(path):
+        return False
+    try:
+        validate_config(load_config(path))
+    except (ValueError, TypeError):
+        return False
+    return True
+
+
+def queue_recovery(application, api, address, language):
+    if not _slots.acquire(blocking=False):
+        return
+    def work():
+        try:
+            with application.app_context():
+                db = api.get_database()
+                if api.load_modules(db)['users']:
+                    deliver_recovery(db, application.config['DATABASE'], address, language)
+        except Exception:
+            application.logger.warning("Envoi du badge indisponible.")
+        finally:
+            _slots.release()
+    try:
+        _recovery_pool.submit(work)
+    except RuntimeError:
+        _slots.release()
+
+
+def deliver_recovery(db, path, address, language):
+    import online_accounts
+    from reservation_email_templates import load, render_online
+    from family_model import setting
+    if not recovery_enabled(db, path):
+        return False
+    user = online_accounts.identifier_target(db, address)
+    if not user:
+        return False
+    model = 'online_identifier'
+    config = validate_config(load_config(path))
+    title, body, html_body = render_online(model, load(db, model, language),
+        setting(db, 'structure_name', 'Mon FabLab'), '', user['public_id'], language)
+    message = EmailMessage()
+    message['From'] = config['sender_email']
+    message['To'] = online_accounts.address(user['email'])
+    message['Subject'] = title
+    message.set_content(body)
+    message.add_alternative(html_body, subtype='html')
+    message.add_attachment(qr_png(user['public_id']), maintype='image',
+                           subtype='png', filename='OpenFabLab-QR.png')
+    try:
+        send(config, message)
+    except (OSError, ValueError, smtplib.SMTPException):
+        return False
+    return True

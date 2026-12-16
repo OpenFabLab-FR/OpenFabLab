@@ -280,7 +280,7 @@ with sqlite3.connect(app.app.config['DATABASE']) as db:
             archive=application.build(Path(directory)/'clean-app.zip',root=root)
             with ZipFile(archive) as zipfile:
                 self.assertFalse(any(application.is_macos_metadata(n) for n in zipfile.namelist()))
-                self.assertEqual(zipfile.namelist(),[p.relative_to(ROOT).as_posix() for p in application.included_paths()])
+                self.assertEqual(zipfile.namelist(),[p.relative_to(ROOT).as_posix() for p in application.included_paths()]+['UPDATE-MANIFEST.json'])
             fake_plugin=Path(directory)/'plugin';fake_plugin.mkdir()
             for name in ('.DS_Store','assets/._family.js','__MACOSX/family.js'):
                 target=fake_plugin/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(b'metadata')

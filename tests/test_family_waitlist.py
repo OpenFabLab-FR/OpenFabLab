@@ -258,7 +258,7 @@ class WaitlistTests(unittest.TestCase):
 
     def test_display_order_and_simplified_login_and_animation_form(self):
         self.f.f.login_admin();page=self.client.get('/admin/reglages/affichage').get_data(as_text=True)
-        self.assertLess(page.index('Thème de la page'),page.index('Couleurs du calendrier'))
+        self.assertLess(page.index('name="home_theme"'),page.index('id="calendar-colors"'))
         self.assertNotIn('Plage affichée dans le calendrier',page)
         calendar=self.client.get('/admin/reglages/activites')
         self.assertEqual(calendar.status_code,200)

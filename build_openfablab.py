@@ -25,7 +25,7 @@ FILES = (
     'accompaniments.py','accompaniments_reporting.py','accompaniments_routes.py','accompaniments_schema.py',
     'static/accompaniments.css','static/accompaniments.js',
     'data_collection.py','v224_schema.py','v228_schema.py','v229_schema.py','v232_schema.py','v236_schema.py','animation_organization.py','animation_preparation.py','reservation_overview.py','activity_metrics.py','territory_statistics.py','mcp_224.py','booking_milestones.py',
-    'mcp_schema.py','mcp_231.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','update_preferences.py','resource_profile.py','volunteer_statistics.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
+    'mcp_schema.py','mcp_231.py','mcp_238.py','mcp_briefing.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','update_preferences.py','resource_profile.py','volunteer_statistics.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
     'account_schema.py','online_accounts.py','online_mail.py','online_admin.py','static/online-tasks.js','static/online-admin.css',
     'v2153_schema.py','resource_reports.py','admin_activity.py','admin_planning.py','maintenance_planning.py',
     'v215_schema.py','v215_routes.py','resource_loans.py','user_participation.py','admin_search.py','admin_summary.py',
@@ -63,7 +63,7 @@ FILES = (
     "docs/installation-windows.md", "docs/installation-raspberry-pi.md", "docs/installation-synology.md",
     "docs/platform-compatibility.md",
     "reservation_notifications.py", "reservation_email_templates.py", "animation_information.py", "participant_search.py", "static/participant-picker.js",
-    "app.py", "billing.py", "annual_report.py", "animation_report.py", "calendar_export.py",
+    "app.py", "reporting_years.py", "billing.py", "annual_report.py", "animation_report.py", "calendar_export.py",
     "badge_palette.py", "usability.py", "docs/usability-2.8.3.md", "enrollment_privacy.py", "docs/corrections-2.8.4.md",
     "pin_security.py", "profile_archive.py", "reservations_sync.py", "animation_slots.py", "branding.py",
     "private_backup.py", "runtime_policy.py", "docs/private-backup.md",
@@ -86,7 +86,7 @@ FILES = (
     "static/territories.css", "static/territories.js", "static/epci-directory.json", "static/statistics-226.css", "static/operations-228.css",
     "static/name-picker.js", "static/registration-225.css",
     'static/evolution.js', 'static/public-enrollment.js',
-    "static/vendor/jsQR-1.4.0.js", "static/vendor/jsQR-LICENSE.txt",
+    "static/kiosk-access.css", "static/kiosk-access.js", "static/annual-year.js", "static/vendor/jsQR-1.4.0.js", "static/vendor/jsQR-LICENSE.txt",
     "static/fonts/LibreFranklin-Regular.ttf", "static/fonts/LibreFranklin-Bold.ttf",
     "static/fonts/OFL.txt", "static/fonts/AUTHORS.txt", "static/fonts/SOURCE.md",
     "static/icons/OpenFabLab-icon.svg", "static/icons/OpenFabLab-icon-192.png",
@@ -141,10 +141,10 @@ def update_manifest(paths,root=ROOT):
                     runtime[relative]=hashes[relative]
     # Archive compatibility level, not the authenticated socket protocol.
     # An uncorrected 1.2 agent must reject the ZIP before reaching migration.
-    # This candidate qualifies the direct update from the exact 2.36 only.
+    # This candidate qualifies the direct update from the exact 2.38 only.
     return dict(format=1,version=__version__,agent_protocol=2,schema=35,source_schemas=[35],migration='family_model.migrate',
         new_tables=[],new_settings={},
-        notes=f'OpenFabLab {__version__} RC1 — candidate privée, fréquentation et familles, SQLite 35 inchangé.',
+        notes=f'OpenFabLab {__version__} RC1 — candidate privée, santé, lisibilité et récupération, SQLite 35 inchangé.',
         base_image='python:3.12-slim-bookworm',files=hashes,runtime_files=runtime)
 
 

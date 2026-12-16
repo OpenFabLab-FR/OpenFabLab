@@ -68,8 +68,8 @@
       <span class="mcp-state" data-state="{{ 'error' if op.approval_error else op.status }}">{{ mcp_status('error' if op.approval_error else op.status) }}</span>
     </summary>
     <div class="mcp-operation-body">
-    {% if op.target_exists %}<p><a class="admin-button secondary compact" href="{{ url_for('admin_service_form',service_id=op.target) }}">{{ (op.after or op.before).animation.title if op.after or op.before else _('Ouvrir la fiche') }} ↗</a></p>
-    {% elif op.target and (op.after or op.before) %}<p class="form-help">{{ (op.after or op.before).animation.title }} · {{ _('Fiche supprimée') }}</p>{% endif %}
+    {% if op.target_exists %}<p><a class="admin-button secondary compact" href="{{ url_for('admin_service_form',service_id=op.target) }}">{{ op.title if op.after or op.before else _('Ouvrir la fiche') }} ↗</a></p>
+    {% elif op.target and (op.after or op.before) %}<p class="form-help">{{ op.title }} · {{ _('Fiche supprimée') }}</p>{% endif %}
     {% if op.resource and op.resource_name %}<p><a class="admin-button secondary compact" href="{{ url_for('resource_portal.page',key=op.resource) }}">{{ _('Fiche de la ressource') }} ↗</a></p>{% endif %}
     {% macro difference(label,old,new) %}
       <div class="mcp-difference"><dt>{{ _(label) }}</dt><dd>
@@ -78,7 +78,20 @@
       </dd></div>
     {% endmacro %}
     <dl class="mcp-differences">
-      {% if op.action=='animations.notes.edit' %}{{ difference('Notes internes',op.before.organization.notes,op.after.organization.notes if op.after else op.proposed.notes) }}
+      {% if op.action in team_actions %}
+        <dt>{{ _(actions[op.action][1]) }}</dt><dd>{{ op.before.date }} · {{ op.before.start }}</dd>
+        {% for user in op.before.users %}<dt>{{ _('Usager') }}</dt><dd>{{ user.first_name }} {{ user.last_name }}</dd>{% endfor %}
+        {% if op.before.task %}{{ difference(op.before.task[0],op.before.task[1],op.proposed.complete) }}{% endif %}
+        {% for b in op.before.attendance %}{% for entry in op.proposed.entries if entry.booking_uuid == b.booking_uuid %}
+          {{ difference(b.name,b.presence,entry.status) }}
+        {% endfor %}{% endfor %}
+        {% for key,value in op.proposed.items() if key not in ('user_ids','entries','revision') %}
+          <dt>{{ key }}</dt><dd>{{ value }}</dd>
+        {% endfor %}
+        {% for key in ('capacity','confirmed','offers','exceptional','waiting','walkins') if key in op.before %}
+          {{ difference(key,op.before[key],op.after[key] if op.after else '—') }}
+        {% endfor %}
+      {% elif op.action=='animations.notes.edit' %}{{ difference('Notes internes',op.before.organization.notes,op.after.organization.notes if op.after else op.proposed.notes) }}
       {% elif op.action=='animations.speakers.edit' %}{{ difference('Intervenants (nombre)',op.before.organization.speakers|length,op.after.organization.speakers|length if op.after else _('Se reporter à la proposition')) }}
         {% if not op.after %}<p class="form-help">{{ op.proposed.external_speakers }}</p>{% endif %}
       {% elif op.action=='maintenance.intervention.edit' %}{{ difference('Intervention',op.before.record.description if op.before.record else none,op.after.record.description if op.after else op.proposed.description) }}

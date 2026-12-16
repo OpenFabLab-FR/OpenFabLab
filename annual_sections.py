@@ -61,14 +61,14 @@ def build(db, statistics, year, active):
         else:
             result['sections']['support']=[('Aucune donnée d’accompagnement renseignée sur cette période.',None)]
     if active.get('billing'):
-        row=db.execute("""SELECT count(*),coalesce(sum(amount_cents),0),
-            coalesce(sum(CASE WHEN date(paid_at)<=? THEN amount_cents ELSE 0 END),0)
-            FROM billing_records WHERE invoice_number IS NOT NULL AND quote_cancelled_at IS NULL
-            AND invoice_date BETWEEN ? AND ?""",(end,start,end)).fetchone()
-        if row[0]:
-            from billing import money
-            total,paid=row[1],row[2]
+        from reporting_years import accounting
+        amounts=accounting(db,start,end)
+        from billing import money
+        if amounts['invoices']:
+            total,paid=amounts['billed'],amounts['settled']
             result['sections']['billing']=[(label,money(amount)) for label,amount in (
                 ('Montant des factures de la période',total),('Encaissé sur ces factures à la fin de la période',paid),
                 ('Restant à encaisser sur ces factures à la fin de la période',total-paid))]
+        if amounts['invoices'] or amounts['cash']:
+            result['sections'].setdefault('billing',[]).append(('Encaissements de la période, toutes factures',money(amounts['cash'])))
     return result

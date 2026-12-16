@@ -48,3 +48,41 @@ document.querySelectorAll('[data-theme-unsaved]').forEach(hint=>{
     form?.addEventListener('change',update);
     update();
 });
+
+/* Fetch only the read-only section; never replace the settings forms. */
+(() => {
+  const panel = document.querySelector('[data-observations-url]');
+  if (!panel) return;
+  const results = panel.querySelector('[data-observations]');
+  const progress = panel.querySelector('[data-progress]');
+  const refresh = async () => {
+    if (results.getAttribute('aria-busy') === 'true') return;
+    results.setAttribute('aria-busy', 'true');
+    results.replaceChildren();
+    progress.textContent = panel.dataset.loading;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch(panel.dataset.observationsUrl, {
+        credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: controller.signal
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (typeof data.html !== 'string' || !data.html) throw new Error();
+      results.innerHTML = data.html; // same-origin, escaped server template only
+      progress.textContent = results.querySelector('[data-outcome]').textContent;
+      results.querySelector('[data-outcome]').remove();
+    } catch {
+      progress.textContent = panel.dataset.unavailable;
+    } finally {
+      clearTimeout(timeout);
+      results.removeAttribute('aria-busy');
+    }
+  };
+  panel.querySelector('[data-refresh]').addEventListener('click', event => {
+    event.preventDefault();
+    refresh();
+  });
+  if (!results.querySelector('.installation-health-grid')) refresh();
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+})();

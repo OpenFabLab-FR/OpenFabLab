@@ -1,0 +1,7 @@
+{
+  "Diagnostic en cours…": "Tarkistus käynnissä…",
+  "Diagnostic indisponible. Réessayez.": "Tarkistus ei ole käytettävissä. Yritä uudelleen.",
+  "Erreur signalée par le diagnostic.": "Tarkistus ilmoitti virheestä.",
+  "Diagnostic terminé.": "Tarkistus valmis.",
+  "Dernières observations connues, sans nouvel appel aux services externes.": "Viimeisimmät tiedot. Ei uusia pyyntöjä ulkoisiin palveluihin."
+}

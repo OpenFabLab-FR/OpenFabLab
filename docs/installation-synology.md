@@ -1,14 +1,6 @@
-## OpenFabLab 2.37 — Synology DSM
-
-Utiliser `OpenFabLab-2.37.zip` vérifié avec `SHA256SUMS` et suivre [les étapes initiales](installation.md).
-Une installation neuve crée SQLite 35. L’agent 1.3 est séparé et facultatif ;
-consulter [ses prérequis et limites](update-agent.md). Son kit de première activation est différé. Sur stockage vide, l’installation neuve sous Docker reste à qualifier. Pour des données existantes, vérifier [la compatibilité de la mise à jour](upgrade.md). [Reservations 2.36](wordpress.md)
-est facultatif et s’installe séparément.
-Les références numérotées ci-dessous décrivent les versions historiques.
-
----
-
 # Installer OpenFabLab sur un Synology compatible
+
+**OpenFabLab 2.39 stable** · [ZIP applicatif](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/OpenFabLab-2.39.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/SHA256SUMS). Suivre les [étapes communes](installation.md) sur stockage neuf : SQLite 35, [WordPress 2.36](wordpress.md) et [agent](update-agent.md) facultatifs. Le kit de première activation n’est pas distribué. Pour des données existantes, consulter la [compatibilité](upgrade.md). La recette sur stockage vierge concerne Python/WSGI, pas Docker.
 
 Guide public générique, **pas** une procédure privée d’une installation existante. Vérifier sur la documentation du modèle que DSM et Container Manager/Docker sont disponibles et que l’architecture est 64 bits. Tous les NAS Synology ne sont pas équivalents. Voir [compatibilité](platform-compatibility.md).
 
@@ -20,6 +12,4 @@ Après démarrage, contrôler la santé et ouvrir `/stat/` depuis le réseau loc
 
 Conserver base, fichiers privés, branding, PIN, secrets et configurations dans les emplacements persistants choisis. Faire une sauvegarde complète cohérente en fonctionnement ou arrêter proprement pour une copie froide complète ; ne pas copier seulement une SQLite ouverte. Tester une restauration sur un projet isolé sans communications externes.
 
-Pour mettre à jour : relever version et schéma, sauvegarder PRE complète avec l’image précédente, préparer le build avant interruption, arrêter proprement, sauvegarder à froid les dernières écritures, installer seulement le runtime, migrer puis contrôler santé, données, intégrité/FK et réglages. Sauvegarder POST après reprise. Dès une tentative publique, aucune ancienne base ne doit être restaurée automatiquement.
-
-Les chemins, scripts et paquets privés d'un exploitant restent hors de cette documentation et des releases publiques. Les détails pratiques communs figurent dans [exploitation](installation-common.md), [mise à jour](upgrade.md) et [sauvegarde/restauration](backup-restore.md). Les tests Mac ne constituent pas une construction ou un démarrage sur un nouveau Synology ; chaque installation cible doit être validée par son administrateur. La validation terrain de la 2.11.0 ne certifie pas tous les modèles. Depuis 2.10.1 : migration additive 21 → 22, sauvegardes PRE21 et POST22, vérification d’intégrité et des volumes avant réouverture. Une base 22 ne doit jamais être ouverte avec l’ancien runtime 2.10.1. Le parcours historique depuis 2.9.0 comprend aussi la migration 20 → 21, décrite dans le guide de mise à jour.
+La mise à jour 2.38 → 2.39 a été confirmée sur Synology avec l’agent 1.3 déjà opérationnel. Cela ne certifie pas toutes les versions de DSM ni tous les modèles. Pour une installation existante, ne pas appliquer les commandes de démarrage à un volume en service. Lire [mise à jour](upgrade.md), [exploitation](installation-common.md) et [sauvegarde/restauration](backup-restore.md).

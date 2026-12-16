@@ -69,9 +69,9 @@ def candidates(db):
         LEFT JOIN sessions s ON s.user_id=u.id GROUP BY u.id''')
 
 
-def target(db,row,now):
+def target(db,row,now,years=None):
     from app import load_retention_settings,parse_timestamp
-    years=load_retention_settings(db)['contact_years']
+    if years is None:years=load_retention_settings(db)['contact_years']
     if not years or not row or not (row['email'] or row['phone']):return None
     result=deadline(parse_timestamp(row['last_passage'] or row['created_at']),years)
     return result if result>now else None
@@ -161,7 +161,9 @@ def process(db,database_path,now=None,sender=None,prepare=True):
 
 def summary(db,now=None):
     now=now or datetime.now(timezone.utc)
-    due=[value for row in candidates(db) if (value:=target(db,row,now)) and value-now<=timedelta(days=30)]
+    from app import load_retention_settings
+    years=load_retention_settings(db)['contact_years']
+    due=[value for row in candidates(db) if (value:=target(db,row,now,years)) and value-now<=timedelta(days=30)]
     states={row[0]:row[1] for row in db.execute('SELECT state,COUNT(*) FROM retention_contact_notices GROUP BY state')}
     return dict(upcoming=len(due),next_date=min(due).astimezone(ZoneInfo(setting(db,'structure_timezone','Europe/Paris'))).strftime('%d/%m/%Y') if due else None,
         sent=states.get('sent',0),errors=states.get('failed',0)+states.get('uncertain',0),pending=states.get('pending',0))

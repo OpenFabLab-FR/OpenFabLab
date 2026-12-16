@@ -157,7 +157,17 @@ class Summary(unittest.TestCase):
             write_setting(self.db,'home_theme','christmas')
             write_setting(self.db,'winter_intensity','light')
         technical=self.mcp.call(rights,'technical_status')
-        self.assertEqual(set(technical),{'application','sqlite_schema','ota_agent','application_online','modules','wordpress_extensions'})
+        self.assertEqual(set(technical),{'application','sqlite_schema','ota_agent','application_online','modules','wordpress_extensions',
+                                         'last_job','observations','wordpress','mcp_online'})
+        from unittest.mock import patch
+        response=dict(agent_version='1.3',phase='success',result='success',code='UPDATE_SUCCESS',
+                      version='2.38',target_schema=35,notes='PRIVE',confirmation='PRIVE',
+                      post_backup='PRIVE',last_error='PRIVE',events=[])
+        with patch('updater_client.request',return_value=response):
+            observed=self.mcp.call(rights,'technical_status')
+        self.assertNotIn('PRIVE',str(observed))
+        self.assertEqual(observed['last_job']['code'],'UPDATE_SUCCESS')
+        self.assertTrue(observed['last_job']['indique_post'])
         from openfablab import __version__
         from family_model import SCHEMA
         self.assertEqual((technical['application'],technical['sqlite_schema']),(__version__,SCHEMA))

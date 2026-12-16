@@ -163,6 +163,7 @@ def register(application, api):
                 'creation_sources':dict(SOURCES, kiosk='Auto-inscription'), 'self_enrollment_enabled':a.read_setting(db,'self_enrollment_enabled','0')=='1',
                 'tablet_reservations_enabled':a.read_setting(db,'tablet_reservations_enabled','0')=='1',
                 'welcome_default':a.read_setting(db,'welcome_default','0')=='1',
+                'badge_available':request.endpoint in ('index','identification') and welcome_mail.recovery_enabled(db,application.config['DATABASE']),
                 'smtp_ready':bool(welcome_mail.load_config(application.config['DATABASE']))}
 
     @bp.post('/admin/reglages/affichage/visiteurs')
@@ -306,6 +307,50 @@ def register(application, api):
         after_creation_email=welcome_mail.send_welcome(db,application.config['DATABASE'],db.execute('SELECT * FROM users WHERE id=?',(user_id,)).fetchone())
         flash('E-mail envoyé.' if after_creation_email else 'E-mail non envoyé ; fiche conservée.', 'success' if after_creation_email else 'error')
         return redirect(url_for('admin_edit_user',user_id=user_id))
+
+    @bp.route('/identifiant/recuperation', methods=['GET', 'POST'])
+    def recover_badge():
+        import online_accounts
+        from flask import make_response
+        from i18n import language
+        from outbound_actions import transaction
+        db = a.get_database()
+        if not a.load_modules(db)['users'] or not welcome_mail.recovery_enabled(db, application.config['DATABASE']):
+            abort(404)
+        clock = int(time.time())
+        if request.method == 'POST':
+            require_csrf()
+        session.pop('access_role', None)
+        session.pop('admin_authenticated', None)
+        invalid = False
+        done = request.args.get('fin') == '1' and request.method == 'GET'
+        if request.method == 'POST':
+            nonce, issued = session.pop('badge_nonce', ('', 0))
+            if not nonce or nonce != request.form.get('nonce') or not 0 <= clock-issued < 600:
+                abort(400)
+            try:
+                address = online_accounts.address(request.form.get('email'))
+            except ValueError:
+                invalid = True
+            else:
+                secret = str(application.secret_key).encode()
+                # Anchor the one-use bucket to issuance, including across a
+                # 15-minute boundary if the original signed cookie is replayed.
+                with transaction(db):
+                    allowed = (online_accounts.rate(db, secret, 'badge.source', request.remote_addr or '-', 40, clock)
+                        and online_accounts.rate(db, secret, 'badge.once', nonce, 1, issued)
+                        and online_accounts.rate(db, secret, 'badge.address', address, 2, clock))
+                if allowed:
+                    welcome_mail.queue_recovery(application, a, address, language())
+                response = redirect(url_for('evolution.recover_badge', fin='1'), 303)
+                response.headers['Cache-Control'] = 'no-store'
+                return response
+        nonce = secrets.token_urlsafe(24)
+        if not done:
+            session['badge_nonce'] = (nonce, clock)
+        response = make_response(render_template('badge_recovery.html', done=done, invalid=invalid, nonce=nonce))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
 
     @bp.route('/inscription', methods=['GET','POST'])
     def enroll():

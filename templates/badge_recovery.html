@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Récupérer mon identifiant · OpenFabLab{% endblock %}
+{% block body_class %}badge-page{% endblock %}
+{% block content %}
+<section class="admin-section badge-recovery" data-home="{{ url_for('index') }}">
+{% if done %}
+<h1>Demande prise en compte.</h1>
+<p>Si votre adresse correspond à un compte éligible, vous recevrez un e-mail avec votre identifiant et votre QR code.</p>
+<p>Si vous ne recevez rien, vérifiez vos courriers indésirables ou demandez de l’aide à l’équipe.</p>
+<a class="admin-button primary" autofocus href="{{ url_for('index') }}">Terminer</a>
+{% else %}
+<h1>Récupérer mon identifiant</h1>
+<p>Recevez votre identifiant et votre QR code par e-mail, à l’adresse associée à votre compte.</p>
+<form method="post" autocomplete="off">
+<input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+<input type="hidden" name="nonce" value="{{ nonce }}">
+<label for="recovery-email">Votre adresse e-mail</label>
+<input id="recovery-email" type="email" name="email" autofocus autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="vous@exemple.fr" required maxlength="254">
+{% if invalid %}<p role="alert">Adresse e-mail invalide.</p>{% endif %}
+<div class="form-actions"><a class="admin-button secondary" href="{{ url_for('identification') }}">Annuler</a>
+<button type="submit" class="admin-button primary">Envoyer mon identifiant</button></div>
+</form>
+<p class="form-help">Vous n’avez plus accès à cette adresse ? Demandez de l’aide à l’équipe du FabLab.</p>
+{% endif %}
+</section>
+{% endblock %}

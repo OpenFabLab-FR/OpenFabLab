@@ -1,5 +1,22 @@
 # Historique des versions
 
+## 2.39 — stable · 16 décembre 2026
+
+Première diffusion publique depuis la 2.37 : elle inclut les apports de la 2.38 privée ci-dessous. Le ZIP validé sous le nom RC1 est inchangé. OTA 2.38 → 2.39 confirmée sur Synology ; aucune migration depuis 2.37 ou antérieure n’est qualifiée.
+
+- Attente des lectures OTA séparée des accès au stockage ; observations de Santé différées et actualisables.
+- Contrastes de navigation sur les thèmes, accès usager de Noël, grille des graphiques et impression du calendrier hebdomadaire.
+- QR de pointage joint au message final de récupération en ligne, sans changement du contrôle d’identité.
+- [Notes et limites](docs/version-2.39.md) · SQLite 35 sans migration, Reservations 2.36 et agent 1.3 conservés.
+
+## 2.38 — RC1 privée, non publiée
+
+- Gestion et MCP : inscriptions ordinaires et en attente, dérogation nominative distincte d’une modification de capacité, suivi des présences et des préparatifs.
+- MCP : 66 fonctions au catalogue dont 25 ajouts. Permissions indépendantes, reçus d’opérations, vue du jour, historique et indicateurs internes sur autorisation.
+- Borne : accès aux animations et au compte, récupération du badge par courriel lorsque configurée, ajustement du pied en portrait.
+- Statistiques : calcul des graphiques allégé, adaptation à l’impression. Exports, rapports et facturation : choix de l’exercice et distinction entre facturation et règlement.
+- SQLite 35 inchangé ; agent 1.3, protocole local 1 et extension Reservations 2.36 conservés. [Guide](docs/version-2.38.md).
+
 ## 2.37 — stable publique
 
 - Graphiques de présence par quart d’heure, valeurs d’arrivées séparées, horaires habituels ou complets, échelles et records. Précision des âges repliée.

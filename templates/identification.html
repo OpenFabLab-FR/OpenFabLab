@@ -82,5 +82,5 @@
 
 <div class="identification-secondary-actions"><p class="manual-fallback">
     <a href="{{ url_for('users') }}">Je n'ai pas mon badge ou mon identifiant</a>
-</p>{% if unavailable_machines %}<button type="button" class="admin-button secondary machine-info-trigger" data-machine-dialog aria-haspopup="dialog">🔧 {{ resource_unavailable_count }}</button>{% endif %}</div>
+</p>{% if badge_available and modules.users %}<a class="admin-button secondary" href="{{ url_for('evolution.recover_badge') }}">Récupérer mon identifiant</a>{% endif %}{% if unavailable_machines %}<button type="button" class="admin-button secondary machine-info-trigger" data-machine-dialog aria-haspopup="dialog">🔧 {{ resource_unavailable_count }}</button>{% endif %}</div>
 {% endblock %}

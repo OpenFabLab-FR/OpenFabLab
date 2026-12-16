@@ -16,7 +16,7 @@ async function check(name,fn){await fn();checks++;console.log('OK '+name);}
   await login();
   for(const [name,width,height] of [['desktop',1440,1000],['1024',1024,900],['tablette',820,1180],['768',768,1024],['430',430,932],['mobile',390,844],['375',375,812],['360',360,800],['320',320,740]]){
    await page.setViewportSize({width,height});
-   for(const [key,url] of [['categories','/admin/reglages/usagers'],['integrations','/admin/reglages/structure'],['notifications','/admin/reglages/notifications'],['data','/admin/reglages/donnees'],['activities','/admin/activites'],['resources','/admin/ressources'],['authorizations','/admin/habilitations'],['reservations','/admin/ressources/reservations'],['calendar-week','/admin/calendrier?date=2099-10-08'],['calendar-month','/admin/calendrier?date=2099-10-08&view=month']]){
+   for(const [key,url] of [['categories','/admin/reglages/usagers'],['integrations','/admin/reglages/structure'],['notifications','/admin/reglages/notifications'],['data','/admin/reglages/donnees'],['activities','/admin/animations'],['resources','/admin/ressources'],['authorizations','/admin/habilitations'],['reservations','/admin/ressources/reservations'],['calendar-week','/admin/calendrier?date=2099-10-08'],['calendar-month','/admin/calendrier?date=2099-10-08&view=month']]){
     await check(key+' '+name+' responsive',async()=>{
      await page.goto(base+url);assert.equal(await page.locator('h1').count(),1);
      const expectedTab=key.startsWith('calendar')?'Calendrier':(['categories','integrations','notifications','data'].includes(key)?'Réglages':'Activités');

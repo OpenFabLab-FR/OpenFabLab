@@ -19,7 +19,7 @@ class FamilyEvolutionTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session['access_role']='admin'
             session['admin_authenticated']=True
-        page=self.client.get('/admin/reglages/structure')
+        page=self.client.get('/admin/reglages/wordpress')
         self.assertEqual(page.status_code,200)
         text=page.get_data(as_text=True)
         self.assertIn('href="/admin/reglages/usagers#ages-autonomie-familles"',text)
@@ -124,7 +124,8 @@ class FamilyEvolutionTests(unittest.TestCase):
                 self.assertEqual(response.status_code,200)
                 footer=re.search(r'<footer class="site-footer">(.*?)</footer>',response.get_data(as_text=True),re.S).group(1)
                 self.assertEqual(re.findall(r'<a href="([^"]+)">([^<]+)</a>',footer),[('/admin','Gestion')])
-                self.assertIn('2.10.0',footer)
+                from openfablab import __version__
+                self.assertIn(__version__,footer)
                 self.assertNotIn('Gestion des données',footer)
                 with self.client.session_transaction() as session:
                     self.assertEqual(session.get('access_role'),role)
@@ -169,7 +170,7 @@ class FamilyEvolutionTests(unittest.TestCase):
         self.assertNotIn('accompagnateur majeur',public)
         self.assertNotIn('dernière synchronisation',public)
         self.f.f.login_admin()
-        page=self.client.get('/admin/reglages/structure').get_data(as_text=True)
+        page=self.client.get('/admin/reglages/wordpress').get_data(as_text=True)
         self.assertIn('sans ouvrir d’accès public au NAS',page)
         self.assertIn('Réglages historiques conservés',page)
         self.assertNotIn('joignable depuis WordPress',page)

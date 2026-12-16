@@ -27,10 +27,10 @@ def participation(db,start,end,category=''):
     return sum(row['actual'] for row in period_observations(db,start,end,category).values())
 
 
-def figures(db,start,end,category='',regular=3):
+def figures(db,start,end,category='',regular=3,*,max_days=366):
     if type(regular) is not int or not 2<=regular<=30:
         raise ValueError('Choisissez un seuil de 2 à 30 passages.')
-    lower,upper=window(db,start,end)
+    lower,upper=window(db,start,end,max_days=max_days)
     # Only new, explicitly sourced accounts; imported/legacy records are not dated statistically.
     params=(lower,upper,category,category)
     base=db.execute("""SELECT count(*),coalesce(sum(active=1),0),
@@ -63,8 +63,8 @@ def delta(before,after):
     return {'difference':after-before,'percent':round((after-before)*100/before,1) if before else None}
 
 
-def demographic_coverage(db,start,end,category=''):
-    lower,upper=window(db,start,end)
+def demographic_coverage(db,start,end,category='',*,max_days=366):
+    lower,upper=window(db,start,end,max_days=max_days)
     rows=db.execute("""WITH eligible AS (
         SELECT statistical_user_key AS key,
             CASE WHEN users.id IS NULL THEN sessions.statistical_gender ELSE users.gender END AS genre,

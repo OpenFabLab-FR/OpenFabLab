@@ -578,7 +578,7 @@ def trusted_attestation(db,req,now):
     return attestation
 
 
-def mcp_requests(db,now,rid=None,limit=15):
+def mcp_requests(db,now,rid=None,limit=15,*,identified=False):
     rows=db.execute("""SELECT * FROM online_requests WHERE state='review' AND expires>?
         AND (? IS NULL OR id=?) ORDER BY created,id LIMIT ?""",(now,rid,rid,limit)).fetchall()
     result=[]
@@ -589,6 +589,12 @@ def mcp_requests(db,now,rid=None,limit=15):
             reasons=[clues['labels'][code] for code in clues['codes']],reason_recalculated=clues['recalculated'],
             comparison=[{key:item[key] for key in ('same_phone','firstname','surname','birth','email')}
                         for item in clues['matches'][:12]],attested_decision=attested['decision'] if attested else None))
+        if identified:
+            data=json.loads(row['data'])
+            result[-1].update(first_name=data.get('first_name'),last_name=data.get('last_name'),
+                age=family.age(data,family.local_day(db)),created=row['created'],expires=row['expires'],
+                blockers=clues['blocked'],verification='guardian' if row['kind']=='child' else 'identity',
+                candidates=[{k:c[k] for k in ('id','first_name','last_name')} for c in review_candidates(db,row)])
     if rid and not result:
         row=db.execute("""SELECT action,json_extract(details_json,'$.decision') AS decision
             FROM evolution_audit WHERE entity_type='online_access'

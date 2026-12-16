@@ -1,4 +1,5 @@
 """Local MCP use cases. SQL is fixed and no personal records are exported."""
+import mcp_238
 import hashlib
 import hmac
 import json
@@ -12,6 +13,7 @@ from animation_publication import visibility_key
 from family_model import setting
 
 PERMISSIONS = {
+    **mcp_238.PERMISSIONS,
     'animations.read': 'Consulter les animations et le calendrier',
     'animations.capacity': 'Consulter les capacités et les disponibilités',
     'animations.booking_status': 'Consulter le remplissage opérationnel des animations publiées',
@@ -53,6 +55,7 @@ PERMISSIONS = {
 }
 RETENTION = (7, 15, 30, 60, 90)
 APPROVALS = {
+    **mcp_238.APPROVALS,
     'drafts':('Création et modification des brouillons','Concerne les nouvelles animations, les brouillons et leur duplication.'),
     'published':('Modification des animations publiées','Concerne les horaires, la liste d’attente et les autres réglages d’une animation déjà visible.'),
     'visibility':('Publication et retrait de publication','Concerne le passage d’un brouillon au site public et son retrait du catalogue.'),
@@ -113,10 +116,15 @@ def digest(raw):
     return hashlib.sha256(raw.encode('utf-8')).hexdigest()
 
 
-def new_client(db, label, permissions=(), require_approval=True, now=None):
+def client_label(label):
     label = label.strip()
     if not 1 <= len(label) <= 80 or any(ord(ch)<32 for ch in label):
         raise Refused('CLIENT_NAME', 'Indiquez un nom de client de 1 à 80 caractères.')
+    return label
+
+
+def new_client(db, label, permissions=(), require_approval=True, now=None):
+    label=client_label(label)
     if not set(permissions) <= PERMISSIONS.keys():
         raise Refused('PERMISSIONS', 'Permissions inconnues.')
     identifier = secrets.token_hex(12)
@@ -186,7 +194,7 @@ def approval_settings(db, client):
     # use the existing per-object settings store and need no backfill.
     return {'drafts':bool(client['require_approval']),
             'resources':setting(db,f'mcp_approval_{client["id"]}_resources',str(client['require_approval']))!='0',
-            **{key:setting(db,f'mcp_approval_{client["id"]}_{key}','1')!='0' for key in ('published','visibility','themes','support','accounts')}}
+            **{key:setting(db,f'mcp_approval_{client["id"]}_{key}','1')!='0' for key in ('published','visibility','themes','support','accounts',*mcp_238.APPROVALS)}}
 
 
 def approval_required(db, client, action, state):
@@ -268,18 +276,36 @@ def detail(db, target, client):
         else:
             available = max(0,(capacity or 0)-booking_capacity_used(db,target)-(config_walkin[0] if config_walkin else 0))
         fields.update(capacity=capacity, confirmed=counts.get('confirmed',0), waiting=counts.get('waitlisted',0), available=available)
+        if state['online'] and state['online']['enabled'] and state['online']['environment']=='production' and not slot_mode:
+            fields['availability']=mcp_238.overview(db,target)
+            fields['available']=fields['availability']['available']
     return fields
 
 
-def listing(db, args):
-    first, last = date_key(args['from_date']), date_key(args['to_date'])
+def listing(db, args, client=None):
+    from datetime import timedelta
+    from family_model import local_day
+    from mcp_238 import fold, matches
+    first = date_key(args['from_date']) if 'from_date' in args else local_day(db)
+    last = date_key(args['to_date']) if 'to_date' in args else first+timedelta(days=365)
     if not 0 <= (last-first).days <= 366:
         raise Refused('DATE_RANGE', 'Choisissez une période de 366 jours maximum.')
-    query = '%'+escape_like(args.get('query','').strip())+'%'
-    return dict(animations=[dict(row) for row in db.execute("""SELECT id,title,service_date,start_time,end_time
+    q = fold(args.get('query'))
+    rows = db.execute("""SELECT id,title,description,service_date,start_time,end_time
         FROM fablab_services WHERE service_type='animation' AND service_date BETWEEN ? AND ?
-        AND title LIKE ? ESCAPE '!' ORDER BY service_date,start_time,id LIMIT ?""",
-        (first.isoformat(),last.isoformat(),query,args.get('limit',25)))])
+        ORDER BY service_date,start_time,id""",(first.isoformat(),last.isoformat()))
+    hits = [r for r in rows if matches(q,r['title'],r['description'])]
+    items = []
+    offset=args.get('offset',0)
+    for r in hits[offset:offset+args.get('limit',25)]:
+        item={k:r[k] for k in ('id','title','service_date','start_time','end_time')}
+        if q:
+            item['match']='title' if matches(q,r['title']) else 'description'
+        if permits(client,'animations.capacity'):
+            details=detail(db,r['id'],client)
+            item.update({k:details[k] for k in ('confirmed','capacity','waiting','available','reservation','minimum_age','published','availability') if k in details})
+        items.append(item)
+    return dict(animations=items,total=len(hits),choice_required=len(hits)>1)
 
 
 def resources(db, query='', limit=25, target=None):
@@ -403,6 +429,8 @@ def check_animation_change(db, action, state, target, changes):
 
 def operation_result(row):
     result=dict(operation_id=row['id'],status=row['status'])
+    if row['action'] in mcp_238.ACTIONS:
+        return result|{k:v for k,v in json.loads(row['after_state'] or '{}').items() if k!='revision'}
     if row['action']=='accounts.requests.decide':
         return result|{k:v for k,v in json.loads(row['after_state'] or '{}').items() if k in ('request_id','decision')}
     if row['action'].startswith('accompaniments.') or row['action']=='themes.edit':
@@ -463,6 +491,19 @@ def apply_operation(db, operation, save, parser, now):
     data=json.loads(operation['submitted'])
     target=data.get('target')
     import mcp_231
+    if operation['action'] in mcp_238.ACTIONS:
+        action=operation['action']
+        client=db.execute('SELECT * FROM mcp_clients WHERE id=? AND revoked_at IS NULL',(operation['client_id'],)).fetchone()
+        if not all(permits(client,k) for k in (action,*mcp_238.REQUIRES.get(action,()))):
+            raise Refused('PERMISSION','Droits insuffisants.')
+        if dump(mcp_238.checked(db,action,target,data['fields']))!=operation['before_state']:
+            raise Refused('SOURCE_CHANGED','La sélection a changé. Vérifiez à nouveau les données.')
+        after=mcp_238.checked(db,action,target,data['fields'],True)
+        db.execute("UPDATE mcp_operations SET status='applied',after_state=?,decided_at=? WHERE id=?",
+                   (dump(after),now,operation['id']))
+        event(db,operation['client_id'],action,'applied',operation['id'],now)
+        notify_operation(db,'mcp_change',operation,now)
+        return operation_result(db.execute('SELECT * FROM mcp_operations WHERE id=?',(operation['id'],)).fetchone())
     if operation['action'] in mcp_231.ACTIONS:
         action=operation['action']
         client=db.execute('SELECT * FROM mcp_clients WHERE id=? AND revoked_at IS NULL',(operation['client_id'],)).fetchone()
@@ -563,7 +604,15 @@ def submit(db, client, action, args, save, parser, now):
             if previous and previous!=label:
                 raise Refused('GROUP_LABEL','Cet identifiant est déjà associé à un autre intitulé de groupe.')
     overlaps=[]
-    if adapter:
+    if action in mcp_238.ACTIONS:
+        state=mcp_238.checked(db,action,target,data['fields'])
+        if approval_settings(db,client)[mcp_238.ACTIONS[action]]:
+            db.execute('SAVEPOINT validate_team')
+            try:mcp_238.checked(db,action,target,data['fields'],True)
+            finally:
+                db.execute('ROLLBACK TO validate_team')
+                db.execute('RELEASE validate_team')
+    elif adapter:
         mcp_231.restrictions(client,action,data['fields'])
         state=mcp_231.snapshot(db,action,target,data['fields'])
         db.execute('SAVEPOINT validate_business_mcp')
@@ -600,7 +649,9 @@ def submit(db, client, action, args, save, parser, now):
     op=db.execute('SELECT * FROM mcp_operations WHERE id=?',(identifier,)).fetchone()
     # Private organization uses the existing draft/published approval levels.
     # Maintenance uses the resource option, without ever changing public state.
-    if adapter:
+    if action in mcp_238.ACTIONS:
+        requires=approval_settings(db,client)[mcp_238.ACTIONS[action]]
+    elif adapter:
         key='resources' if action==mcp_231.RELEASE else 'themes' if action==mcp_231.THEME else 'accounts' if action==mcp_231.ACCOUNTS else 'support'
         requires=approval_settings(db,client)[key]
     elif action in PRIVATE:
@@ -680,6 +731,8 @@ def undo(db, op, save, now):
         raise Refused('UNDO_UNAVAILABLE','Cette opération ne peut plus être annulée.')
     target=op['target_id'] or op['target_resource']
     import mcp_231
+    if op['action'] in mcp_238.ACTIONS:
+        raise Refused('UNDO_UNAVAILABLE','Utilisez une correction explicite pour préserver l’historique.')
     if op['action'] in mcp_231.ACTIONS:
         if op['action']!=mcp_231.THEME:
             raise Refused('UNDO_UNAVAILABLE','Corrigez cette opération depuis sa fiche, sans supprimer son historique.')

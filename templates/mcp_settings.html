@@ -95,6 +95,11 @@
 
 <section class="form-section" aria-labelledby="mcp-discord-title">
   <div class="form-section-heading"><h2 id="mcp-discord-title">{{ _('Notifications Discord') }}</h2></div>
+  <form method="post" class="form-actions">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <label class="checkbox-field"><input type="checkbox" name="show_client" value="1" {{ 'checked' if show_client }}><span>{{ _('Afficher le nom du client MCP') }}</span></label>
+    <button name="action" value="notification_label" class="admin-button secondary compact">{{ _('Enregistrer') }}</button>
+  </form>
   <dl class="mcp-connection-status">
     <div><dt>{{ _('Webhook Discord') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if discord_status.configured else 'inactive' }}">{{ _('Configuré') if discord_status.configured else _('Non configuré') }}</span></dd></div>
     <div><dt>{{ _('Notifications MCP') }}</dt><dd><span class="mcp-state" data-state="{{ 'ok' if discord_status.count else 'inactive' }}">{% if not discord_status.ready %}{{ _('En attente de configuration') }}{% elif discord_status.count == discord_status.total %}{{ _('Toutes activées') }}{% elif discord_status.count %}{{ _('Activées en partie') }}{% else %}{{ _('Désactivées') }}{% endif %}</span>{% if discord_status.ready %} <small>{{ discord_status.count }} / {{ discord_status.total }}</small>{% endif %}</dd></div>
@@ -152,23 +157,31 @@
     <p>{{ _('Dernière opération réussie connue') }} : {{ mcp_date(client.last_success) if client.last_success else _('Non vérifié') }}</p>
     {% if client.last_used %}<p>{{ _('Dernière utilisation') }} : {{ mcp_date(client.last_used) }}</p>{% endif %}
     {% if not client.revoked %}
+    <form method="post" class="admin-form mcp-rename">
+      <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="client_id" value="{{ client.id }}">
+      <label class="form-field"><span>{{ _('Nom du client') }}</span><input name="label" required maxlength="80" autocomplete="off" value="{{ client.label }}"></label>
+      <button name="action" value="rename" class="admin-button secondary compact">{{ _('Enregistrer le nom') }}</button>
+      <small>{{ _('Le jeton et les permissions sont conservés.') }} · {{ client.permissions|length }} / {{ permissions|length }}</small>
+    </form>
     <form method="post" class="admin-form mcp-permissions">
       <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><input type="hidden" name="client_id" value="{{ client.id }}">
       <div class="mcp-permission-grid">
         {% for group,title in [
           ('program','Animations et calendrier'),('team','Organisation interne'),
-          ('machines','Ressources et maintenance'),('support','Accompagnements'),
-          ('accounts','Demandes de comptes'),('reports','Administration et statistiques')] %}
+          ('finance','Facturation et prêts'),('machines','Ressources et maintenance'),('support','Accompagnements'),
+          ('people','Usagers et présence'),('accounts','Demandes de comptes'),('reports','Administration et statistiques')] %}
         <fieldset>
           <legend>{{ _(title) }}</legend>
           {% for scope,label in permissions.items() if
-            (group=='program' and (scope=='calendar.read' or (scope.startswith('animations.') and not scope.startswith(('animations.notes.','animations.speakers.'))))) or
+            (group=='program' and (scope.startswith('calendar.') or (scope.startswith('animations.') and not scope.startswith(('animations.notes.','animations.speakers.'))))) or
             (group=='team' and scope.startswith(('animations.notes.','animations.speakers.'))) or
-            (group=='machines' and scope.startswith(('resources.','maintenance.'))) or
+            (group=='finance' and scope.startswith(('billing.','loans.'))) or
+            (group=='machines' and scope.startswith(('resources.','maintenance.','authorizations.'))) or
             (group=='support' and scope.startswith('accompaniments.')) or
+            (group=='people' and scope.startswith(('users.','presence.'))) or
             (group=='accounts' and scope.startswith('accounts.requests.')) or
-            (group=='reports' and (scope.startswith(('statistics.','themes.')) or scope in ('summary.read','tasks.read','diagnostic.read'))) %}
-          <label class="checkbox-field"><input name="permissions" type="checkbox" value="{{ scope }}" {{ 'checked' if scope in client.permissions }}><span>{{ _(label) }}</span></label>
+            (group=='reports' and (scope.startswith(('statistics.','themes.','summary.')) or scope in ('summary.read','tasks.read','diagnostic.read'))) %}
+          <label class="checkbox-field"><input name="permissions" type="checkbox" value="{{ scope }}" {{ 'checked' if scope in client.permissions }}><span>{{ _(label) }} <small class="mcp-class">{{ _('Dérogation') if scope=='animations.bookings.exception' else _('Écriture') if scope in team_writes or scope.endswith(('.edit','.create','.decide','.publish','.unpublish','.release')) else _('Nominatif') if scope in ('users.identity','users.identifier','users.history','animations.participants','presence.read','accounts.requests.identity','billing.clients.read','authorizations.read') else _('Lecture') }}</small></span></label>
           {% endfor %}
         </fieldset>
         {% endfor %}
@@ -179,6 +192,7 @@
         <input type="hidden" name="approvals_present" value="1">
         <input type="hidden" name="approval_resources_present" value="1">
         <input type="hidden" name="approval_231_present" value="1">
+        <input type="hidden" name="approval_238_present" value="1">
         <input type="hidden" name="approval_accounts_present" value="1">
         {% for key,(title,help) in approval_labels.items() %}
         <label class="checkbox-field mcp-approval-option">

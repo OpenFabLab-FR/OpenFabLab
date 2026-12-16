@@ -3104,8 +3104,6 @@ class OpenFabLabTestCase(unittest.TestCase):
 
         redirects = {
             "/admin/statistiques": "/admin/frequentation/statistiques",
-            "/admin/activites": "/admin/animations",
-            "/admin/activites/nouveau": "/admin/animations/nouveau",
             "/admin/reglages": "/admin/reglages/affichage",
             "/admin/sauvegarde": "/admin/reglages/donnees",
             "/admin/notifications": "/admin/reglages/notifications",
@@ -4881,7 +4879,7 @@ class OpenFabLabTestCase(unittest.TestCase):
             with self.subTest(pin=pin):
                 self.client.post("/admin/deconnexion")
                 self.login_admin(pin)
-                page = self.client.get("/admin/activites", follow_redirects=True).get_data(as_text=True)
+                page = self.client.get("/admin/animations", follow_redirects=True).get_data(as_text=True)
                 title_cell = re.search(r'<td data-label="Animation ou réservation">(.*?)</td>', page, re.S).group(1)
                 self.assertNotIn("Inscriptions", title_cell)
                 self.assertNotIn("Voir les inscriptions", page)
@@ -4931,7 +4929,7 @@ class OpenFabLabTestCase(unittest.TestCase):
             write_setting(database, "structure_description", "Makerspace municipal")
             database.commit()
         self.login_admin()
-        for path in ("/", "/admin/activites", "/gestion-des-donnees"):
+        for path in ("/", "/admin/animations", "/gestion-des-donnees"):
             with self.subTest(path=path):
                 page = self.client.get(path, follow_redirects=True).get_data(as_text=True)
                 footer = re.search(r'<footer class="site-footer">(.*?)</footer>', page, re.S).group(1)

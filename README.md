@@ -1,8 +1,8 @@
 # OpenFabLab
 
-**2.37 stable** · SQLite 35 · WordPress Reservations 2.36 facultatif · agent 1.3 facultatif.
+**[OpenFabLab 2.39 stable](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.39)** · SQLite 35 · WordPress Reservations 2.36 facultatif · agent OTA 1.3 facultatif.
 
-[Nouveautés et définitions](docs/version-2.37.md) · [Installation](docs/installation.md) · [Mise à jour](docs/upgrade.md). La [version précédente 2.30](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.30) reste disponible.
+[Télécharger l’application](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/OpenFabLab-2.39.zip) · [SHA-256](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/SHA256SUMS) · [Installer](docs/installation.md) · [Nouveautés depuis la 2.37](docs/version-2.39.md)
 
 **Le logiciel qui facilite l’accueil, l’organisation et le suivi de votre FabLab.**
 
@@ -12,7 +12,7 @@ logiciel est libre (MIT), modulaire et auto-hébergeable : vous choisissez les
 fonctions utiles à votre atelier et l’équipement qui héberge vos données.
 
 [Site officiel](https://openfablab.fr) ·
-[Télécharger OpenFabLab](https://github.com/OpenFabLab-FR/OpenFabLab/releases/latest) ·
+[Extension WordPress 2.36](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/openfablab-reservations-2.36.zip) ·
 [Documentation](docs/index.md) · [Licence MIT](LICENSE)
 
 ## Pour quels lieux ?
@@ -30,7 +30,7 @@ assuré par des bénévoles, des FabManagers ou les deux.
 - **Organiser les activités** : OpenLab, horaires exceptionnels, calendrier,
   animations, aperçu, duplication, export de programmes, inscriptions et listes d’attente.
 - **Gérer le programme avec un assistant compatible** : le [connecteur MCP](docs/mcp.md)
-  facultatif permet de consulter les ressources et de gérer les animations selon les permissions accordées.
+  facultatif propose 66 outils et 63 permissions. Consultez le résumé du jour ou préparez un atelier avec les seules autorisations accordées à chaque client.
 - **Proposer un espace usager (facultatif)** : depuis WordPress, les
   personnes peuvent accéder à leurs coordonnées, leur famille, leur QR Code
   de borne et leurs réservations, sans compte WordPress.
@@ -57,7 +57,7 @@ La borne est conçue pour le tactile et l’administration s’adapte aux petits
    [Synology](docs/installation-synology.md), [Linux](docs/installation-linux.md),
    [Raspberry Pi 64 bits](docs/installation-raspberry-pi.md) ou
    [Windows avec environnement Linux](docs/installation-windows.md).
-2. Téléchargez `OpenFabLab-2.37.zip`, vérifiez son SHA-256 et suivez le
+2. Utilisez l’archive officielle `OpenFabLab-2.39.zip`, vérifiez son SHA-256 et suivez le
    [démarrage sur un stockage neuf](docs/installation.md).
 3. Créez le premier PIN sur le réseau autorisé, suivez l’assistant, puis
    [configurez la borne et ouvrez les modules utiles](docs/prise-en-main-2.16.md).
@@ -66,9 +66,7 @@ Pour une instance existante, commencez par une [sauvegarde vérifiée](docs/back
 et choisissez [la procédure de mise à jour](docs/upgrade.md). La diffusion du kit de première activation est différée ; [l’agent](docs/update-agent.md) est facultatif et le
 service web n’accède pas au socket Docker.
 
-**Avant une mise à jour :** La migration directe depuis OpenFabLab V2.30 vers V2.37 n'a pas été testée. Le paquet OTA V2.37 accepte uniquement SQLite 35 comme schéma source. Une installation V2.30 utilisant SQLite 33 ne peut donc pas être mise à jour directement avec ce paquet OTA.
-
-Le passage 2.36 → 2.37 a réussi sur Synology. L’installation neuve a été vérifiée en Python/WSGI, pas sous Docker sur volume vide. Les ZIP distribués sont exactement ceux validés ; les mentions de candidate dans les documents embarqués sont antérieures à la publication. Si la 2.37 validée est déjà en service, aucune réinstallation n’est nécessaire.
+**Installation existante :** seule la mise à jour 2.38 → 2.39 (agent 1.3, SQLite 35 → 35) est validée. La détection d’une version plus récente ne valide pas un passage direct depuis la 2.37 ou une version antérieure. La 2.39 déjà installée ne doit pas être réinstallée : le ZIP est identique à la RC1. Pour une installation neuve, la recette a porté sur Python/WSGI ; le démarrage Docker sur volume vide reste à qualifier.
 
 Le [guide WordPress](docs/wordpress.md) présente le relais et ses cinq shortcodes.
 

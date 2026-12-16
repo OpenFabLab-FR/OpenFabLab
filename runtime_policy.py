@@ -7,6 +7,7 @@ import re
 import stat
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
@@ -265,7 +266,9 @@ def register_storage(application):
     # across a full restore that replaces the signing key and PIN credentials.
     original_wsgi = application.wsgi_app
     def guarded_wsgi(environ, start_response):
+        queued = time.monotonic()
         with storage_guard(application.config['DATABASE']):
+            environ['openfablab.guard_ms'] = (time.monotonic() - queued) * 1000
             return original_wsgi(environ, start_response)
     application.wsgi_app = guarded_wsgi
     @application.before_request

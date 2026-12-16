@@ -237,7 +237,53 @@ class DiagnosticAndTheme(unittest.TestCase):
         self.lab=mcp_tests.ConnectorTests();self.lab.setUp();self.addCleanup(self.lab.doCleanups)
 
     def test_readonly_diagnostic_and_tool_catalogue(self):
-        self.assertEqual(len(routes.TOOLS),41)
+        # Frozen public v2.37 catalogue: same names and mandatory rights.
+        previous={
+            "account_requests": "accounts.requests.read",
+            "account_request_decide": "accounts.requests.decide",
+            "support_options": "accompaniments.structures.read",
+            "support_structures": "accompaniments.structures.read",
+            "support_exchanges": "accompaniments.exchanges.read",
+            "support_projects": "accompaniments.projects.read",
+            "support_internal_report": "accompaniments.internal_report",
+            "support_structure_save": "accompaniments.structures.edit",
+            "support_exchange_save": "accompaniments.exchanges.edit",
+            "support_project_save": "accompaniments.projects.edit",
+            "kiosk_theme_select": "themes.edit",
+            "maintenance_release": "maintenance.release",
+            "accompaniments_annual_statistics": "accompaniments.statistics",
+            "resource_profile_propose": "resources.profile.edit",
+            "animations_list": "animations.read",
+            "animation_details": "animations.read",
+            "animation_prepare": "animations.create",
+            "animation_create": "animations.create",
+            "animation_duplicate": "animations.create",
+            "animation_edit": "animations.edit",
+            "animation_publish": "animations.publish",
+            "animation_unpublish": "animations.unpublish",
+            "resources_list": "resources.read",
+            "resource_details": "resources.read",
+            "reservation_overview": "animations.booking_status",
+            "resource_set_availability": "resources.edit",
+            "summary_indicators": "summary.read",
+            "technical_status": "diagnostic.read",
+            "kiosk_themes_list": "themes.read",
+            "summary_tasks": "tasks.read",
+            "statistics_period": "statistics.read",
+            "statistics_territorial": "statistics.territory",
+            "calendar_availability": "calendar.read",
+            "animation_internal_notes": "animations.notes.read",
+            "animation_internal_notes_edit": "animations.notes.edit",
+            "animation_speakers": "animations.speakers.read",
+            "animation_external_speakers_edit": "animations.speakers.edit",
+            "maintenance_operations": "maintenance.read",
+            "maintenance_record": "maintenance.intervention.edit",
+            "maintenance_reminder_create": "maintenance.reminder.create",
+            "maintenance_plan": "maintenance.plan.edit"
+        }
+        self.assertEqual(len(previous),41)
+        self.assertEqual({name:routes.TOOLS[name][0] for name in previous},previous)
+        self.assertEqual(len(routes.TOOLS),66)
         token=self.lab.configure(('diagnostic.read',))
         result=self.lab.request(token,'initialize',{'protocolVersion':'2025-11-25'}).json['result']
         self.assertEqual(result['serverInfo']['version'],__version__)

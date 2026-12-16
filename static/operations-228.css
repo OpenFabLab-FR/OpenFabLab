@@ -175,8 +175,25 @@
     .calendar-page-228 :is(.site-header,.site-footer,.admin-tabs,.calendar-controls,.calendar-options,.calendar-mobile-228) { display:none!important; }
     .calendar-page-228 > .page-shell { width:100%;margin:0;padding:0; }
     .calendar-page-228 .calendar-scroll { overflow:visible;box-shadow:none;background:#fff!important; }
-    .calendar-page-228 .calendar-week { min-width:0;--week-columns:5rem repeat(7,minmax(0,1fr)); }
-    .calendar-page-228 .calendar-timeline { background:repeating-linear-gradient(to bottom,#fff,#fff 59px,#dae5e7 59px,#dae5e7 60px)!important; }
+    /* On paper, stack simultaneous bookings in their day, not across
+       ever narrower lanes. Keep the gutter track for multi-day bands. */
+    .calendar-page-228 .calendar-week { min-width:0;--week-columns:0 repeat(7,minmax(0,1fr)); }
+    .calendar-page-228 :is(.calendar-hours,.calendar-rental-caption,.calendar-maintenance-caption) { visibility:hidden; overflow:hidden; padding:0; }
+    .calendar-page-228 :is(.calendar-rule,.calendar-now-228,.calendar-event-tip) { display:none; }
+    .calendar-page-228 :is(.calendar-timeline,.calendar-all-day) { height:auto;overflow:visible; }
+    .calendar-page-228 .calendar-event {
+        position:static; display:block; container-type:normal; width:auto!important; height:auto!important;
+        padding:4px; margin:3px; break-inside:avoid; overflow:visible; transform:none;
+        border-left:3px solid var(--event-color); print-color-adjust:exact; -webkit-print-color-adjust:exact;
+    }
+    .calendar-page-228 .calendar-event strong {
+        display:block; -webkit-line-clamp:unset; overflow:visible; font-size:9pt; overflow-wrap:break-word; hyphens:auto;
+    }
+    .calendar-page-228 .calendar-event .event-hours { white-space:nowrap; font-size:8.5pt; font-weight:700; }
+    .calendar-page-228 .calendar-event small { overflow:visible; }
+    .calendar-page-228 .calendar-day-label { padding:5px; }
+    .calendar-page-228 .calendar-month { min-width:0; }
+    .calendar-page-228 .calendar-month-event { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
     .calendar-page-228 :is(.calendar-day,.calendar-hours,.calendar-day-label) { color:#17282e!important;background:white; }
     .calendar-page-228 :is(.calendar-event,.calendar-month-event) { color:#17282e!important;background:#f1f5f6!important;filter:none; }
 }
