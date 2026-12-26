@@ -28,6 +28,12 @@ foreach (['2026-03-28T22:00:00+00:00','2026-10-24T21:00:00+00:00'] as $end) {
     $slot=$future;$slot['booking_mode']='slots';$slot['slots']=[['slot_uuid'=>'fictif','available'=>1,'waiting'=>0,'waiting_limit'=>2,'starts_at'=>gmdate('c',$t+100),'ends_at'=>gmdate('c',$t+200)]];
     check(OpenFabLab_Relay::visible_catalogue([$slot],$t)[0]['slots'][0]['availability_state']==='available','slot open');
     check(OpenFabLab_Relay::visible_catalogue([$slot],$t+100)[0]['slots'][0]['availability_state']==='closed','slot exact closure');
+    $notice=array_replace($item,['availability_state'=>'cancelled','available'=>0,'waitlist_enabled'=>false]);
+    foreach ([$open-1,$open,$t-1,$t,$t+86399] as $at) {
+        $cached=OpenFabLab_Relay::visible_catalogue([$notice],$at);
+        check($cached[0]['availability_state']==='cancelled' && !isset($cached[0]['publication']),'cancelled through publication window');
+    }
+    check(OpenFabLab_Relay::visible_catalogue([$notice],$t+86400)===[],'expired cancellation removed');
 }
 $legacy=['service_id'=>3,'availability_state'=>'available','available'=>1,'slots'=>[]];
 check(OpenFabLab_Relay::visible_catalogue([$legacy],0)===[$legacy],'old core payload unchanged');

@@ -1,6 +1,6 @@
 # OpenFabLab — perspectives 2027
 
-[2.39 stable](docs/version-2.39.md) est le point de départ. Le périmètre de la 2.40 sera défini après les fêtes à partir des usages quotidiens. Aucune échéance n’est engagée pour les pistes ci-dessous.
+La [2.40 stable](docs/version-2.40.md) est le point de départ. Les prochaines évolutions dépendront des retours d’usage. Aucune échéance n’est engagée pour les pistes ci-dessous.
 
 - **Assistants MCP :** tirer les enseignements des usages réels, vérifier séparément les écritures, approbations et notifications, préserver les droits minimaux.
 - **Courriels :** personnalisation nominative et variantes multilingues des modèles, sans écraser les textes existants.

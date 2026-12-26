@@ -235,7 +235,7 @@ def animations(db, info, start, end, now, tz):
         s.start_time,s.end_time,sl.starts_at,sl.ends_at FROM animation_bookings b
         JOIN fablab_services s ON s.id=b.service_id LEFT JOIN users u ON u.id=b.user_id
         LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid
-        WHERE b.environment='production' AND '''+clause+'''
+        WHERE s.id NOT IN (SELECT service_id FROM animation_cancellations) AND b.environment='production' AND '''+clause+'''
         AND s.service_date>=? AND s.service_date<=? ORDER BY s.service_date,s.start_time''',
         [*params,start.astimezone(tz).date().isoformat(),
          max(end,now+timedelta(days=366)).astimezone(tz).date().isoformat()])

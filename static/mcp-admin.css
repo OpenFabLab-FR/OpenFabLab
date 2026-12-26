@@ -36,6 +36,20 @@
 .mcp-operation-main small, .mcp-access-list small, .mcp-help { display:block; color:var(--muted); margin-top:.2rem; font-weight:400; }
 .mcp-operation-body { padding:.2rem 1rem 1rem; }
 .mcp-differences { display:grid; gap:.7rem; }
+.mcp-review {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    padding: .8rem;
+    background: var(--surface-soft);
+    border-radius: .65rem;
+    overflow-wrap: anywhere;
+}
+.mcp-review > dt { color: var(--muted); font-weight: 650; }
+.mcp-review > dd { margin: 0; }
+.mcp-review > .mcp-difference { grid-column: 1 / -1; }
+@media (max-width: 520px) {
+    .mcp-review { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+    .mcp-review > dd { margin-bottom: .45rem; }
+}
 .mcp-difference dt { font-weight:700; margin-bottom:.3rem; }
 .mcp-difference dd { margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem; }
 .mcp-difference dd > div { background:var(--surface-soft);padding:.55rem .7rem;border-radius:.55rem;overflow-wrap:anywhere;white-space:pre-line; }

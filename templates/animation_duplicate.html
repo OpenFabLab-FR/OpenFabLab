@@ -2,15 +2,25 @@
 {% block title %}{{ _('Dupliquer une animation') }} · OpenFabLab{% endblock %}
 {% block body_class %}admin-page{% endblock %}
 {% block content %}
-<p class="form-help">Les notes internes, les intervenants et les inscriptions ne sont pas recopiés.</p>
+
 <section class="content-heading">
     <h1>{{ _('Dupliquer une animation') }}</h1><p>{{ original.title }}</p>
 </section>
-<form method="post" class="admin-form">
+{% if postponed %}
+<section class="admin-section">
+  <h2>{{ _('Date à définir') }}</h2>
+  <p>{{ _('Le report reste non publié, sans inscription ni liste d’attente.') }}</p>
+  <form method="post">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <button class="admin-button secondary compact" name="undated" value="1">{{ _('Préparer un report sans date') }}</button>
+  </form>
+</section>
+{% endif %}
+<form method="post" class="admin-form animation-duplicate">
   <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
   <section class="form-section">
     <div class="form-section-heading"><h2>{{ _('Nouvelle date et horaires') }}</h2>
-      <p>{{ _('La copie ne contient aucune inscription et reste non publiée.') }}</p></div>
+      <p>{{ _('La copie ne contient aucune inscription et reste non publiée.') }}</p><p>{{ _('Les notes internes, les intervenants et les inscriptions ne sont pas recopiés.') }}</p></div>
     <div class="form-grid">
       <label class="form-field"><span>{{ _('Nouvelle date') }}</span><input type="date" name="service_date" value="{{ values.service_date }}" required></label>
       <label class="form-field"><span>{{ _('Heure de début') }}</span><input type="time" name="start_time" value="{{ values.start_time }}" required></label>

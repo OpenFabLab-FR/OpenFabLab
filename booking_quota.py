@@ -57,6 +57,7 @@ def count(db,person_id,environment,policy,now):
         LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid AND sl.service_id=s.id
         LEFT JOIN family_booking_groups g ON g.group_uuid=b.group_uuid
         WHERE b.environment=? AND s.service_type='animation'
+        AND s.id NOT IN (SELECT service_id FROM animation_cancellations)
         AND (b.user_id=? OR (b.user_id IS NULL AND b.public_id=?
             AND b.link_status IN ('registered','manual','matched','verified')))
         AND b.status IN ('''+','.join('?' for _ in states)+')',

@@ -63,6 +63,7 @@
     wrapper.appendChild(input); return wrapper;
   }
   function availability(animation) {
+    if (animation.availability_state==='cancelled') return {state:'cancelled',disabled:true,tone:'cancelled',title:__oflT_65ea7041("Annulée")};
     if (animation.availability_state==='ended') return {state:'ended',disabled:true,tone:'closed',title:__oflT_65ea7041("Animation terminée"),button:__oflT_65ea7041("Animation terminée")};
     if (animation.availability_state==='not_open') return {state:'not_open',disabled:true,tone:'closed',title:__oflT_65ea7041("Inscriptions à venir"),button:__oflT_65ea7041("Inscriptions à venir"),detail:animation.signup_open_label?__oflT_65ea7041("Ouverture le ")+animation.signup_open_label:''};
     if (animation.booking_mode === 'slots' && animation.slots?.length) {
@@ -147,11 +148,15 @@
           footer.appendChild(button);card.appendChild(footer);list.appendChild(card);
         });
         markSelection();
+        const selected=active.get(environment);
+        const cancelled=result.animations.find(item=>item.availability_state==='cancelled' && item.service_id===selected?.service_id);
+        if(cancelled)choose(cancelled);
         const linked=Number(new URLSearchParams(location.search).get('ofl_animation'));
         if(linked&&!active.has(environment)){
           const target=result.animations.find(item=>item.service_id===linked);
           if(target){choose(target);host.scrollIntoView({block:'nearest'});}
         }
+        return result.animations;
       } catch (error) {status.textContent = __oflT_65ea7041(error.message);}
     }
     function form(title, outcome='') {
@@ -402,10 +407,13 @@
       if(result.status==='confirmed'&&result.calendar)window.OpenFabLabPublicI18n?.calendar(value,result.calendar);
     }
     async function resume() {
-      await refresh();
+      const current=await refresh();
       let pending;
       try {pending = JSON.parse(sessionStorage.getItem(storageKey(environment)) || 'null');} catch (_) {}
       if (!pending || pending.until < Date.now() || pending.environment !== environment) {forget(environment);return;}
+      // Do not reopen an old participant selector from sessionStorage.
+      const notice=current?.find(item=>item.service_id===pending.animation?.service_id && item.availability_state==='cancelled');
+      if(notice){forget(environment);choose(notice);return;}
       active.set(environment, pending.animation);
       markSelection();
       const [, feedback] = form(__oflT_65ea7041("Vérification en cours…"));
@@ -419,6 +427,7 @@
         }
       } catch (error) {feedback.textContent = __oflT_65ea7041(error.message);}
     }
+    window.addEventListener('pageshow', event=>{if(event.persisted)refresh();});
     resume();
   }
   function initializeModules(){document.querySelectorAll('.openfablab-reservations').forEach(init);}

@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 2.40 — stable · 26 décembre 2026
+
+[Notes de version](docs/version-2.40.md). Les deux archives sont celles de la RC1 validée. Aucun remplacement n’est nécessaire si elle est déjà installée.
+
+- Annulation tracée d’une séance sans effacement, avis public, report lié non publié et message sans envoi.
+- Borne tactile adaptée au débordement, améliorations administratives et accès manuel si la caméra manque. Horizons du Résumé inchangés (14 et 30 jours).
+- [Sept outils MCP supplémentaires](docs/catalogue-2.40.md) : séances, retours de prêt et facturation. Droits non attribués par défaut.
+- [SQLite 35 → 36](docs/upgrade.md) : deux tables additives. Extension Reservations 2.40, agent 1.3 inchangé.
+
 ## 2.39 — stable · 16 décembre 2026
 
 Première diffusion publique depuis la 2.37 : elle inclut les apports de la 2.38 privée ci-dessous. Le ZIP validé sous le nom RC1 est inchangé. OTA 2.38 → 2.39 confirmée sur Synology ; aucune migration depuis 2.37 ou antérieure n’est qualifiée.

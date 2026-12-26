@@ -6,6 +6,7 @@ import secrets
 import unicodedata
 
 import mcp_briefing
+import mcp_240
 import family_model
 import family_reservations
 from reservations_sync import booking_reservation_status, booking_presence
@@ -31,6 +32,7 @@ PAST='presence.visitors.history'
 REMOVE='presence.visitors.correct'
 COUNTERS={CLOCK:'clock',ADD:'visitors',PAST:'corrections',REMOVE:'corrections'}
 PERMISSIONS = {
+    **mcp_240.PERMISSIONS,
     **mcp_briefing.PERMISSIONS,
     HISTORY:'Consulter les passages et inscriptions d’un usager',
     ACCESS:'Voir l’identifiant d’accès à quatre chiffres',
@@ -52,6 +54,7 @@ PERMISSIONS = {
     CHECK:'Cocher et décocher les préparatifs',
 }
 APPROVALS = {
+    **mcp_240.APPROVALS,
     'clock':('Pointage des usagers','Présence et compteur de passages.'),
     'visitors':('Visiteurs anonymes','Ajout de passages maintenant.'),
     'corrections':('Corrections historiques','Saisie rétroactive et suppression ciblée de passages anonymes.'),
@@ -61,9 +64,9 @@ APPROVALS = {
     'attendance':('Présences aux animations','Inclut les corrections et les participants non inscrits.'),
     'preparation':('Préparatifs','Modifications de la checklist existante.'),
 }
-ACTIONS = {**COUNTERS,BOOK:'bookings', EXTRA:'exceptional', CAPACITY:'capacity',
+ACTIONS = {**mcp_240.ACTIONS,**COUNTERS,BOOK:'bookings', EXTRA:'exceptional', CAPACITY:'capacity',
            ATTEND:'attendance', WALKINS:'attendance', CHECK:'preparation'}
-REQUIRES = {mcp_briefing.AGENDA:('calendar.read',),mcp_briefing.CONTACT:(mcp_briefing.BILLS,),
+REQUIRES = {**mcp_240.REQUIRES,mcp_briefing.AGENDA:('calendar.read',),mcp_briefing.CONTACT:(mcp_briefing.BILLS,),
             mcp_briefing.GRANTS:(PEOPLE,),mcp_briefing.DAILY:('summary.read',),
             CLOCK:(HERE,PEOPLE),REMOVE:(VISITS,),HISTORY:(PEOPLE,),BOOK:(ROSTER,PEOPLE), EXTRA:(BOOK,ROSTER,PEOPLE), ATTEND:(ROSTER,), CHECK:(PREP,)}
 READS = mcp_briefing.READS | {'user_history','presence_list','visitor_events','user_search', 'animation_participants', 'animation_preparation'}
@@ -127,6 +130,10 @@ def refuse(code,message,**info):
 
 
 def enabled(scope, modules):
+    if scope in (mcp_240.RETURN,mcp_240.RECEIPT):
+        return modules.get('resources') or (modules.get('rentals') and modules.get('billing'))
+    if scope in (mcp_240.PAID,mcp_240.QUOTE):
+        return modules.get('billing') and (modules.get('rentals') or modules.get('booking_slots'))
     if scope in (mcp_briefing.DAILY,mcp_briefing.AGENDA):return True
     if scope==mcp_briefing.TRAFFIC:return modules.get('frequency')
     if scope==mcp_briefing.GRANTS:return modules.get('authorizations')

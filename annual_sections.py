@@ -44,8 +44,18 @@ def build(db, statistics, year, active):
         known=[row for row in ended if row['capacity'] and (row['actual'] or not row['provisional'])]
         occupation=ratio(sum(row['actual'] for row in known),sum(row['capacity'] for row in known))
         observed=sum(row['actual']>0 for row in ended)
+        from animation_lifecycle import unoffered_ids
+        drafts=unoffered_ids(db)
+        period=db.execute("""SELECT s.id,x.confirmed FROM fablab_services s
+            LEFT JOIN animation_reservation_config c ON c.service_id=s.id
+            LEFT JOIN animation_cancellations x ON x.service_id=s.id
+            WHERE s.service_type='animation' AND s.service_date BETWEEN ? AND ?
+            AND (c.environment='production' OR c.environment IS NULL)""",(start,end)).fetchall()
+        cancelled=[r['confirmed'] for r in period if r['confirmed'] is not None]
         result['sections']['animations']=[
-            ('Animations passées selon le calendrier',len(ended)),('Animations avec présence constatée',observed),
+            ('Animations passées selon le calendrier',len(ended)),('Réalisée',observed),
+            ('Annulée',len(cancelled)),('Confirmées à l’annulation',sum(cancelled)),
+            ('Non proposée',sum(r['id'] in drafts for r in period)),
             ('Réservations confirmées',sum(row['confirmed'] for row in ended)),
             ('Participations renseignées',sum(row['actual'] for row in ended))]
         if occupation is not None:result['sections']['animations'].append(('Occupation réelle',f'{occupation:g} %'))

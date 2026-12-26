@@ -31,6 +31,7 @@ from PIL import Image, UnidentifiedImageError
 import resvg_py
 import segno
 from openfablab import __version__
+import animation_lifecycle as lifecycle
 from badge_palette import DEFAULT_REFERENCE
 from evolution_schema import (backup_before_evolution, migrate as migrate_evolution,
                               categories, default_category, category_label as dynamic_category_label)
@@ -64,6 +65,7 @@ from billing import (
     generate_facdepot_pdf,
     generate_facdepot_xlsx,
     status_label as billing_status_label,
+    transition as billing_transition,
 )
 from calendar_export import build_ics_event
 from annual_report import generate_activity_report_docx, generate_activity_report_pdf
@@ -4721,6 +4723,7 @@ def save_animation_form(database, submitted_values, service_id=None):
         raise RuntimeError("Animation save requires an explicit write transaction")
     service = previous_config = None
     if service_id is not None:
+        lifecycle.require_active(database, service_id)
         service = database.execute("SELECT * FROM fablab_services WHERE id=? AND service_type='animation'", (service_id,)).fetchone()
         if service is None:
             raise LookupError("Animation introuvable.")
@@ -8713,6 +8716,8 @@ def register_routes(application):
         where_clause = " WHERE " + " AND ".join(conditions) if conditions else ""
         services = database.execute(
             "SELECT fablab_services.*, billing_records.id AS billing_record_id, "
+            "x.confirmed AS frozen_confirmed, x.waiting AS frozen_waiting, x.capacity AS frozen_capacity, "
+            "r.original_id, "
             "COALESCE(c.booking_mode,'whole') AS booking_mode, "
             "(SELECT COUNT(*) FROM animation_slots sl WHERE sl.service_id=fablab_services.id AND sl.active=1) AS slot_count, "
             "(SELECT COUNT(*) FROM animation_bookings b WHERE b.service_id=fablab_services.id "
@@ -8720,6 +8725,8 @@ def register_routes(application):
             "(SELECT COUNT(*) FROM animation_bookings b WHERE b.service_id=fablab_services.id AND b.status='waitlisted') AS waiting_count "
             "FROM fablab_services "
             "LEFT JOIN billing_records ON billing_records.service_id = fablab_services.id "
+            "LEFT JOIN animation_cancellations x ON x.service_id=fablab_services.id "
+            "LEFT JOIN animation_reschedules r ON r.service_id=fablab_services.id "
             "LEFT JOIN animation_reservation_config c ON c.service_id=fablab_services.id"
             + where_clause
             + " ORDER BY fablab_services.service_date DESC, fablab_services.id DESC",
@@ -8731,8 +8738,12 @@ def register_routes(application):
                 "SELECT DISTINCT substr(service_date, 1, 4) FROM fablab_services ORDER BY 1 DESC"
             ).fetchall()
         ]
+        pending = database.execute("""SELECT s.id,s.title,s.service_date FROM animation_reschedules r
+            JOIN fablab_services s ON s.id=r.original_id WHERE r.service_id IS NULL
+            AND s.title LIKE ? ORDER BY r.created_at""", ('%'+search+'%',)).fetchall() if (
+                not selected_year and selected_type in ('','animation')) else ()
         return render_template(
-            "services.html", services=services, years=years, search=search,
+            "services.html", services=services, years=years, search=search, pending_reports=pending,
             selected_type=selected_type, selected_year=selected_year,
         )
 
@@ -8760,6 +8771,7 @@ def register_routes(application):
             from evolution_routes import actor
             private = service is not None and actor() == 'admin'
             return render_template('service_form.html',values=values,service=service,
+                **(lifecycle.history(database, service_id) if private else {}),
                 speaker_choices=organization.current_choices(database,values.get('internal_codes','')),
                 preparation=preparation.state(database,service_id) if private else None,
                 preparation_templates=preparation.templates(database) if private else (),**extras)
@@ -8864,6 +8876,7 @@ def register_routes(application):
             with transaction(db):
                 if not db.execute("SELECT 1 FROM fablab_services WHERE id=? AND service_type='animation'",(service_id,)).fetchone():
                     abort(404)
+                lifecycle.require_active(db,service_id)
                 if request.form.get('scope')=='template':
                     save_template(db,request.form)
                 else:
@@ -8931,7 +8944,8 @@ def register_routes(application):
         database = get_database()
         from family_waitlist import process_due, contact
         from booking_presentation import ACCOUNT_COLUMNS, CAPACITY_MARKER, demographics, sections
-        if load_modules(database)['public_reservations']:process_due(database)
+        cancelled = lifecycle.cancellation(database, service_id)
+        if not cancelled and load_modules(database)['public_reservations']:process_due(database)
         service, config = booking_service(database, service_id)
         bookings = database.execute(
             f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS}, "
@@ -9009,6 +9023,7 @@ def register_routes(application):
             reservation_state=STATES[next((key for key in ORDER if key in states),'closed')]
         return render_template(
             "animation_bookings.html", service=service, booking_config=config,
+            cancelled=cancelled,
             booking_sections=booking_sections,active_offers=active_offers,
             tablet_requests=__import__('tablet_reservations').requests_for(database,service_id),
             bookings=bookings, counts=counts, users=users,
@@ -9031,13 +9046,15 @@ def register_routes(application):
         from family_waitlist import export_contact
         database = get_database()
         service, _config = booking_service(database, service_id)
+        snapshot = lifecycle.cancellation(database, service_id)
         zone = read_setting(database, "structure_timezone", "Europe/Paris")
         stream = io.StringIO()
         writer = csv.writer(stream, delimiter=";")
         from animation_program import csv_safe
         writer.writerow(["Animation", "Date", "Statut", "Prénom", "Nom", "Année de naissance",
                          "Âge à l’animation (estimé si seule l’année est connue)", "Type", "Catégorie", "Rattachement", "Présence", "E-mail", "Téléphone"]
-                        + (["Créneau"] if _config and _config["booking_mode"] == "slots" else []) + [__ui_native__("Inscription exceptionnelle")])
+                        + (["Créneau"] if _config and _config["booking_mode"] == "slots" else []) + [__ui_native__("Inscription exceptionnelle")]
+                        + (["État de l’animation", "Confirmées à l’annulation"] if snapshot else []))
         rows = database.execute(
             f"SELECT b.*, u.category, sl.starts_at, sl.ends_at, {ACCOUNT_COLUMNS}, {CAPACITY_MARKER} FROM animation_bookings b LEFT JOIN users u ON u.id = b.user_id "
             "LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid WHERE b.service_id = ? ORDER BY COALESCE(sl.starts_at,''), b.created_at", (service_id,)
@@ -9053,7 +9070,8 @@ def register_routes(application):
                              row["link_status"], "Oui" if presence is True else "Non" if presence is False else "Non renseignée",
                              row["email"], row["phone"]]
                             + ([slot_label(row, zone)] if _config and _config["booking_mode"] == "slots" else [])
-                            + ["Oui" if row["exceptional"] and booking_reservation_status(row)=="confirmed" else "Non"]))
+                            + ["Oui" if row["exceptional"] and booking_reservation_status(row)=="confirmed" else "Non"]
+                            + (["Annulée", snapshot['confirmed']] if snapshot else [])))
         filename = f"openfablab-inscriptions-{service_id}.csv"
         return Response("\ufeff" + stream.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{filename}"',
@@ -9075,6 +9093,9 @@ def register_routes(application):
         from animation_attendance import observations, presentation, capacity_for
         facts=observations(database,[service],environment=None)[service_id]
         attendance=presentation(database,service,facts,capacity_for(database,service,config))
+        if (snapshot := lifecycle.cancellation(database, service_id)):
+            service = dict(service, title=f"Annulée · {service['title']} · Confirmées à l’annulation : {snapshot['confirmed']}")
+            attendance['stage']='cancelled'
         content = generate_animation_bookings_pdf(service, config, bookings, structure,
             {r['category_key']:r['name'] for r in categories(database,True)}, main, institution, attendance=attendance)
         filename = f"{service['service_date'].replace('-', '')}_Inscriptions_{safe_filename_part(service['title'])}.pdf"
@@ -9129,6 +9150,9 @@ def register_routes(application):
             return redirect(url_for('admin_animation_bookings',service_id=service_id))
         _service, config = booking_service(database, service_id)
         database.execute("BEGIN IMMEDIATE")
+        if lifecycle.cancellation(database, service_id):
+            database.rollback()
+            abort(409)
         booking = database.execute(
             "SELECT * FROM animation_bookings WHERE service_id = ? AND external_uuid = ?",
             (service_id, booking_uuid),
@@ -9250,6 +9274,8 @@ def register_routes(application):
     def admin_service_calendar(service_id):
         """Exporte un événement iCalendar pour Apple Calendar et Outlook."""
         database = get_database()
+        if lifecycle.cancellation(database, service_id):
+            abort(410)
         row = database.execute(
             """
             SELECT fablab_services.*, billing_records.id AS billing_record_id,
@@ -9961,19 +9987,23 @@ def register_routes(application):
         ]
         return render_template("billing_detail.html", record=record, module_enabled=module_enabled)
 
+    def apply_billing_milestone(database, record, action):
+        try:
+            billing_transition(database, record, action, utc_now_iso())
+            database.commit()
+        except ValueError as error:
+            database.rollback()
+            flash(str(error), "error")
+            return False
+        return True
+
     @application.post("/admin/facturation/<int:record_id>/signer")
     def admin_billing_sign(record_id):
         database = get_database()
         record = load_billing_record(database, record_id)
-        if record.get("quote_cancelled_at"):
-            flash("Réouvrez le devis avant de modifier sa signature.", "error")
-            return redirect(url_for("admin_billing_detail", record_id=record_id))
         signed = not record.get("quote_signed_at")
-        database.execute(
-            "UPDATE billing_records SET quote_signed_at = ?, updated_at = ? WHERE id = ?",
-            (utc_now_iso() if signed else None, utc_now_iso(), record_id),
-        )
-        database.commit()
+        if not apply_billing_milestone(database, record, "signed" if signed else "unsigned"):
+            return redirect(url_for("admin_billing_detail", record_id=record_id))
         flash(
             "Le devis est marqué comme signé."
             if signed else "La validation du devis a été retirée.",
@@ -10051,12 +10081,8 @@ def register_routes(application):
             )
             return redirect(url_for("admin_billing_detail", record_id=record_id))
         reopening = bool(record.get("quote_cancelled_at"))
-        database.execute(
-            "UPDATE billing_records SET quote_cancelled_at = ?, updated_at = ? "
-            "WHERE id = ?",
-            (None if reopening else utc_now_iso(), utc_now_iso(), record_id),
-        )
-        database.commit()
+        if not apply_billing_milestone(database, record, "reopen" if reopening else "cancelled"):
+            return redirect(url_for("admin_billing_detail", record_id=record_id))
         flash(
             "Le devis est réouvert dans son état précédent."
             if reopening
@@ -10090,20 +10116,11 @@ def register_routes(application):
         database = get_database()
         record = load_billing_record(database, record_id)
         if record.get("paid_at"):
-            database.execute(
-                "UPDATE billing_records SET paid_at = NULL, updated_at = ? WHERE id = ?",
-                (utc_now_iso(), record_id),
-            )
-            database.commit()
-            flash("Le règlement a été retiré ; la facture redevient à encaisser.", "success")
+            if apply_billing_milestone(database, record, "unpaid"):
+                flash("Le règlement a été retiré ; la facture redevient à encaisser.", "success")
         elif not record.get("invoice_sent_at"):
             flash("La facture doit d'abord être marquée comme envoyée.", "error")
-        else:
-            database.execute(
-                "UPDATE billing_records SET paid_at = ?, updated_at = ? WHERE id = ?",
-                (utc_now_iso(), utc_now_iso(), record_id),
-            )
-            database.commit()
+        elif apply_billing_milestone(database, record, "paid"):
             flash("Le règlement est enregistré.", "success")
         return redirect(url_for("admin_billing_detail", record_id=record_id))
 
@@ -10769,6 +10786,10 @@ def register_routes(application):
             (period_section, "Âges estimés", statistics["age_counts"]["estimated"]),
             (period_section, "Âges inconnus", statistics["age_counts"]["unknown"]),
             (period_section, "Animations passées", statistics["service_statistics"]["animations"]),
+            (period_section, "Réalisée", statistics["service_statistics"]["animations_held"]),
+            (period_section, "Annulée", statistics["service_statistics"]["animations_cancelled"]),
+            (period_section, "Confirmées à l’annulation", statistics["service_statistics"]["animations_cancelled_confirmed"]),
+            (period_section, "Non proposée", statistics["service_statistics"]["animations_not_offered"]),
             (period_section, "Participations renseignées aux animations passées", statistics["service_statistics"]["animation_participants"]),
             (period_section, "Présents sur inscription", statistics["service_statistics"]["animation_registered_present"]),
             (period_section, "Présents non inscrits", statistics["service_statistics"]["animation_anonymous"]),
@@ -10889,11 +10910,14 @@ def register_routes(application):
         ).fetchall()
         from animation_attendance import observations
         attendance=observations(database,rows,environment=None)
+        from statistics_quality import local_zone
+        outcomes=lifecycle.outcomes(database,rows,datetime.now(timezone.utc),local_zone(database))
         return csv_download(
             f"animations-{selected_year}.csv",
             ("Titre", "Date", "Début", "Fin", "Durée (minutes)", "Âge minimum", "Description", "Places maximum",
              "Présents au total", "Présents sur inscription", "Présents non inscrits", "Présences historiques sans détail",
-             "Absences constatées", "Présences à renseigner"),
+             "Absences constatées", "Présences à renseigner", "État de l’animation",
+             "Confirmées à l’annulation", "En attente à l’annulation"),
             [
                 (
                     row["title"],
@@ -10903,6 +10927,8 @@ def register_routes(application):
                     row["description"] or "",
                     row["expected_participants"],
                     *(attendance[row['id']][key] for key in ('actual','registered_present','anonymous','historical_present','absent','expected')),
+                    outcomes[row['id']][0],
+                    *(outcomes[row['id']][1][key] if outcomes[row['id']][1] else '' for key in ('confirmed','waiting')),
                 )
                 for row in rows
             ],

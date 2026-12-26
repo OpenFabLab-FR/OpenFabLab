@@ -1,7 +1,7 @@
 # Documentation OpenFabLab
 
-Version : **[2.39 stable](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.39)**. Commencez par les [nouveautés](version-2.39.md),
-l’[installation neuve](installation.md), la [mise à jour depuis la 2.38](upgrade.md) ou le
+Version : **[2.40 stable](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.40)**. Commencez par les [nouveautés](version-2.40.md),
+l’[installation neuve](installation.md), la [mise à jour depuis la 2.39](upgrade.md) ou le
 [guide des cinq shortcodes](wordpress.md).
 
 Voir le guide [Accompagnements](accompagnements.md).

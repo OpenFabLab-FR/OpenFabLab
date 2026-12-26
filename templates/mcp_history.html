@@ -77,8 +77,34 @@
         <div><small>{{ _('Après') }}</small><span>{{ new|date_fr if label=='Date' else (new if new is not none else '—') }}</span></div>
       </dd></div>
     {% endmacro %}
-    <dl class="mcp-differences">
-      {% if op.action in team_actions %}
+    <dl class="mcp-differences{% if op.action in reviewed_actions %} mcp-review{% endif %}">
+      {% if op.action in reviewed_actions %}
+        {% set review=op.before %}
+        <dt>{{ _('Action') }}</dt><dd>{{ _(actions[op.action][1]) }}</dd>
+        {% if review.animation_id %}
+          <dt>{{ _('Animation') }}</dt><dd>{{ review.date|date_fr }} · {{ review.start or '—' }} – {{ review.end or '—' }}</dd>
+          {% if review.effect=='cancel' %}
+            <dt>{{ _('Confirmées') }}</dt><dd>{{ review.confirmed }}</dd>
+            <dt>{{ _('En attente') }}</dt><dd>{{ review.waiting }}</dd>
+            <dt>{{ _('Places proposées') }}</dt><dd>{{ review.offers }}</dd>
+            {% if op.proposed.reason %}<dt>{{ _('Motif interne') }}</dt><dd>{{ op.proposed.reason }}</dd>{% endif %}
+          {% else %}
+            <dt>{{ _('Report') }}</dt><dd>{% if review.new_date %}{{ review.new_date|date_fr }} · {{ review.new_start }} – {{ review.new_end }}{% else %}{{ _('Date à définir') }}{% endif %}</dd>
+            {% for event in review.overlaps %}<dt>{{ _('Chevauchement') }}</dt><dd>{{ event.start_time }} – {{ event.end_time }} · {{ event.title }}</dd>{% endfor %}
+            {% if op.after and op.after.new_animation_id %}<dt>{{ _('Brouillon') }}</dt><dd>#{{ op.after.new_animation_id }}</dd>{% endif %}
+          {% endif %}
+        {% elif review.resource_uuid %}
+          <dt>{{ _('Référence du prêt') }}</dt><dd>{{ _('Contrat') if review.kind=='contract' else _('Réservation') }} · {{ review.key }}</dd>
+          <dt>{{ _('Remise') }}</dt><dd>{{ review.handed_over_at|paris_datetime }}</dd>
+          {% if op.after %}<dt>{{ _('Retour') }}</dt><dd>{{ op.after.returned_at|paris_datetime }}</dd>{% endif %}
+        {% else %}
+          <dt>{{ _('Dossier') }}</dt><dd>#{{ review.record_id }} · {{ review.title }}</dd>
+          <dt>{{ _('Montant') }}</dt><dd>{{ review.amount_cents // 100 }},{{ '%02d'|format(review.amount_cents % 100) }} €</dd>
+          {% if review.local_payment %}<dt>{{ _('Encaissement') }}</dt><dd>{{ review.local_payment|paris_datetime }}</dd>
+          {% else %}<dt>{{ _('Devis') }}</dt><dd>{{ _(quote_labels[review.effect]) }}</dd>{% endif %}
+          {{ difference('Statut',_(review.previous),_(review.result)) }}
+        {% endif %}
+      {% elif op.action in team_actions %}
         <dt>{{ _(actions[op.action][1]) }}</dt><dd>{{ op.before.date }} · {{ op.before.start }}</dd>
         {% for user in op.before.users %}<dt>{{ _('Usager') }}</dt><dd>{{ user.first_name }} {{ user.last_name }}</dd>{% endfor %}
         {% if op.before.task %}{{ difference(op.before.task[0],op.before.task[1],op.proposed.complete) }}{% endif %}

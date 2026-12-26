@@ -16,7 +16,14 @@ animation ou de suivre la maintenance des ressources. Ils ne sont pas
 activés pour les clients existants par défaut. Voir [les opérations et
 leurs limites](operations-2.24.md).
 
-## 2.39 stable · 66 outils et 63 permissions
+## 2.40 stable · 73 outils et 70 permissions
+
+Le [complément au catalogue](catalogue-2.40.md) ajoute cinq écritures avec aperçu et deux lectures.
+Il couvre l’annulation et le report d’une séance, le brouillon sans envoi, le retour d’un prêt et
+son reçu, les devis et les encaissements. Aucun droit n’est ajouté aux clients existants.
+Chaque écriture exige une confirmation explicite ; l’approbation dans Gestion reste activée par défaut.
+
+## Historique de la 2.39 · 66 outils et 63 permissions
 
 Catalogue 2.38 conservé (66 outils et 63 permissions). Aucun renouvellement de jeton ni reprovisionnement. Chaque assistant local ou distant doit disposer de son propre accès révocable. Commencez en lecture seule. La publication n’ouvre aucun port, ne configure aucun accès cloud et ne donne aucun droit à un client. La consultation n’entraîne pas de notification Discord ; les écritures disposent de messages dédiés lorsque les notifications sont configurées.
 

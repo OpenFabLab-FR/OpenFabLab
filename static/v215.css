@@ -237,6 +237,7 @@
   line-height: 1; margin-block-start: .15rem; letter-spacing: -.045em;
 }
 .overview-dashboard .overview-indicator > span { grid-row: 3; line-height: 1.24; }
+.overview-dashboard [data-indicator="calendar"] > span, #bookings-overview-title { text-wrap: balance; }
 .overview-dashboard .overview-indicator > small { grid-row: 4; }
 .overview-dashboard .overview-indicator:is(:hover, :focus-visible) > span { text-decoration: underline; }
 .overview-dashboard .overview-indicator:focus-visible { outline: var(--ui-focus); outline-offset: 3px; }

@@ -92,8 +92,8 @@
  function eventDialog(item,zone,stale){
   closeMenu();
   const dialog=node('dialog',undefined,'ofl-public-modal');dialog.append(node('h2',item.title),node('p',dateTime(item.start,zone)+' · '+time(item.start,zone)+'–'+time(item.end,zone)));
-  const state=Date.now()>=Date.parse(item.end)?'ended':item.signup_open_at&&Date.now()<Date.parse(item.signup_open_at)?'not_open':Date.now()>=Date.parse(item.close_at)?'closed':item.availability_state;
-  const labels={available:'Inscriptions ouvertes',waiting:'Liste d’attente ouverte',not_open:'Inscriptions à venir',ended:'Animation terminée'};
+  const state=item.availability_state==='cancelled'?'cancelled':Date.now()>=Date.parse(item.end)?'ended':item.signup_open_at&&Date.now()<Date.parse(item.signup_open_at)?'not_open':Date.now()>=Date.parse(item.close_at)?'closed':item.availability_state;
+  const labels={cancelled:'Annulée',available:'Inscriptions ouvertes',waiting:'Liste d’attente ouverte',not_open:'Inscriptions à venir',ended:'Animation terminée'};
   if(item.kind==='animation'){
    if(item.description)dialog.append(node('p',item.description,'ofl-public-description'));
    if(Number.isInteger(item.capacity))dialog.append(node('p',t('Capacité maximale')+' : '+item.capacity));
@@ -179,7 +179,7 @@
    const entries=data.items.flatMap(item=>item.slots?.length?item.slots.map(slot=>({...item,...slot,slots:undefined})):item);
    for(let i=0;i<7;i++){const day=advance(week,i),column=node('section',undefined,'ofl-week-day');column.append(node('h3',new Intl.DateTimeFormat(locale(),{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'))));
     const items=entries.filter(e=>day>=firstDay&&localDate(new Date(e.start),data.timezone)===day).sort((a,b)=>a.start.localeCompare(b.start));
-    for(const item of items){const b=button('',()=>eventDialog(item,data.timezone,data.stale));b.className='ofl-public-event '+item.kind+(Date.now()>=Date.parse(item.end)?' ended':'');b.append(node('strong',item.title),node('small',time(item.start,data.timezone)+'–'+time(item.end,data.timezone)),node('small',t(item.kind==='openlab'?'OpenLab':'Animation')));column.append(b);}
+    for(const item of items){const b=button('',()=>eventDialog(item,data.timezone,data.stale));b.className='ofl-public-event '+item.kind+(Date.now()>=Date.parse(item.end)?' ended':'');b.append(node('strong',item.title),node('small',time(item.start,data.timezone)+'–'+time(item.end,data.timezone)),node('small',t(item.availability_state==='cancelled'?'Annulée':item.kind==='openlab'?'OpenLab':'Animation')));column.append(b);}
     if(!items.length)column.append(node('p',t('Aucun événement.')));grid.append(column);
    }root.append(grid);
   }

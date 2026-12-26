@@ -52,6 +52,12 @@ def availability(db,key,current=None):
                'unavailable' if row['status']=='unavailable' else 'rental_available' if row['availability_mode']=='rental' else 'operational')
     return dict(status=state,label=LABELS[state],available=state in ('operational','rental_available'))
 
+def check_return_time(row, current):
+    handed = datetime.fromisoformat(row['handed_over_at'])
+    if handed.tzinfo is None or handed > current:
+        raise ValueError('Vérifiez la date de remise avant de valider le retour.')
+
+
 def transition(db,kind,key,action,role,user_id=None,current=None):
     if role not in ('admin','moderator') or kind not in ('booking','contract') or action not in ('handover','return'):
         raise PermissionError('Action réservée à l’équipe.')
@@ -74,7 +80,7 @@ def transition(db,kind,key,action,role,user_id=None,current=None):
         else:
             if not row['handed_over_at']:raise ValueError('La remise de ce matériel n’a pas été enregistrée.')
             if row['returned_at']:return False
-            if datetime.fromisoformat(row['handed_over_at'])>current:raise ValueError('Le retour précède la remise.')
+            check_return_time(row,current)
             db.execute('UPDATE '+table+' SET returned_at=? WHERE '+column+'=?',(current.isoformat(timespec='seconds'),key))
         audit(db,'resource_loan',kind+':'+str(key),action,role,{'resource_uuid':row['resource_uuid']})
     return True

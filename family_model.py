@@ -13,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-SCHEMA = 35
+SCHEMA = 36
 POLICIES = {'none':__ui_native__('Aucun'), 'email':__ui_native__('E-mail'), 'phone':__ui_native__('Téléphone'),
             'either':__ui_native__('E-mail ou téléphone'), 'both':__ui_native__('E-mail et téléphone')}
 DEFAULTS = {'family_autonomy_age':'15', 'family_responsible_age':'18',
@@ -37,25 +37,34 @@ def local_day(db):
     return datetime.now(ZoneInfo(setting(db, 'structure_timezone', 'Europe/Paris'))).date()
 
 
+def _validate_installed(db, version):
+    from account_schema import validate
+    validate(db)
+    from mcp_schema import validate as validate_mcp
+    validate_mcp(db)
+    from v224_schema import validate as validate_224
+    validate_224(db)
+    from v228_schema import validate as validate_228
+    from v229_schema import validate as validate_229
+    validate_228(db)
+    validate_229(db)
+    from v232_schema import validate as validate_232
+    validate_232(db)
+    from v236_schema import validate as validate_236
+    validate_236(db)
+    if version >= 36:
+        from animation_lifecycle import validate as validate_occurrences
+        validate_occurrences(db)
+
+
 def backup_before(db, path):
     """Coherent offline PRE before *any* initialization writes, not a DB copy."""
     version = db.execute('PRAGMA user_version').fetchone()[0]
     if version==SCHEMA:
-        from account_schema import validate
-        validate(db)
-        from mcp_schema import validate as validate_mcp
-        validate_mcp(db)
-        from v224_schema import validate as validate_224
-        validate_224(db)
-        from v228_schema import validate as validate_228
-        from v229_schema import validate as validate_229
-        validate_228(db)
-        validate_229(db)
-        from v232_schema import validate as validate_232
-        validate_232(db)
-        from v236_schema import validate as validate_236
-        validate_236(db)
+        _validate_installed(db, version)
         return
+    if version == 35:
+        _validate_installed(db, version)
     if version > SCHEMA:
         raise RuntimeError('Base plus récente que ce runtime ; démarrage refusé.')
     extra_needed = (version == 15 and not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='family_booking_groups'").fetchone())
@@ -63,7 +72,7 @@ def backup_before(db, path):
         return None
     root = Path(path).parent / 'migration-backups'
     root.mkdir(mode=0o700, exist_ok=True)
-    destination = {34:'2.36',33:'2.32',31:'2.28',30:'2.24',29:'2.19',28:'2.17',27:'2.15.4',26:'2.15.3',
+    destination = {35:'2.40',34:'2.36',33:'2.32',31:'2.28',30:'2.24',29:'2.19',28:'2.17',27:'2.15.4',26:'2.15.3',
                    25:'2.15',24:'2.14.4',23:'2.14.1',22:'2.14',21:'2.11',20:'2.10'}.get(version,'2.8')
     target = root / f'before-{destination}-schema-{version}-{uuid4().hex}.db'
     with sqlite3.connect(target) as copy:
@@ -78,20 +87,7 @@ def migrate(db, fail_after=None):
     """Add tables without rewriting business rows on a recent schema."""
     version = db.execute('PRAGMA user_version').fetchone()[0]
     if version==SCHEMA:
-        from account_schema import validate
-        validate(db)
-        from mcp_schema import validate as validate_mcp
-        validate_mcp(db)
-        from v224_schema import validate as validate_224
-        validate_224(db)
-        from v228_schema import validate as validate_228
-        from v229_schema import validate as validate_229
-        validate_228(db)
-        validate_229(db)
-        from v232_schema import validate as validate_232
-        validate_232(db)
-        from v236_schema import validate as validate_236
-        validate_236(db)
+        _validate_installed(db, version)
         return
     if version not in range(14, SCHEMA):
         # Earlier schemas must first complete the existing evolution migration.
@@ -113,10 +109,18 @@ def migrate(db, fail_after=None):
         from v229_schema import ensure as ensure_229
         from v232_schema import ensure as ensure_232
         from v236_schema import ensure as ensure_236
-        if version == 34:
-            from v232_schema import validate as validate_232
-            validate_232(db)
-            ensure_236(db)
+        from animation_lifecycle import ensure as ensure_occurrences
+        if version == 35:
+            _validate_installed(db, version)
+        # Older migrations seed waitlist state through the live booking checks.
+        ensure_occurrences(db)
+        if version in (34, 35):
+            if version == 34:
+                from v232_schema import validate as validate_232
+                validate_232(db)
+                ensure_236(db)
+                from v236_schema import validate as validate_236
+                validate_236(db)
             if fail_after:fail_after(db)
             if db.execute('PRAGMA foreign_key_check').fetchone() or db.execute('PRAGMA integrity_check').fetchall()[0][0]!='ok':
                 raise RuntimeError('Migration des ressources refusée : intégrité invalide.')

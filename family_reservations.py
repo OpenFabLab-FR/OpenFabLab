@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 import family_model as family
+from animation_lifecycle import require_active
 from outbound_actions import BusinessRefusal
 
 
@@ -22,6 +23,7 @@ def effective_service(db, service_id, slot_uuid=None, environment='production', 
     row=db.execute("SELECT s.*,c.* FROM fablab_services s JOIN animation_reservation_config c ON c.service_id=s.id WHERE s.id=? AND s.service_type='animation'",(service_id,)).fetchone()
     if not row or not row['enabled'] or row['environment']!=environment:
         raise BusinessRefusal('eligibility', 'Animation indisponible.')
+    require_active(db, service_id)
     service=dict(row)
     zone=ZoneInfo(family.setting(db,'structure_timezone','Europe/Paris'))
     start=datetime.fromisoformat(service['service_date']+'T'+(service['start_time'] or '00:00')).replace(tzinfo=zone)
@@ -187,6 +189,7 @@ def _companion_overlap(db,child,service_id,slot,environment):
     if bounds is None:return
     for row in db.execute('''SELECT b.service_id,b.slot_uuid FROM animation_bookings b JOIN users u ON u.id=?
         WHERE (b.user_id=u.id OR b.public_id=u.public_id) AND b.environment=?
+        AND b.service_id NOT IN (SELECT service_id FROM animation_cancellations)
         AND b.status IN ('confirmed','present','offer_pending','waitlisted')''',(child,environment)):
         other=_bounds(db,*row,zone)
         if other and max(other[0],bounds[0])<min(other[1],bounds[1]):
@@ -295,6 +298,7 @@ def delete_animation(db, service_id):
     """
     from outbound_actions import transaction
     with transaction(db):
+        require_active(db, service_id)
         service = db.execute('SELECT service_type FROM fablab_services WHERE id=?', (service_id,)).fetchone()
         if not service or service['service_type'] != 'animation':
             raise ValueError('Cette animation est introuvable ou ne peut pas être supprimée ici.')
@@ -433,6 +437,7 @@ def identify(db, service_id, public_id, contact, bucket, environment='production
     token=secrets.token_urlsafe(32)
     from outbound_actions import transaction
     with transaction(db):
+        require_active(db, service_id)
         db.execute('DELETE FROM family_booking_grants WHERE expires_at<?',(now,))
         db.execute('INSERT INTO family_booking_grants VALUES(?,?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),user['id'],service_id,environment,now+900))
     return token,user['id']
@@ -444,6 +449,7 @@ def grant(db, token, service_id, environment):
     row=db.execute('SELECT * FROM family_booking_grants WHERE token_hash=? AND service_id=? AND environment=? AND expires_at>?',(hashlib.sha256(token.encode()).hexdigest(),service_id,environment,int(time.time()))).fetchone()
     if not row:
         raise ValueError('Identification expirée. Identifiez-vous à nouveau.')
+    require_active(db, service_id)
     return row['owner_id']
 
 
@@ -456,6 +462,7 @@ def team_action(db, service_id, booking_uuid, action, role, person_id=None, *, q
         raise ValueError('Action non autorisée pour cette réservation.')
     from memberships import atomic
     with atomic(db):
+        require_active(db, service_id)
         import family_waitlist as waiting
         waiting.adopt_candidates(db)
         waiting.settle(db)

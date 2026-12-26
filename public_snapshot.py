@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from family_model import setting
 from machine_maintenance import public_machines
 
-def build(db,environment,calendar=False,machines=False,now=None,details=False,display_options=False,history=False,availability=False,unavailable=False,profiles=False):
+def build(db,environment,calendar=False,machines=False,now=None,details=False,display_options=False,history=False,availability=False,unavailable=False,profiles=False,include_cancelled=False):
     if environment not in ('production','test'):raise ValueError('Environnement invalide.')
     zone=ZoneInfo(setting(db,'structure_timezone','Europe/Paris'));now=now or datetime.now(zone)
     if now.tzinfo is None:raise ValueError('Date explicite requise.')
@@ -28,7 +28,7 @@ def build(db,environment,calendar=False,machines=False,now=None,details=False,di
                 if averages[key]:event['attendance_average']=averages[key]
         if load_modules(db)['activities'] and load_modules(db)['public_reservations']:
             from outbound_actions import public_catalogue
-            for item in public_catalogue(db,environment,True,True,True,current=now):
+            for item in public_catalogue(db,environment,True,True,True,current=now,include_cancelled=include_cancelled):
                 info=item.get('publication',{})
                 if not info or not start<=datetime.fromisoformat(info['starts_at'].replace('Z','+00:00')).astimezone(zone).date()<end:continue
                 event=dict(id='animation-'+str(item['service_id']),kind='animation',title=item['title'],
@@ -38,6 +38,7 @@ def build(db,environment,calendar=False,machines=False,now=None,details=False,di
                     close_at=(datetime.fromisoformat(info['starts_at'].replace('Z','+00:00'))-timedelta(minutes=info['close_minutes'])).isoformat())
                 if details:
                     event['description']=item['description']
+                if details and item['availability_state']!='cancelled':
                     service=db.execute('SELECT capacity FROM animation_reservation_config WHERE service_id=?',(item['service_id'],)).fetchone()
                     if item['booking_mode']=='slots':
                         capacities={r['slot_uuid']:r['capacity'] for r in db.execute('SELECT slot_uuid,capacity FROM animation_slots WHERE service_id=? AND active=1',(item['service_id'],))}

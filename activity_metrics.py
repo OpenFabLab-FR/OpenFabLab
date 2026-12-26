@@ -103,7 +103,7 @@ def preset(today,kind):
 def popularity(db,start,end,now=None):
     from booking_milestones import delays
     overview=report(db,start,end,now=now,charts=False)
-    rows=overview['rows']
+    rows=[r for r in overview['rows'] if r['outcome'] not in ('Annulée','Non proposée')]
     reached={row[0] for row in db.execute("""SELECT DISTINCT w.service_id FROM waitlist_full_state w JOIN fablab_services s ON s.id=w.service_id
         WHERE s.service_date BETWEEN ? AND ? AND w.environment='production' AND w.sequence>0""",(start,end))}
     milestones={r[0]:r for r in db.execute("""SELECT m.* FROM animation_booking_milestones m JOIN fablab_services s ON s.id=m.service_id
@@ -126,7 +126,8 @@ def popularity(db,start,end,now=None):
                    occupation=ratio(sum(r['present'] for r in eligible),sum(r['capacity'] for r in eligible)),
                    provisional=any(r['participation']['provisional'] or r['participation']['stage']=='ongoing'
                                    for r in rows if r['participation']['stage'] in ('ended','ongoing')))
-    return {'rows':rows,'summary':summary}
+    archived=[row for row in overview['rows'] if row['outcome'] in ('Annulée','Non proposée')]
+    return {'rows':rows,'summary':summary,'archived':archived}
 
 
 def category_list(db):
@@ -177,18 +178,22 @@ def register(app, api):
                 writer.writerow([csv_safe(label),result['current'][key],result['reference'][key],result['deltas'][key]['difference'],result['deltas'][key]['percent']])
             writer.writerow([])
             writer.writerow(['Animations — toutes catégories','Période analysée'])
-            for key,label in [('animations','Animations'),('confirmed','Réservations confirmées'),('registered_present','Présents sur inscription'),
+            for key,label in [('animations','Animations'),('held_events','Réalisée'),('occurrences_cancelled','Annulée'),
+                              ('not_offered','Non proposée'),('confirmed','Réservations confirmées'),('registered_present','Présents sur inscription'),
                               ('anonymous','Présents non inscrits'),('historical_present','Présences historiques sans détail'),
                               ('present','Présents au total'),('absent','Absences constatées'),('expected','Présences à renseigner'),
                               ('occupation','Occupation réelle (%)'),('fill','Taux de réservation (%)')]:
                 writer.writerow([label,animations['summary'][key]])
             if view=='animations':
                 writer.writerow([])
-                writer.writerow(['Animation','Date','Capacité','Réservations','Présents','En attente','Occupation réelle (%)'])
+                writer.writerow(['Animation','Date','Capacité','Réservations','Présents','En attente','Occupation réelle (%)','État de l’animation'])
                 for row in animations['rows']:
                     p=row['participation']
                     writer.writerow([csv_safe(row['title']),row['service_date'],p['capacity'],row['confirmed'],
-                                     row['present'] if p['stage'] in ('ended','ongoing') else None,row['waiting'],p['occupation']])
+                                     row['present'] if p['stage'] in ('ended','ongoing') else None,row['waiting'],p['occupation'],row['outcome']])
+                for row in animations['archived']:
+                    writer.writerow([csv_safe(row['title']),row['service_date'],row['capacity'],row['confirmed'],
+                                     row['participation']['actual'],row['waiting'],None,row['outcome']])
             return Response('\ufeff'+buffer.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename="bilans.csv"','Cache-Control':'private, no-store'})
         return render_template('activity_metrics.html',**settings,result=result,popularity=animations,animation_reference=animation_reference)
 

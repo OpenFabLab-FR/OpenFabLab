@@ -36,6 +36,7 @@
 .openfablab-card-availability { margin:.35rem 0 .6rem; }
 .openfablab-availability-badge { display:inline-block;padding:.28rem .6rem;border-radius:999px;font-size:.9rem;font-weight:650;line-height:1.35;background:#edf5fa;color:#26556b; }
 .openfablab-availability-badge.is-waiting { background:#fff3df;color:#795018; }
+.openfablab-availability-badge.is-cancelled { background:#fce8e7;color:#842825; }
 .openfablab-availability-badge.is-closed { background:#f0f2f3;color:#46535b; }
 .openfablab-waiting-detail { color:#46535b;font-size:.9rem; }
 .openfablab-card-footer .openfablab-reserve-button { margin-top:0;width:100%;text-align:center;white-space:normal; }

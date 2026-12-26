@@ -61,9 +61,47 @@
 @media(max-width:400px) { .ofl-ambiance-grid { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:430px) { .ofl-display-settings .calendar-color-grid { grid-template-columns:minmax(0,1fr); } }
 @media(orientation:landscape) and (min-width:761px) and (min-height:621px) {
-    /* Keep the kiosk frame fixed, not a long attendance list. Native inner
-       scrolling keeps the arrival and departure controls reachable. */
+    /* Keep the original layout and a scrollable fallback without JS. */
     .home-page.home-scroll-locked .page-shell { overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain; }
+    .home-page .page-shell.dense-attendance {
+        display:flex;
+        flex-direction:column;
+        padding-bottom:8px;
+    }
+    .dense-attendance > :is(.home-intro,.counter-grid,.action-grid),
+    .dense-attendance .present-section > .section-heading { flex:none; }
+    .dense-attendance .action-grid { margin-top:12px; }
+    .home-page .dense-attendance .present-section {
+        display:flex;
+        flex-direction:column;
+        margin-top:12px;
+        min-height:0;
+    }
+    .home-page .dense-attendance .present-list {
+        min-height:88px;
+        overflow-y:auto;
+        overscroll-behavior-y:contain;
+        touch-action:pan-y;
+        align-content:start;
+        scrollbar-width:thin;
+    }
+    .dense-attendance:is(.more-below,.more-above) .present-section > .section-heading::after {
+        content:"↓";
+        margin-left:auto;
+        font-size:1.2rem;
+        font-weight:bold;
+    }
+    .dense-attendance.more-above .present-section > .section-heading::after { content:"↑"; }
+    .dense-attendance.more-above.more-below .present-section > .section-heading::after { content:"↕"; }
+}
+@media (orientation:landscape) and (min-width:761px) and (min-height:621px) and (max-height:720px) {
+    .home-page .page-shell.dense-attendance { padding-top:8px; }
+    .home-page .dense-attendance .counter-grid { margin-top:8px; }
+    .home-page .dense-attendance .counter-card { padding-block:6px; min-height:68px; }
+    .home-page .dense-attendance .counter-card strong { font-size:3.2rem; }
+    .home-page .dense-attendance .present-section { padding-block:12px; }
+    .dense-attendance .section-heading { margin-bottom:9px; }
+    .home-page .dense-attendance .action-grid .touch-button { min-height:104px; }
 }
 
 :is(.home-page,.identification-page) .site-header::after { pointer-events:none; }

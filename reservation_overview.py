@@ -5,7 +5,7 @@ from statistics import median
 
 from waitlist_limits import availability
 
-STATES = {'not_open':'Inscriptions à venir','available':'Places disponibles','full':'Complet',
+STATES = {'cancelled':'Annulée','not_open':'Inscriptions à venir','available':'Places disponibles','full':'Complet',
           'waiting':'Complet · liste d’attente ouverte','waiting_full':'Liste d’attente complète',
           'closed':'Inscriptions fermées','unpublished':'Non publiée'}
 ORDER=('available','waiting','waiting_full','full','not_open','closed','unpublished')
@@ -40,6 +40,8 @@ def report(db,start,end,*,selected='',animation=None,now=None,environment='produ
         raise ValueError('Réduisez la période : 500 animations maximum.')
     participation=observations(db,services,environment=environment)
     zone=local_zone(db)
+    from animation_lifecycle import outcomes
+    result=outcomes(db,services,current,zone)
     facts_by_id={}
     by_service={}
     grouping='b.service_id,b.status,b.source,date(b.created_at)' if charts else 'b.service_id,b.status'
@@ -88,13 +90,23 @@ def report(db,start,end,*,selected='',animation=None,now=None,environment='produ
                  waiting_enabled=any(u['waiting_enabled'] for u in units),
                  progress=min(100,round(100*occupied/capacity)) if capacity else 0,state=state,cancelled=counts['cancelled'],
                  participation=facts))
+        outcome,frozen=result[item['id']]
+        rows[-1]['outcome']=outcome
+        if frozen:
+            rows[-1].update(state='cancelled',confirmed=frozen['confirmed'],waiting=frozen['waiting'],
+                            capacity=frozen['capacity'],full=False,available=0,held=0,published=False)
+            facts.update(stage='cancelled',occupation=None,reservation_rate=None,attendance_rate=None)
     choices=[(row['id'],row['title'],row['service_date']) for row in rows]
     if selected in STATES:
         rows=[row for row in rows if row['state']==selected]
     if animation is not None:
         rows=[row for row in rows if row['id']==animation]
-    summary=totals(rows)
-    return dict(rows=rows,choices=choices,summary=summary,**(graphs(db,rows,by_service) if charts else {}))
+    counted=[r for r in rows if r['outcome'] not in ('Annulée','Non proposée')]
+    summary=totals(counted)
+    summary.update(occurrences_cancelled=sum(r['state']=='cancelled' for r in rows),
+                   not_offered=sum(r['outcome']=='Non proposée' for r in rows),
+                   held_events=sum(r['outcome']=='Réalisée' for r in rows))
+    return dict(rows=rows,choices=choices,summary=summary,**(graphs(db,counted,by_service) if charts else {}))
 
 
 def totals(rows):

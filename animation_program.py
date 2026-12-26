@@ -5,8 +5,10 @@ from datetime import date, datetime
 from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from i18n import flash
 from animation_information import optional_url
+from animation_lifecycle import cancel, cancellation, link_report, notice_contacts, notice_text
 from evolution_routes import csrf_token, require_csrf, require_team
 from family_model import local_day, setting
 from localized_formats import day, decimal
@@ -36,6 +38,9 @@ def duplicate_form(db, source_id, fields):
     form.update(service_date=new_date.isoformat(),
                 start_time=fields.get('start_time',form['start_time']),
                 end_time=fields.get('end_time',form['end_time']),online_enabled='0')
+    if cancellation(db, source_id):
+        # A postponed event has no inherited registration deadline.
+        form['signup_open_at']=''
     if form.get('signup_open_at'):
         from animation_publication import opening_value
         zone=ZoneInfo(setting(db,'structure_timezone','Europe/Paris'))
@@ -54,6 +59,8 @@ def duplicate(db, source_id, fields, save):
     result=save(db,form)
     if state['animation']['amount_cents'] is not None:
         db.execute('UPDATE fablab_services SET amount_cents=? WHERE id=?',(state['animation']['amount_cents'],result))
+    if cancellation(db, source_id):
+        link_report(db, source_id, result)
     return result
 
 
@@ -66,6 +73,8 @@ def projection(db, row):
     relayed=(animation_payload(db,row['id']) or {}).get('animation')
     enabled=bool(relayed and relayed['published'])
     item['registration']=('Réservation en ligne' if enabled else 'Se renseigner auprès du FabLab')
+    if cancellation(db, row['id']):
+        item['registration']='Annulée'
     item['booking_url']=''
     if enabled and relayed['environment']=='production':
         page=optional_url(setting(db,'online_account_url',''))
@@ -99,7 +108,8 @@ def formatted(key,value):
 def rows_for(db, start, end):
     first,last=program_date(start),program_date(end)
     if not 0<=(last-first).days<=366:raise ValueError('Choisissez une période de 366 jours maximum.')
-    rows=db.execute("""SELECT * FROM fablab_services WHERE service_type='animation' AND service_date BETWEEN ? AND ?
+    rows=db.execute("""SELECT * FROM fablab_services WHERE service_type='animation' AND id NOT IN (SELECT service_id FROM animation_cancellations)
+                    AND service_date BETWEEN ? AND ?
                     ORDER BY service_date,start_time,id LIMIT 501""",(start,end)).fetchall()
     if len(rows)>500:raise ValueError('Réduisez la période à 500 animations maximum.')
     return rows
@@ -122,20 +132,53 @@ def register(app, core):
         response.headers['X-Robots-Tag']='noindex, nofollow'
         return response
 
+    @bp.post('/admin/animations/<int:key>/annuler')
+    def cancel_occurrence(key):
+        if request.form.get('confirm') != '1':
+            abort(400)
+        try:
+            changed=cancel(get_db(),key,require_team(True),request.form.get('reason',''),request.form.get('revision'))
+        except ValueError as error:
+            flash(str(error),'error')
+        else:
+            if changed:
+                flash('Animation annulée. Les inscriptions sont conservées. Aucun message envoyé.','success')
+        return redirect(url_for('admin_service_form',service_id=key))
+
+    @bp.get('/admin/animations/<int:key>/message-annulation')
+    def notice(key):
+        db = get_db()
+        service = db.execute("""SELECT s.id,s.title,s.service_date,s.start_time,s.end_time
+            FROM fablab_services s JOIN animation_cancellations x ON x.service_id=s.id
+            WHERE s.id=? AND s.service_type='animation'""", (key,)).fetchone()
+        if not service:
+            abort(404)
+        contacts, missing = notice_contacts(db, key)
+        schedule = '–'.join(t for t in (service['start_time'], service['end_time']) if t)
+        when = ' · '.join(filter(None, (day(service['service_date']), schedule)))
+        return render_template('animation_notice.html', service=service, when=when,
+                               contacts=contacts, missing=missing, notice_text=notice_text)
+
     @bp.route('/admin/animations/<int:key>/dupliquer',methods=['GET','POST'])
     def clone(key):
         db=get_db()
         try:original=service_row(db,key)
         except Refused:abort(404)
-        values={k:request.form.get(k,original[k] if k!='service_date' else '') for k in ('service_date','start_time','end_time')}
+        postponed=cancellation(db,key)
+        values={k:request.form.get(k,original[k] if not postponed and k!='service_date' else '') for k in ('service_date','start_time','end_time')}
         if request.method=='POST':
             try:
-                with transaction(db):new=duplicate(db,key,values,save)
+                with transaction(db):
+                    if postponed and request.form.get('undated')=='1':
+                        link_report(db,key)
+                        flash('Report enregistré sans date.','success')
+                        return redirect(url_for('admin_services'))
+                    new=duplicate(db,key,values,save)
             except ValueError as error:flash(str(error),'error')
             else:
                 flash('Animation dupliquée sans publication ni inscription.','success')
                 return redirect(url_for('admin_service_form',service_id=new))
-        return render_template('animation_duplicate.html',original=original,values=values,evolution_csrf=csrf_token())
+        return render_template('animation_duplicate.html',original=original,postponed=postponed,values=values,evolution_csrf=csrf_token())
 
     @bp.get('/admin/animations/<int:key>/apercu')
     def preview(key):

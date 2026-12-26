@@ -22,6 +22,7 @@
 {% if error %}<p class="flash-message error" role="alert">{{ _(error) }}</p>{% else %}
 <section class="admin-section" aria-labelledby="reservation-summary-title">
     <h2 id="reservation-summary-title">{{ _('En un coup d’œil') }}</h2>
+    <p class="form-help">{{ _('Réalisée') }} : {{ summary.held_events }} · {{ _('Annulée') }} : {{ summary.occurrences_cancelled }} · {{ _('Non proposée') }} : {{ summary.not_offered }}</p>
     <div class="annual-summary-grid">
     {% for key,label in [('animations','Animations'),('capacity','Places proposées'),('confirmed','Places confirmées'),('available','Places encore réservables'),('fill','Taux de réservation'),('full','Animations complètes'),('booked','Avec inscription confirmée'),('unbooked','Sans inscription confirmée'),('waiting','Personnes en attente'),('cancelled','Annulations')] %}
         <article><strong>{% if key=='fill' %}{{ summary.fill ~ ' %' if summary.fill is not none else '—' }}{% else %}{{ summary[key] }}{% endif %}</strong><span>{{ _(label) }}</span></article>
@@ -67,13 +68,15 @@
     <li class="ofl-reservation-list-row" data-registration-state="{{ row.state }}">
         <div>
             <h3>{{ row.title }}</h3>
-            {% if admin_access_role == 'admin' and p.stage!='ended' %}
+            {% if admin_access_role == 'admin' and p.stage not in ('ended','cancelled') %}
             <a class="admin-button secondary compact" href="{{ url_for('admin_service_form',service_id=row.id,_anchor='preparation') }}">{{ _('Préparation') }}{% if row.preparation[1] %} · {{ row.preparation[0] }}/{{ row.preparation[1] }}{% endif %}</a>
             {% endif %}
             <p class="form-help">{{ row.service_date|date_fr }} · {{ row.start_time or '—' }}–{{ row.end_time or '—' }}{% if row.slots %} · {{ row.slots }} {{ _('créneaux') }}{% endif %}</p>
         </div>
         <div class="ofl-reservation-load">
-            {% if p.stage in ('ended','ongoing') %}
+            {% if row.state=='cancelled' %}
+            <p>{{ _('À l’annulation : {0}/{1} inscriptions confirmées · {2} en attente',row.confirmed,row.capacity,row.waiting) }}</p>
+            {% elif p.stage in ('ended','ongoing') %}
             <p><strong>{{ _('Présents au total : {0}',p.actual) }}</strong> · {{ _('dont {0} non inscrits',p.anonymous) }}</p>
             <p class="form-help">{{ _('Occupation réelle') }} : {{ rate(p.occupation) }}{% if p.provisional or p.stage=='ongoing' %} · {{ _('Provisoire') }}{% endif %}</p>
             {% else %}
@@ -83,7 +86,7 @@
             {% endif %}
         </div>
         <div class="ofl-reservation-state">
-            {% if p.stage in ('ended','ongoing') %}{{ stage(p) }}{% else %}<span class="ofl-reservation-badge">{{ _(states[row.state]) }}</span>{% endif %}
+            {% if row.outcome in ('Non proposée','Réalisée','Annulée') %}<span class="ofl-reservation-badge">{{ _(row.outcome) }}</span>{% elif p.stage in ('ended','ongoing') %}{{ stage(p) }}{% else %}<span class="ofl-reservation-badge">{{ _(states[row.state]) }}</span>{% endif %}
         </div>
         <div class="ofl-reservation-action"><a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings',service_id=row.id) }}" aria-label="{{ _('Inscriptions : {0}',row.title) }}">{{ _('Inscriptions') }}</a></div>
     </li>

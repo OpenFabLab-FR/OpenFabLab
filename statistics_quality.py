@@ -39,11 +39,13 @@ def service_statistics(db,year,now=None):
     rows=db.execute('SELECT * FROM fablab_services ORDER BY service_date').fetchall()
     selected=[r for r in rows if year=='total' or r['service_date'][:4]==str(year)]
     animations=[r for r in selected if r['service_type']=='animation']
-    past=[];undated=0
-    for row in animations:
-        end=animation_end(db,row,zone)
-        if end is None:undated+=1
-        elif end<=now:past.append(row)
+    from animation_lifecycle import outcomes
+    result=outcomes(db,animations,now,zone)
+    past=[r for r in animations if result[r['id']][0] in ('Réalisée','Réalisation non vérifiée')]
+    labels=[state for state,_ in result.values()]
+    undated=labels.count('Date à définir')
+    cancelled=labels.count('Annulée')
+    drafts=labels.count('Non proposée')
     from animation_attendance import observations
     observations_by_event=observations(db,past,environment=None).values()
     participants=sum(r['actual'] for r in observations_by_event)
@@ -53,8 +55,10 @@ def service_statistics(db,year,now=None):
     reservations=[r for r in selected if r['service_type']=='reservation']
     rentals=[r for r in selected if r['service_type']=='rental']
     revenue=sum(r['amount_cents'] or 0 for r in reservations+rentals)
-    return dict(animations=len(past),animations_scheduled=len(animations),
-        animations_upcoming=len(animations)-len(past)-undated,animations_undated=undated,
+    return dict(animations=len(past),animations_scheduled=len(animations)-cancelled-drafts,
+        animations_held=labels.count('Réalisée'),animations_cancelled=cancelled,animations_not_offered=drafts,
+        animations_cancelled_confirmed=sum(snapshot['confirmed'] for _,snapshot in result.values() if snapshot),
+        animations_upcoming=labels.count('Programmée'),animations_undated=undated,
         animation_participants=participants,animation_anonymous=anonymous,
         animation_registered_present=sum(r['registered_present'] for r in observations_by_event),
         animation_historical_present=sum(r['historical_present'] for r in observations_by_event),

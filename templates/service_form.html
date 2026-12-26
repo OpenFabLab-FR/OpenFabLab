@@ -11,13 +11,37 @@
 {% block header_action %}<a class="header-link" href="{{ url_for('admin_services') }}">← Activités</a>{% endblock %}
 
 {% block content %}
+{% if cancellation %}
+<section class="content-heading"><div><h1>{{ service.title }}</h1><p>{{ service.service_date|date_fr }} · {{ service.start_time }}–{{ service.end_time }}</p></div></section>
+{% else %}
 <section class="content-heading"><h1>{% if service %}Modifier l’animation{% else %}Ajouter une animation{% endif %}</h1><p>Programmez l’animation. Les présences se gèrent dans Inscriptions.</p></section>
+{% endif %}
+{% if original %}
+<p class="form-help">{{ _('Report de') }} <a href="{{ url_for('admin_service_form',service_id=original.id) }}">{{ original.title }} · {{ original.service_date|date_fr }}</a></p>
+{% endif %}
 {% if service and admin_access_role=='admin' %}
 <div class="form-actions">
+  {% if cancellation %}
+  <a class="admin-button primary compact" href="{{ url_for('animation_program.notice',key=service.id) }}">{{ _('Préparer un message') }}</a>
+  <a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings',service_id=service.id) }}">{{ _('Inscriptions') }}</a>
+  {% else %}
   <a class="admin-button secondary compact" href="{{ url_for('animation_program.preview',key=service.id) }}">{{ _('Aperçu') }}</a>
+  {% endif %}
   <a class="admin-button secondary compact" href="{{ url_for('animation_program.clone',key=service.id) }}">{{ _('Dupliquer') }}</a>
 </div>
 {% endif %}
+{% if cancellation %}
+<section class="admin-section">
+  <h2>{{ _('Annulée') }}</h2>
+  <p>{{ cancellation.cancelled_at|paris_datetime }} · {{ _('Administrateur') if cancellation.actor == 'admin' else 'MCP' if cancellation.actor.startswith('mcp:') else '—' }}</p>
+  <p>{{ _('À l’annulation : {0}/{1} inscriptions confirmées · {2} en attente', cancellation.confirmed,cancellation.capacity,cancellation.waiting) }}</p>
+  {% if cancellation.reason %}<p class="cancellation-reason"><strong>{{ _('Motif interne') }}</strong> · {{ cancellation.reason }}</p>{% endif %}
+  {% if service.description %}<p>{{ service.description }}</p>{% endif %}
+  {% for report in reports %}
+    <p>{{ _('Report') }} · {% if report.service_id %}<a href="{{ url_for('admin_service_form', service_id=report.service_id) }}">{{ report.service_date|date_fr }}</a>{% else %}<a href="{{ url_for('animation_program.clone',key=service.id) }}">{{ _('Date à définir') }}</a>{% endif %}</p>
+  {% endfor %}
+</section>
+{% else %}
 <form method="post" class="admin-form">
     <input type="hidden" name="service_type" value="animation">
     <section class="form-section"><div class="form-grid animation-details-grid">
@@ -86,7 +110,20 @@
     <div class="form-actions"><button class="admin-button primary" type="submit">{% if service %}Enregistrer les modifications{% else %}Ajouter l’animation{% endif %}</button><a class="admin-button secondary" href="{{ url_for('admin_services') }}">Annuler</a></div>
 </form>
 {% if preparation %}{% include '_animation_preparation.html' %}{% endif %}
-{% if service and admin_access_role == 'admin' %}<details class="service-delete-disclosure"><summary><span aria-hidden="true">⌫</span> Supprimer cette animation</summary><p>Cette action est définitive et retire l’animation des statistiques.</p><form method="post" action="{{ url_for('admin_delete_service',service_id=service.id) }}" class="inline-confirmation-form"><label for="delete-service">Saisissez SUPPRIMER</label><input id="delete-service" name="confirmation" type="text" autocomplete="off" required><button class="admin-button danger" type="submit">Supprimer</button></form></details>{% endif %}
+{% if service and admin_access_role == 'admin' %}
+<details class="form-section settings-disclosure" id="annulation">
+  <summary>{{ _('Annuler cette animation') }}</summary>
+  <form method="post" class="admin-form" action="{{ url_for('animation_program.cancel_occurrence',key=service.id) }}">
+    <input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}">
+    <input type="hidden" name="revision" value="{{ service.updated_at }}">
+    <p>{{ _('Si elle est déjà visible, l’animation restera affichée comme annulée. Les inscriptions, l’attente et les pointages seront conservés. Aucun message ne sera envoyé.') }}</p>
+    <label class="form-field"><span>{{ _('Motif interne (facultatif)') }}</span><textarea rows="2" name="reason" maxlength="500"></textarea></label>
+    <label class="checkbox-field"><input type="checkbox" name="confirm" value="1" required><span>{{ _('Je confirme l’annulation définitive de cette occurrence') }} · {{ service.title }} · {{ service.service_date|date_fr }}</span></label>
+    <div class="form-actions"><button type="submit" class="admin-button danger compact">{{ _('Confirmer l’annulation') }}</button></div>
+  </form>
+</details>
+<details class="service-delete-disclosure"><summary><span aria-hidden="true">⌫</span> Supprimer cette animation</summary><p>Cette action est définitive et retire l’animation des statistiques.</p><form method="post" action="{{ url_for('admin_delete_service',service_id=service.id) }}" class="inline-confirmation-form"><label for="delete-service">Saisissez SUPPRIMER</label><input id="delete-service" name="confirmation" type="text" autocomplete="off" required><button class="admin-button danger" type="submit">Supprimer</button></form></details>{% endif %}
 <script type="application/json" id="existing-slot-capacities">{{ (slot_capacities or [])|tojson }}</script>
 <script src="{{ url_for('static', filename='animation-slots.js') }}" defer></script>
+{% endif %}
 {% endblock %}

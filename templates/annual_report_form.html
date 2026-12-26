@@ -32,6 +32,7 @@
             <article><strong>{{ statistics.service_statistics.animations }}</strong><span>Animations passées</span></article>
             <article><strong>{{ statistics.service_statistics.reservations }}</strong><span>Créneaux réservables</span></article>
         </div>
+        <p class="form-help">{{ _('Réalisée') }} : {{ statistics.service_statistics.animations_held }} · {{ _('Annulée') }} : {{ statistics.service_statistics.animations_cancelled }} · {{ _('Non proposée') }} : {{ statistics.service_statistics.animations_not_offered }}</p>
     </section>
     <section class="admin-section ofl-annual-writing">
         <h2>{{ _('Récit de l’année') }}</h2>

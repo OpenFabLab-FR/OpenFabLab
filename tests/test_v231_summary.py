@@ -85,7 +85,7 @@ class Summary(unittest.TestCase):
                 self.assertEqual(len(links),count)
                 self.assertEqual(sum(depth==0 for depth,_ in links),min(count,3))
                 self.assertEqual('data-overview-bookings-toggle' in page.text,count>3)
-                self.assertIn('30 prochains jours',page.text)
+                self.assertIn('Réservations à venir · 30 jours',page.text)
                 self.assertNotIn('Hors fenêtre',page.text)
         for _,url in links[:3]:
             self.assertEqual(self.client.get(url).status_code,200)
@@ -93,6 +93,25 @@ class Summary(unittest.TestCase):
         self.assertEqual(self.client.get(shortcut).status_code,200)
         with self.db:write_setting(self.db,'module_public_reservations','0')
         self.assertEqual(hrefs(self.client.get('/admin')),[])
+
+    def test_dashboard_headings_keep_distinct_horizons(self):
+        self.animation(2)
+        self.animation(20)
+        self.animation(32)
+        page=self.client.get('/admin')
+        card=page.text.split('data-indicator="calendar"',1)[1].split('</a>',1)[0]
+        self.assertIn('<strong>1</strong>',card)
+        self.assertIn('Animations à venir · 14 jours',card)
+        self.assertEqual(len(VisibleLinks(page.text).booking_links),2)
+        heading=page.text.split('<h2 id="bookings-overview-title">',1)[1].split('</h2>',1)[0]
+        self.assertIn('Réservations à venir · 30 jours',heading)
+        for language, unit in [('en','days'), ('de','Tage'), ('es','días'), ('fi','päivää')]:
+            with self.subTest(language=language):
+                with self.client.session_transaction() as session:
+                    session['admin_language']=language
+                localized=self.client.get('/admin').text
+                self.assertIn('14 '+unit,localized.split('data-indicator="calendar"',1)[1].split('</a>',1)[0])
+                self.assertIn('30 '+unit,localized.split('id="bookings-overview-title"',1)[1].split('</h2>',1)[0])
 
     def test_counts_progress_closed_and_late_slots(self):
         overflow=self.animation(2)

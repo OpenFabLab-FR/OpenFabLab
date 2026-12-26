@@ -5,7 +5,7 @@ import json
 import re
 import secrets
 import time
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session, url_for
 from evolution_routes import require_csrf
 import family_reservations as engine
 import family_model as family
@@ -105,7 +105,9 @@ def register(application,a):
         # release places. Never send network mail inside the HTTP request.
         if (request.method=='POST' and response.status_code<400 and
                 request.path.startswith('/admin/') and session.get('access_role') in ('admin','moderator')
-                and request.blueprint!='accompaniments' and request.endpoint!='admin_animation_preparation'
+                and request.blueprint!='accompaniments'
+                and not getattr(g,'mcp_no_seats_released',False)
+                and request.endpoint not in ('admin_animation_preparation','animation_program.cancel_occurrence')
                 and not (request.endpoint or '').startswith('v211.')
                 and not (request.endpoint=='admin_animation_booking_action' and request.form.get('action') in ('present','absent','unknown'))):
             db=a.get_database()

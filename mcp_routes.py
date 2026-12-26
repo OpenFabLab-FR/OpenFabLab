@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from itsdangerous import BadData, URLSafeTimedSerializer
 from evolution_routes import csrf_token, require_csrf, require_team
 from outbound_actions import transaction
@@ -22,6 +22,7 @@ from openfablab import __version__
 from i18n import native
 import openfablab_mcp as mcp
 import mcp_238
+import mcp_240
 import mcp_briefing
 from runtime_policy import (MANAGEMENT_PROFILE as MANAGEMENT_FILE, management_origin as https_origin,
                             management_parameters, read_management_profile)
@@ -136,6 +137,7 @@ SUPPORT_LINK={'structure_id':ID,'new_structure':schema(SUPPORT_STRUCTURE,('name'
 SUPPORT_REVISION={'id':ID,'revision':ID}
 TOOLS = {
     **mcp_238.definitions(schema,ID,KEY,RESOURCE_ID),
+    **mcp_240.definitions(schema,ID,KEY,RESOURCE_ID),
     'account_requests':('accounts.requests.read','Demandes ou résultat. identified : identité et candidats avec permission nominative distincte.',
         schema({'identified':{'type':'boolean'},'request_id':{'type':'string','pattern':'[a-f0-9]{32}'},'limit':{'type':'integer','minimum':1,'maximum':25}})),
     'account_request_decide':('accounts.requests.decide','Traiter une demande. Créer ou rattacher exige une vérification déjà consignée par un administrateur.',
@@ -236,7 +238,7 @@ TOOLS = {
             'title':{'type':'string','minLength':1,'maxLength':200},'tentative':{'type':'boolean'}},('starts_on','ends_on','title'))},
             ('request_key','resource_id','fields'))),
 }
-READ_TOOLS = mcp_238.READS | {'animations_list','animation_details','animation_prepare','resources_list','resource_details','summary_indicators','summary_tasks',
+READ_TOOLS = mcp_238.READS | mcp_240.READS | {'animations_list','animation_details','animation_prepare','resources_list','resource_details','summary_indicators','summary_tasks',
               'statistics_period','statistics_territorial','calendar_availability','animation_internal_notes','animation_speakers','maintenance_operations',
               'accompaniments_annual_statistics','reservation_overview','technical_status','kiosk_themes_list',
               'support_options','support_structures','support_exchanges','support_projects','support_internal_report','account_requests'}
@@ -657,7 +659,9 @@ def register(app, core):
             require_access(client,scope,db)
             validate(args,spec)
             mcp.touch(db,client,now)
-            if name in mcp_briefing.READS:
+            if name in mcp_240.READS:
+                result=mcp_240.read(db,client,name,args)
+            elif name in mcp_briefing.READS:
                 result=mcp_briefing.read(db,client,name,args,lambda right: authorized(client,right,db))
             elif name in mcp_238.READS:result=mcp_238.read(db,name,args,lambda right: authorized(client,right,db))
             elif name=='animations_list':result=mcp.listing(db,args,client)
@@ -808,7 +812,7 @@ def register(app, core):
         elif method=='tools/list':
             result={'tools':[dict(name=k,description=label,inputSchema=spec,
                       annotations={'readOnlyHint':k in READ_TOOLS,
-                                   'openWorldHint':k in ('animation_publish','animation_unpublish','maintenance_release')})
+                                   'openWorldHint':k in ('animation_publish','animation_unpublish','maintenance_release','animation_cancel')})
                     for k,(scope,label,spec) in TOOLS.items() if authorized(client,scope,db)]}
         elif method=='tools/call':
             name=params.get('name')
@@ -820,7 +824,9 @@ def register(app, core):
                 if name in TOOLS:
                     with transaction(db):
                         mcp.event(db,client['id'],name,error.code)
-                        if (name not in READ_TOOLS and error.code in {'ANIMATION_INVALID','DEPENDENCIES','SOURCE_CHANGED',
+                        preview_only=(TOOLS[name][0] in mcp_240.ACTIONS and
+                                      not (isinstance(params.get('arguments'),dict) and params['arguments'].get('confirm') is True))
+                        if (name not in READ_TOOLS and not preview_only and error.code in {'ANIMATION_INVALID','DEPENDENCIES','SOURCE_CHANGED',
                                 'NOT_FOUND','DUPLICATE','WAITLIST_LIMIT_ONLY','PUBLICATION_DISABLED','SLOT_GEOMETRY'}):
                             scope='animations.duplicate' if name=='animation_duplicate' else TOOLS[name][0]
                             mcp.direct_failure_notice(db,client,scope,params.get('arguments'),int(time.time()))
@@ -910,6 +916,8 @@ def register(app, core):
                                     core['write_setting'](db,f'mcp_approval_{client_id}_{key}',str(int(value)))
                             if request.form.get('approval_238_present')=='1':
                                 for key in mcp_238.APPROVALS:
+                                    if key in mcp_240.APPROVALS and request.form.get('approval_240_present')!='1':
+                                        continue
                                     core['write_setting'](db,f'mcp_approval_{client_id}_{key}',str(int(request.form.get('approve_'+key)=='1')))
                             if request.form.get('approval_accounts_present')=='1':
                                 core['write_setting'](db,f'mcp_approval_{client_id}_accounts',
@@ -999,6 +1007,10 @@ def register(app, core):
                         operation=db.execute('SELECT * FROM mcp_operations WHERE id=? AND submitted IS NOT NULL AND created_at>=?',
                                              (request.form.get('operation',''),cutoff)).fetchone()
                         if not operation:abort(404)
+                        # These individual decisions never free a reservable seat.
+                        # Settling unrelated queues here could change another pending review.
+                        if operation['action'] in mcp_240.ACTIONS:
+                            g.mcp_no_seats_released=True
                         if action=='undo':mcp.undo(db,operation,save,now)
                         elif action=='undo_group':mcp.undo_group(db,operation,save,now)
                         elif action in ('approve','reject'):
@@ -1074,6 +1086,7 @@ def register(app, core):
         return render_template('mcp_history.html',evolution_csrf=csrf_token(),batches=groups,events=events,
             clients=clients,actions=ACTIONS,undo_labels=UNDO_LABELS,options=mcp.RETENTION,client_filter=client,action_filter=action,
             status_filter=status,status_options=STATUS_FILTERS,days=window,labels=LABELS,booking_labels=BOOKING_LABELS,
-            booking_value=booking_label,non_undoable=NON_UNDOABLE,team_actions=mcp_238.ACTIONS)
+            booking_value=booking_label,non_undoable=NON_UNDOABLE,team_actions=mcp_238.ACTIONS,
+            reviewed_actions=mcp_240.ACTIONS,quote_labels=mcp_240.QUOTE_LABELS)
 
     app.register_blueprint(bp)

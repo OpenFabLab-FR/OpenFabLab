@@ -15,6 +15,7 @@ def candidates(db,person):
     found=(row for row in db.execute('''SELECT b.first_name,b.last_name,b.external_uuid,b.service_id,b.status,s.title,s.service_date
         FROM animation_bookings b JOIN fablab_services s ON s.id=b.service_id
         WHERE b.user_id IS NULL AND (b.public_id IS NULL OR b.public_id='' OR b.public_id=?)
+        AND s.id NOT IN (SELECT service_id FROM animation_cancellations)
         AND b.status NOT IN ('cancelled','expired','declined')
         ORDER BY s.service_date DESC,b.external_uuid''',(person['public_id'],))
         if (key(row['first_name']),key(row['last_name']))==names)
@@ -67,7 +68,7 @@ def historical_conflicts(db, booking, person):
     warnings=[]
     if span:
         others=db.execute('''SELECT service_id,slot_uuid FROM animation_bookings
-            WHERE external_uuid<>? AND environment=? AND
+            WHERE external_uuid<>? AND environment=? AND service_id NOT IN (SELECT service_id FROM animation_cancellations) AND
             (user_id=? OR (user_id IS NULL AND public_id=? AND link_status IN ('registered','manual','matched','verified')))
             AND status IN ('confirmed','present','absent','offer_pending','waitlisted')''',
             (booking['external_uuid'],booking['environment'],person['id'],person['public_id']))
@@ -88,6 +89,8 @@ def attach(db,service_id,booking_uuid,user_id,role,consent=False,override_guardi
     if role not in ('admin','moderator') or consent is not True:
         raise ValueError('Confirmez explicitement le rattachement au compte choisi.')
     with transaction(db):
+        from animation_lifecycle import require_active
+        require_active(db,service_id)
         booking=db.execute('SELECT * FROM animation_bookings WHERE external_uuid=? AND service_id=?',(booking_uuid,service_id)).fetchone()
         person=db.execute('SELECT * FROM users WHERE id=? AND active=1',(user_id,)).fetchone()
         if not booking or not person:raise ValueError('Participant ou compte indisponible.')
@@ -130,6 +133,8 @@ def register(application,a):
         role=require_team();db=a.get_database()
         booking=db.execute('SELECT * FROM animation_bookings WHERE service_id=? AND external_uuid=?',(service_id,booking_uuid)).fetchone()
         if not booking:abort(404)
+        from animation_lifecycle import cancellation
+        if cancellation(db,service_id):abort(409)
         selected=None;review=None;errors=[]
         if request.method=='POST':
             require_csrf()

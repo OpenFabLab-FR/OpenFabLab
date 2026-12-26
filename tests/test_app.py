@@ -11,6 +11,7 @@ import zipfile
 from xml.etree import ElementTree
 from unittest import mock
 from datetime import datetime, timedelta, timezone
+from html import unescape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -169,7 +170,7 @@ class OpenFabLabTestCase(unittest.TestCase):
         self.assertNotIn("Placez le QR code au centre du cadre", identification_page)
         self.assertNotIn("Utiliser plutôt la saisie manuelle", identification_page)
         self.assertNotIn(">\n            Ouvrir la caméra\n", identification_page)
-        self.assertIn("Je n'ai pas mon badge ou mon identifiant", identification_page)
+        self.assertIn("Je n'ai pas mon badge ou mon identifiant", unescape(identification_page))
         self.assertIn('aria-label="Identifiant à 4 chiffres"', identification_page)
 
         data_page = self.client.get("/gestion-des-donnees").get_data(as_text=True)
@@ -365,6 +366,7 @@ class OpenFabLabTestCase(unittest.TestCase):
 
     def test_manual_identifier_is_numeric_and_auto_submits_after_four_digits(self):
         page = self.client.get("/identification").get_data(as_text=True)
+        self.assertIn('data-qr-manual hidden', page)
         self.assertIn('inputmode="numeric"', page)
         self.assertIn('pattern="[0-9]{4}"', page)
         self.assertIn('maxlength="4"', page)
@@ -3770,7 +3772,9 @@ class OpenFabLabTestCase(unittest.TestCase):
     def test_moderator_sees_frequency_but_not_exports_or_settings(self):
         self.login_admin("8642")
         dashboard = self.client.get("/admin").get_data(as_text=True)
-        self.assertEqual(dashboard.count('<a class="admin-tab'), 5)
+        self.assertEqual(dashboard.count('<a class="admin-tab'), 6)
+        self.assertIn(">Résumé</a>", dashboard)
+        self.assertIn(">Calendrier</a>", dashboard)
         self.assertIn(">Fréquentation</a>", dashboard)
         self.assertIn(">Usagers</a>", dashboard)
         self.assertIn(">Activités</a>", dashboard)
@@ -3902,6 +3906,7 @@ class OpenFabLabTestCase(unittest.TestCase):
         locked = self.client.get("/identification").get_data(as_text=True)
         self.assertIn("temporairement indisponible", locked)
         self.assertNotIn('data-identifier-form', locked)
+        self.assertNotIn('data-qr-manual', locked)
         denied = self.client.post("/identification", data={"public_id": "1001"}, follow_redirects=True)
         self.assertIn("temporairement indisponible", denied.get_data(as_text=True))
         with self.database() as database:

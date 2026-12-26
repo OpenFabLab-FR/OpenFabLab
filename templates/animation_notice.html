@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Message d’annulation') }} · OpenFabLab{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+{% block header_action %}<a class="header-link" href="{{ url_for('admin_animation_bookings', service_id=service.id) }}">← {{ _('Inscriptions') }}</a>{% endblock %}
+{% block page_scripts %}<script defer src="{{ url_for('static',filename='animation-notice.js') }}"></script>{% endblock %}
+{% block content %}
+<section class="content-heading">
+  <h1>{{ _('Message d’annulation') }}</h1>
+  <p>{{ service.title }} · {{ when }}</p>
+</section>
+{% set subject, body = notice_text(service, structure.name) %}
+<div class="notice-layout" data-notice data-edited="{{ _('Vous avez modifié le texte du report. Conserver votre texte et changer la sélection ? Vérifiez le message avant de le copier.') }}">
+  <section class="admin-section">
+    <h2>{{ _('Brouillon') }}</h2>
+    <p class="form-help">{{ _('Copiez le texte dans votre messagerie. Aucun envoi ni enregistrement automatique.') }}</p>
+    <div class="notice-field">
+      <label for="notice-subject">{{ _('Objet') }}</label>
+      <button type="button" class="admin-button secondary compact" data-copy="notice-subject">{{ _('Copier l’objet') }}</button>
+    </div>
+    <label class="form-field"><input id="notice-subject" autocomplete="off" value="{{ subject }}"></label>
+    <div class="notice-options">
+      <label class="form-field"><span>{{ _('Report') }}</span>
+        <select id="notice-mode">
+          <option value="none">{{ _('Ne pas mentionner de report') }}</option>
+          <option value="later" data-text="{{ _('Nous envisageons un report. La date reste à définir.') }}">{{ _('Date à définir') }}</option>
+          <option value="date" data-text="{{ _('Nouvelle date confirmée : {0}.') }}">{{ _('Nouvelle date confirmée') }}</option>
+        </select>
+      </label>
+      <label class="form-field" id="notice-date-field" hidden><span>{{ _('Date et heure locales') }}</span>
+        <input type="datetime-local" id="notice-date">
+      </label>
+    </div>
+    <div class="notice-field">
+      <label for="notice-body">{{ _('Message') }}</label>
+      <button type="button" class="admin-button secondary compact" data-copy="notice-body">{{ _('Copier le message') }}</button>
+    </div>
+    <label class="form-field"><textarea rows="11" id="notice-body" autocomplete="off"
+      data-no-transfer="{{ _('Une nouvelle inscription sera nécessaire pour participer.') }}">{{ body }}</textarea></label>
+    <p class="form-help" id="notice-feedback" role="status" data-copied="{{ _('Copié') }}" data-manual="{{ _('Texte sélectionné : utilisez la commande Copier.') }}"></p>
+  </section>
+  <section class="admin-section">
+    <h2>{{ _('Destinataires') }} · {{ contacts|length }}</h2>
+    <p class="form-help">{{ _('Une adresse par contact, même pour une famille. Envoyez un message distinct à chaque adresse.') }}</p>
+    {% if missing %}
+    <div class="notice-missing">
+      <strong>{{ _('Sans adresse valide') }} · {{ missing|length }}</strong>
+      {% for first,last in missing %}<div>{{ first }} {{ last }}</div>{% endfor %}
+    </div>
+    {% endif %}
+    {% for row in contacts %}
+    <div class="notice-contact">
+      <div>
+        <strong id="notice-to-{{ loop.index }}">{{ row.address }}</strong>
+        <small>{% if row.confirmed %}<span>{{ _('Confirmées') }} : {{ row.confirmed }}</span>{% endif %}
+        {% if row.waitlisted %}<span>{{ _('En attente') }} : {{ row.waitlisted }}</span>{% endif %}
+        {% if row.offer_pending %}<span>{{ _('Places proposées') }} : {{ row.offer_pending }}</span>{% endif %}</small>
+      </div>
+      <button type="button" class="admin-button secondary compact" data-copy="notice-to-{{ loop.index }}" aria-describedby="notice-to-{{ loop.index }}">{{ _('Copier l’adresse') }}</button>
+    </div>
+    {% else %}<p>{{ _('Aucune adresse à contacter.') }}</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

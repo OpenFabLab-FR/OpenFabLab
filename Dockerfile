@@ -35,13 +35,13 @@ COPY maintenance_planning.py ./
 COPY account_schema.py online_accounts.py online_mail.py online_admin.py ./
 COPY data_collection.py ./
 COPY v224_schema.py v228_schema.py v229_schema.py v232_schema.py v236_schema.py animation_organization.py animation_preparation.py reservation_overview.py activity_metrics.py territory_statistics.py ./
-COPY mcp_224.py mcp_231.py mcp_238.py mcp_briefing.py ./
+COPY mcp_224.py mcp_231.py mcp_238.py mcp_240.py mcp_briefing.py ./
 COPY booking_milestones.py ./
 COPY volunteer_statistics.py ./
 COPY accompaniments_schema.py accompaniments.py accompaniments_reporting.py accompaniments_routes.py ./
 COPY mcp_schema.py openfablab_mcp.py mcp_routes.py ./
 COPY mcp_proxy_operator.py ./
-COPY animation_program.py ./
+COPY animation_program.py animation_lifecycle.py ./
 COPY update_preferences.py ./
 COPY resource_profile.py resource_profile_mcp.py ./
 COPY translations ./translations

@@ -1,5 +1,6 @@
 """Local MCP use cases. SQL is fixed and no personal records are exported."""
 import mcp_238
+import mcp_240
 import hashlib
 import hmac
 import json
@@ -249,6 +250,10 @@ def detail(db, target, client):
     fields = {k:v for k,v in state['animation'].items() if k in ('title','service_date','start_time','end_time','minimum_age','description','information_url','amount_cents')}
     fields.update(id=target, published=bool(state['online'] and state['online']['enabled']))
     fields['pricing']='historical_amount' if fields['amount_cents'] is not None else 'not_managed'
+    from animation_lifecycle import cancellation
+    cancelled=cancellation(db,target)
+    if cancelled:
+        fields['cancelled']=True
     if state['online']:
         fields['reservation']={k:state['online'][k] for k in ONLINE_FIELDS if k!='slot_capacity' or permits(client,'animations.capacity')}
         fields['reservation']['hide_before_opening']=state['hidden']=='1'
@@ -279,6 +284,10 @@ def detail(db, target, client):
         if state['online'] and state['online']['enabled'] and state['online']['environment']=='production' and not slot_mode:
             fields['availability']=mcp_238.overview(db,target)
             fields['available']=fields['availability']['available']
+    if cancelled and 'available' in fields:
+        fields['available']=0
+        for slot in fields.get('slots',()):
+            slot['available']=0
     return fields
 
 
@@ -291,14 +300,15 @@ def listing(db, args, client=None):
     if not 0 <= (last-first).days <= 366:
         raise Refused('DATE_RANGE', 'Choisissez une période de 366 jours maximum.')
     q = fold(args.get('query'))
-    rows = db.execute("""SELECT id,title,description,service_date,start_time,end_time
-        FROM fablab_services WHERE service_type='animation' AND service_date BETWEEN ? AND ?
+    rows = db.execute("""SELECT id,title,description,service_date,start_time,end_time,
+        id IN (SELECT service_id FROM animation_cancellations) AS cancelled FROM fablab_services WHERE service_type='animation' AND service_date BETWEEN ? AND ?
         ORDER BY service_date,start_time,id""",(first.isoformat(),last.isoformat()))
     hits = [r for r in rows if matches(q,r['title'],r['description'])]
     items = []
     offset=args.get('offset',0)
     for r in hits[offset:offset+args.get('limit',25)]:
         item={k:r[k] for k in ('id','title','service_date','start_time','end_time')}
+        if r['cancelled']:item['cancelled']=True
         if q:
             item['match']='title' if matches(q,r['title']) else 'description'
         if permits(client,'animations.capacity'):
@@ -417,6 +427,9 @@ def harmless_waitlist_limit(action, state, changes):
 
 
 def check_animation_change(db, action, state, target, changes):
+    from animation_lifecycle import cancellation
+    if target and cancellation(db,target):
+        raise Refused('CANCELLED','Cette animation est annulée.')
     if action in VISIBILITY_ACTIONS:
         published=bool(state and state['online'] and state['online']['enabled'])
         if published==(action=='animations.publish'):
@@ -496,9 +509,13 @@ def apply_operation(db, operation, save, parser, now):
         client=db.execute('SELECT * FROM mcp_clients WHERE id=? AND revoked_at IS NULL',(operation['client_id'],)).fetchone()
         if not all(permits(client,k) for k in (action,*mcp_238.REQUIRES.get(action,()))):
             raise Refused('PERMISSION','Droits insuffisants.')
-        if dump(mcp_238.checked(db,action,target,data['fields']))!=operation['before_state']:
+        def check(execute=False):
+            if action in mcp_240.ACTIONS:
+                return mcp_240.checked(db,client,action,target,data['fields'],save,parser,execute)
+            return mcp_238.checked(db,action,target,data['fields'],execute)
+        if dump(check())!=operation['before_state']:
             raise Refused('SOURCE_CHANGED','La sélection a changé. Vérifiez à nouveau les données.')
-        after=mcp_238.checked(db,action,target,data['fields'],True)
+        after=check(True)
         db.execute("UPDATE mcp_operations SET status='applied',after_state=?,decided_at=? WHERE id=?",
                    (dump(after),now,operation['id']))
         event(db,operation['client_id'],action,'applied',operation['id'],now)
@@ -583,6 +600,12 @@ def submit(db, client, action, args, save, parser, now):
     extended=action in (*PRIVATE,*MAINTENANCE,*PROFILES)
     target=args.get('resource_id' if is_resource else 'animation_id')
     data=dict(target=target,fields=args.get('fields',{}))
+    if action in mcp_240.ACTIONS:
+        mcp_240.guard(db,client,action,data['fields'])
+        if args.get('confirm') and 'revision' not in args:
+            raise Refused('INTENT','Vérifiez d’abord l’aperçu de cette opération.')
+        if 'revision' in args:
+            data['revision']=args['revision']
     if adapter:mcp_231.restrictions(client,action,data['fields'])
     group=args.get('group_key','')
     label=args.get('group_label','').strip()
@@ -604,7 +627,22 @@ def submit(db, client, action, args, save, parser, now):
             if previous and previous!=label:
                 raise Refused('GROUP_LABEL','Cet identifiant est déjà associé à un autre intitulé de groupe.')
     overlaps=[]
-    if action in mcp_238.ACTIONS:
+    if action in mcp_240.ACTIONS:
+        state=mcp_240.checked(db,client,action,target,data['fields'],save,parser)
+        if action==mcp_240.REPORT and data['fields']['mode']=='dated':
+            # Exercise the actual form and slot validation without creating a draft.
+            db.execute('SAVEPOINT validate_report')
+            try:mcp_240.checked(db,client,action,target,data['fields'],save,parser,True)
+            finally:
+                db.execute('ROLLBACK TO validate_report')
+                db.execute('RELEASE validate_report')
+        requires=approval_settings(db,client)[mcp_240.ACTIONS[action]]
+        preview=mcp_240.preview(db,client,action,args,state,requires)
+        if preview is not None:
+            event(db,client['id'],action,'preview',now=now)
+            return preview
+        overlaps=state.get('overlaps',[])
+    elif action in mcp_238.ACTIONS:
         state=mcp_238.checked(db,action,target,data['fields'])
         if approval_settings(db,client)[mcp_238.ACTIONS[action]]:
             db.execute('SAVEPOINT validate_team')

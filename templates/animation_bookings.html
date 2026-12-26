@@ -1,17 +1,22 @@
 {% extends "base.html" %}
 {% from '_statistics_226.html' import number, rate, stage, facts_rows %}
 {% block title %}Inscriptions · {{ service.title }} · OpenFabLab{% endblock %}
-{% block body_class %}admin-page services-page{% endblock %}
+ {% block body_class %}admin-page services-page{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}">{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('admin_services') }}">← Activités</a>{% endblock %}
 {% block content %}
 <section class="content-heading"><div><h1>Inscriptions</h1><p>{{ service.title }} · {{ service.service_date|date_fr }} · {{ service.start_time }}–{{ service.end_time }}</p></div></section>
 {% include "_admin_nav.html" %}
 {% set p=attendance_summary %}
-<section class="admin-section"><div class="section-heading reservation-summary-heading"><div><h2>Suivi de l’animation</h2>{{ stage(p) }}</div>
-<div class="form-actions reservation-export-actions">{% if admin_access_role == 'admin' %}<a class="admin-button secondary compact" href="{{ url_for('admin_service_form', service_id=service.id) }}">Modifier</a>{% endif %}<a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings_csv', service_id=service.id) }}">Exporter les inscriptions CSV</a><a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings_pdf', service_id=service.id) }}">Exporter les inscriptions PDF</a></div></div>
+<section class="admin-section"><div class="section-heading reservation-summary-heading"><div><h2>Suivi de l’animation</h2>{% if cancelled %}<span class="status-badge">{{ _('Annulée') }}</span>{% else %}{{ stage(p) }}{% endif %}</div>
+<div class="form-actions reservation-export-actions">{% if admin_access_role == 'admin' %}<a class="admin-button secondary compact" href="{{ url_for('admin_service_form', service_id=service.id) }}">{{ _('Historique') if cancelled else _('Modifier') }}</a>{% endif %}<a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings_csv', service_id=service.id) }}">Exporter les inscriptions CSV</a><a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings_pdf', service_id=service.id) }}">Exporter les inscriptions PDF</a></div></div>
 <p><small>Cet export contient des données personnelles : conservez-le uniquement pour l’organisation de l’animation.</small></p>
 
+{% if cancelled %}
+<p>{{ _('À l’annulation : {0}/{1} inscriptions confirmées · {2} en attente',cancelled.confirmed,cancelled.capacity,cancelled.waiting) }}</p>
+<p>{{ _('Présents au total : {0}',p.actual) }} · {{ _('dont {0} non inscrits',p.anonymous) }}</p>
+{% if admin_access_role == 'admin' %}<div class="form-actions"><a class="admin-button primary compact" href="{{ url_for('animation_program.notice',key=service.id) }}">{{ _('Préparer un message') }}</a></div>{% endif %}
+{% else %}
 {% if p.stage in ('ended','ongoing') %}
 <div class="ofl-stat-metrics" aria-label="Participation réelle">
 {% for label,value in [('Capacité',number(p.capacity)),('Présents au total',number(p.actual)),('Places inoccupées',number(p.unoccupied)),('Occupation réelle',rate(p.occupation))] %}
@@ -34,6 +39,7 @@
 {% if reservation_state %}<p class="form-help">{{ _('État des inscriptions') }} : <strong>{{ _(reservation_state) }}</strong></p>{% endif %}
 {% for offer in active_offers %}<p class="booking-offer-info"><strong>{{ offer.count }} {{ 'place temporairement proposée' if offer.count == 1 else 'places temporairement proposées' }}</strong>{% if offer.expires %}, réponse attendue avant {{ offer.expires|paris_datetime }}{% endif %} · {{ 'incluse' if offer.count == 1 else 'incluses' }} dans les places occupées.</p>{% endfor %}
 {% if booking_config and booking_config.booking_mode == 'slots' %}<details><summary>Créneaux de l’animation</summary><div class="animation-slot-summary">{% for slot in slots %}<article><strong>{{ slot.label }}</strong><span>{{ slot.occupied }}/{{ slot.capacity }} réservé{% if slot.occupied != 1 %}s{% endif %}</span>{% if slot.waiting > 0 %}<small>{{ slot.waiting }} en attente</small>{% endif %}</article>{% endfor %}</div></details>{% endif %}
+{% endif %}
 </section>
 {% for section in booking_sections %}
 {% if section.count or section.key == 'confirmed' %}
@@ -54,17 +60,20 @@
 <div class="booking-statuses"><span class="booking-status">{{ {'confirmed':'Confirmée','offer_pending':'Place proposée','waitlisted':'Liste d’attente','cancelled':'Annulée','declined':'Refusée','expired':'Expirée'}.get(reservation_status,reservation_status) }}</span>
 {% if booking.exceptional and reservation_status=='confirmed' %}<span class="booking-status">{{ _('Inscription exceptionnelle') }}</span>{% endif %}
 {% if reservation_status=='confirmed' %}<span class="presence-badge presence-{{ 'present' if presence is sameas true else 'absent' if presence is sameas false else 'unknown' }}">{{ 'Présent' if presence is sameas true else 'Absent' if presence is sameas false else 'Présence à renseigner' }}</span>{% endif %}
-{% if booking.offer_expires_at %}<small>Réponse avant {{ booking.offer_expires_at|paris_datetime }}</small>{% endif %}</div>
-{% if reservation_status == 'confirmed' %}<form method="post" action="{{ url_for('admin_animation_booking_action',service_id=service.id,booking_uuid=booking.external_uuid) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+{% if not cancelled and booking.offer_expires_at %}<small>Réponse avant {{ booking.offer_expires_at|paris_datetime }}</small>{% endif %}</div>
+{% if not cancelled and reservation_status == 'confirmed' %}<form method="post" action="{{ url_for('admin_animation_booking_action',service_id=service.id,booking_uuid=booking.external_uuid) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <div class="attendance-status-group" role="group" aria-label="Présence de {{ booking.first_name }} {{ booking.last_name }}">{% for value,label,selected in [('present','Présent',presence is sameas true),('absent','Absent',presence is sameas false),('unknown','À confirmer',presence is none)] %}<button class="table-action attendance-status" name="action" value="{{ value }}" type="submit" aria-pressed="{{ 'true' if selected else 'false' }}">{% if selected %}<span aria-hidden="true">✓ </span>{% endif %}{{ label }}</button>{% endfor %}</div>
 {% if booking.attendance_origin %}<small>{{ 'Automatique via la borne' if booking.attendance_origin=='kiosk' else 'Validation manuelle' }}</small>{% endif %}</form>{% endif %}</div>
+{% if not cancelled %}
 {% if booking.external_uuid in pending_confirmations %}<p class="form-help" role="status">Confirmation en attente de synchronisation</p>{% elif confirmation_errors.get(booking.external_uuid) %}<p class="reservation-action-error" role="alert">{{ confirmation_errors[booking.external_uuid] }}</p>{% endif %}
 {% include '_booking_details.html' %}
+{% endif %}
 </article>{% endfor %}</div>
 {% else %}<p class="form-help">Aucun participant dans ce groupe.</p>{% endfor %}
 {% if section.closed %}</details>{% else %}</section>{% endif %}
 {% endif %}
 {% endfor %}
+{% if not cancelled %}
 <section class="admin-section"><h2>Participants non inscrits</h2><p class="form-help">{{ attendance_summary.anonymous }} participant{% if attendance_summary.anonymous != 1 %}s{% endif %} anonyme{% if attendance_summary.anonymous != 1 %}s{% endif %} comptabilisé{% if attendance_summary.anonymous != 1 %}s{% endif %} · sans réservation ni passage à la borne.</p><details><summary>{{ 'Corriger les participants non inscrits' if attendance_summary.anonymous else 'Ajouter un participant non inscrit' }}</summary><form method="post" action="{{ url_for('v211.walkins',service_id=service.id) }}" class="attendance-walkins-form"><input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><label class="form-field"><span>Nombre de participants anonymes</span><input name="quantity" type="number" min="0" max="100000" value="{{ attendance_summary.anonymous or 1 }}" required><small>Total pour cette animation. Zéro supprime ce comptage.</small></label><button class="admin-button secondary compact">Enregistrer le total</button></form></details></section>
 {% if booking_config and modules.public_reservations %}<section class="admin-section"><h2>Ajouter des participants</h2><p>Sélectionnez les comptes des personnes qui participeront. Un membre non autonome doit être inscrit avec un responsable rattaché. Tout le groupe est confirmé ou placé en attente.</p>
 <form method="post" action="{{ url_for('admin_animation_booking_walkin',service_id=service.id) }}" class="admin-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -77,4 +86,5 @@
 <button class="admin-button primary" type="submit">Inscrire les personnes sélectionnées</button></form></section>{% endif %}
 {% if tablet_requests %}<section class="admin-section"><h2>Demandes depuis la borne</h2><p>Les demandes en attente ne sont pas des places confirmées. Une réponse perdue impose une vérification de l’inscription WordPress avant tout nouvel envoi.</p><div class="evolution-cards">{% for item in tablet_requests %}<article class="authorization-card"><h3>{{ item.payload.request.first_name }} {{ item.payload.request.last_name }}</h3><p>{{ item.state_label }} · {{ item.created_at|paris_datetime }}</p>{% if item.last_error %}<p>{{ item.last_error }}</p>{% endif %}{% if item.payload.state=='pending' %}<form method="post" action="{{ url_for('tablet_reservations.cancel_request',service_id=service.id,key=item.entity_key) }}"><input type="hidden" name="evolution_csrf" value="{{ evolution_csrf }}"><button class="admin-button secondary compact">Annuler la demande non transmise</button></form>{% endif %}</article>{% endfor %}</div></section>{% endif %}
 <script src="{{ url_for('static',filename='participant-picker.js') }}" defer></script>
+{% endif %}
 {% endblock %}

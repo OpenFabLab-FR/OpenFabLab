@@ -678,6 +678,9 @@ def _dispatch(db,data,env,secret,request_key,now):
             raise ValueError('Ce calendrier n’est pas disponible depuis votre espace.')
         row=db.execute('SELECT service_id,slot_uuid,status FROM animation_bookings WHERE external_uuid=? AND environment=?'
                        ' AND status=? AND user_id IN ('+allowed+')',(booking,env,'confirmed',*ids)).fetchone()
+        if row:
+            from animation_lifecycle import require_active
+            require_active(db,row['service_id'])
         if not row:raise ValueError('Ce calendrier n’est pas disponible depuis votre espace.')
         return {'ics':b64encode(ics(event(db,row))).decode('ascii')}
     if op=='overview':
@@ -689,7 +692,8 @@ def _dispatch(db,data,env,secret,request_key,now):
             JOIN users p ON p.id=b.user_id
             LEFT JOIN family_booking_groups g ON g.group_uuid=b.group_uuid
             LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid AND sl.service_id=s.id
-            WHERE b.environment=? AND (b.user_id IN ('''+allowed+''') OR
+            WHERE s.id NOT IN (SELECT service_id FROM animation_cancellations)
+                AND b.environment=? AND (b.user_id IN ('''+allowed+''') OR
                 (g.owner_id=? AND b.user_id IN ('''+adult_placeholders+''')))
             ORDER BY s.service_date DESC,b.created_at DESC LIMIT 100''',(env,*ids,owner,*delegated)).fetchall()
         local_date=family.local_day(db).isoformat()

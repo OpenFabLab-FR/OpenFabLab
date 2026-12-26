@@ -1,12 +1,12 @@
 # Sauvegarder et restaurer OpenFabLab
 
-## 2.39 : quelle copie utiliser ?
+## 2.40 : quelle copie utiliser ?
 
 - **SQLite** : instantané des données métier et des réglages dans la base.
   Il ne comprend pas les fichiers persistants associés à l’installation.
 - **Sauvegarde complète privée** : base et fichiers persistants, à
   compléter par le runtime et les réglages du serveur pour une reprise
-  complète. De 2.38 à 2.39, l’OTA vérifie ses copies PRE et POST au schéma 35.
+  complète. De 2.39 à 2.40, PRE doit être en SQLite 35 et POST en SQLite 36. Ne jamais ouvrir la 36 en 2.39.
 - **Copie privée pour test** : intégrations neutralisées et clé de session
   renouvelée. Les données restent nominatives ; ne la publiez pas et ne la
   restaurez que sur une instance isolée.
@@ -14,7 +14,7 @@
   via l’[outil autonome hors service](diagnostic-2.30.md). Il ne contient pas
   de base et ne permet pas de restaurer un serveur.
 
-Même si le schéma ne change pas, ne restaurez pas la PRE sans avoir
+Ne restaurez pas la PRE sans avoir
 préservé et évalué les écritures postérieures à la réouverture.
 
 À partir de la 2.31, les thèmes importés se trouvent dans `kiosk-themes/` dans le stockage persistant. Une sauvegarde complète, une copie privée pour test et une PRE/POST de l’agent doivent inclure ce dossier. Le ZIP d’un thème ne contient que son habillage ; un export SQLite ne contient pas les ressources graphiques. Une copie privée pour test n’est pas anonymisée.

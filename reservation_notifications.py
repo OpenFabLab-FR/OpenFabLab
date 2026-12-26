@@ -287,6 +287,11 @@ def capture_mcp_result(db,operation,kind,data):
 
 # Public wording only. Never interpolate operation fields, titles or private results.
 MCP_FUNCTION_LABELS = {
+    "animation_cancel": "Annulation de séance",
+    "animation_reschedule": "Report de séance",
+    "loan_return": "Retour de matériel",
+    "billing_payment_record": "Encaissement",
+    "billing_quote_status": "Statut de devis",
     "presence_record": "Pointage",
     "visitor_add": "Visiteurs anonymes",
     "visitor_record_past": "Passages rétroactifs",

@@ -38,7 +38,7 @@ final class OpenFabLab_Public {
                             || !self::instant($item['public_until']??null) || strtotime($item['public_until'])-strtotime($item['end'])!==86400
                             || !self::instant($item['close_at']??null) || strtotime($item['close_at'])>strtotime($item['start'])
                             || !is_string($item['signup_open_at']??null) || ($item['signup_open_at']!=='' && !self::instant($item['signup_open_at']))
-                            || !in_array($item['availability_state']??null,['available','waiting','waiting_full','full','not_open','closed','ended'],true)) { return false; }
+                            || !in_array($item['availability_state']??null,['cancelled','available','waiting','waiting_full','full','not_open','closed','ended'],true)) { return false; }
                         $url=$item['information_url']??'';
                         if (!is_string($url) || ($url!=='' && !self::public_url($url))) { return false; }
                         if (isset($item['description']) && (!is_string($item['description']) || strlen($item['description'])>40000)) { return false; }

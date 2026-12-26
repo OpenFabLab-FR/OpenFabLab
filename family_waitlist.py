@@ -194,7 +194,7 @@ def create_group(db, group, owner_id, service_id, slot, environment, status, det
 
 def adopt_candidates(db):
     """Resume earlier local 2.8 requests only. Never reinterpret 2.7 history."""
-    rows=db.execute('SELECT r.*,b.service_id,b.slot_uuid,b.environment,b.status FROM family_booking_requests r JOIN animation_bookings b USING(group_uuid) LEFT JOIN family_booking_groups g USING(group_uuid) WHERE g.group_uuid IS NULL AND b.source LIKE ? GROUP BY r.group_uuid ORDER BY r.created_at,r.rowid',('family_%',)).fetchall()
+    rows=db.execute('SELECT r.*,b.service_id,b.slot_uuid,b.environment,b.status FROM family_booking_requests r JOIN animation_bookings b USING(group_uuid) LEFT JOIN family_booking_groups g USING(group_uuid) WHERE g.group_uuid IS NULL AND b.service_id NOT IN (SELECT service_id FROM animation_cancellations) AND b.source LIKE ? GROUP BY r.group_uuid ORDER BY r.created_at,r.rowid',('family_%',)).fetchall()
     for row in rows:
         details=contact(db,row['owner_id']) if row['owner_id'] else None
         states={r[0] for r in db.execute("SELECT status FROM animation_bookings WHERE group_uuid=? AND status NOT IN('cancelled','expired','declined')",(row['group_uuid'],))}
@@ -206,9 +206,11 @@ def adopt_candidates(db):
 
 def transition(db, group, status, actor, now=None, notify=True, discord_notice=None):
     now=now or utcnow()
-    current=db.execute('SELECT status FROM family_booking_groups WHERE group_uuid=?',(group,)).fetchone()
+    current=db.execute('SELECT status,service_id FROM family_booking_groups WHERE group_uuid=?',(group,)).fetchone()
     if not current or current['status']==status:
         return
+    from animation_lifecycle import require_active
+    require_active(db,current['service_id'])
     before=_active(db,group)
     db.execute('UPDATE family_booking_groups SET status=?,updated_at=?,revision=revision+1 WHERE group_uuid=?',(status,now.isoformat(),group))
     db.execute("UPDATE animation_bookings SET status=?,updated_at=?,is_present=CASE WHEN ? IN('cancelled','expired','declined') THEN 0 ELSE is_present END WHERE group_uuid=? AND status NOT IN('cancelled','expired','declined')",(status,now.isoformat(),status,group))
@@ -243,14 +245,14 @@ def settle(db, now=None):
     from family_reservations import effective_service, validate_group
     from reservations_sync import booking_capacity_used
     now=now or utcnow()
-    for group in db.execute("SELECT * FROM family_booking_groups WHERE status='offer_pending' AND offer_expires_at<=?",(now.isoformat(),)).fetchall():
+    for group in db.execute("SELECT * FROM family_booking_groups WHERE status='offer_pending' AND service_id NOT IN (SELECT service_id FROM animation_cancellations) AND offer_expires_at<=?",(now.isoformat(),)).fetchall():
         transition(db,group['group_uuid'],'expired','expiration',now)
     # A lost guardian cannot leave an invalid offer consuming a place, nor
     # silently cancel a child already confirmed. Keep the case for the team.
     from reservation_notifications import queue
     for group in db.execute('''SELECT DISTINCT g.* FROM family_booking_groups g JOIN animation_bookings b USING(group_uuid)
         JOIN family_booking_companions c ON c.child_booking_uuid=b.external_uuid
-        WHERE g.status IN ('confirmed','offer_pending','waitlisted')''').fetchall():
+        WHERE g.service_id NOT IN (SELECT service_id FROM animation_cancellations) AND g.status IN ('confirmed','offer_pending','waitlisted')''').fetchall():
         rows=_active(db,group['group_uuid'])
         if not rows:continue
         try:
@@ -264,7 +266,7 @@ def settle(db, now=None):
                 SELECT ?,'guardian_review','system',? WHERE NOT EXISTS(SELECT 1 FROM family_booking_history
                 WHERE group_uuid=? AND status='guardian_review')''',(group['group_uuid'],now.isoformat(),group['group_uuid']))
             queue(db,'guardian-review/'+group['group_uuid'],'link_review',group['service_id'],group['environment'])
-    for group in db.execute("SELECT g.* FROM family_booking_groups g WHERE g.status='waitlisted' ORDER BY g.created_at,g.rowid").fetchall():
+    for group in db.execute("SELECT g.* FROM family_booking_groups g WHERE g.status='waitlisted' AND g.service_id NOT IN (SELECT service_id FROM animation_cancellations) ORDER BY g.created_at,g.rowid").fetchall():
         rows=_active(db,group['group_uuid'])
         if not rows:
             continue
@@ -316,6 +318,8 @@ def lookup(db, token):
     row=db.execute('SELECT * FROM family_booking_groups WHERE manage_token_hash=? OR offer_token_hash=?',(digest(token),digest(token))).fetchone()
     if not row:
         raise ValueError('Ce lien de réservation est invalide ou indisponible.')
+    from animation_lifecycle import require_active
+    require_active(db, row['service_id'])
     return dict(row)
 
 
@@ -342,6 +346,8 @@ def _respond(db,action,now,*,token=None,group_ref=None):
         else:
             group=db.execute('SELECT * FROM family_booking_groups WHERE group_uuid=? AND owner_id=? AND environment=?',group_ref).fetchone()
             if not group:raise ValueError('Réservation indisponible.')
+        from animation_lifecycle import require_active
+        require_active(db, group['service_id'])
         if action in ('accept','decline'):
             if group_ref is None and group['offer_token_hash']!=digest(token):
                 raise ValueError('Utilisez le lien de proposition reçu par e-mail.')
@@ -404,7 +410,7 @@ def deliver(db, database_path, sender=None, now=None, base_url=None):
     with db:
         db.execute("UPDATE family_booking_emails SET state='pending' WHERE state='sending' AND claimed_at<?",((now-timedelta(minutes=10)).isoformat(),))
     sent=0
-    for item in db.execute("SELECT e.message_uuid FROM family_booking_emails e JOIN family_booking_groups g USING(group_uuid) WHERE e.state='pending' AND (e.next_attempt_at IS NULL OR e.next_attempt_at<=?) AND (? OR g.environment='production') ORDER BY e.created_at,e.rowid LIMIT 30",(now.isoformat(),sender is not None)).fetchall():
+    for item in db.execute("SELECT e.message_uuid FROM family_booking_emails e JOIN family_booking_groups g USING(group_uuid) WHERE e.state='pending' AND g.service_id NOT IN (SELECT service_id FROM animation_cancellations) AND (e.next_attempt_at IS NULL OR e.next_attempt_at<=?) AND (? OR g.environment='production') ORDER BY e.created_at,e.rowid LIMIT 30",(now.isoformat(),sender is not None)).fetchall():
         db.execute('BEGIN IMMEDIATE')
         claimed=db.execute("UPDATE family_booking_emails SET state='sending',claimed_at=?,attempts=attempts+1 WHERE message_uuid=? AND state='pending'",(now.isoformat(),item[0]))
         row=db.execute('SELECT e.*,g.environment FROM family_booking_emails e JOIN family_booking_groups g USING(group_uuid) WHERE message_uuid=?',(item[0],)).fetchone();db.commit()

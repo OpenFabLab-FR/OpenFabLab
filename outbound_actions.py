@@ -76,14 +76,15 @@ def action_interval(value):
         return 10
 
 
-def public_catalogue(db, environment, include_information=False,include_limits=False,include_publication=False,current=None):
+def public_catalogue(db, environment, include_information=False,include_limits=False,include_publication=False,current=None,include_cancelled=False):
     import family_model as family
     from tablet_reservations import local_catalogue
     if environment not in ENVIRONMENTS: raise ValueError('Environnement invalide.')
     keys = ('service_id','title','description','date','hours','minimum_age',
             'booking_mode','slots','available','waitlist_enabled')
     result=[]
-    for item in local_catalogue(db, lambda _db,k,default='':family.setting(_db,k,default), current=current,environment=environment,include_closed=include_limits,include_hidden=include_publication):
+    for item in local_catalogue(db, lambda _db,k,default='':family.setting(_db,k,default), current=current,environment=environment,include_closed=include_limits,include_hidden=include_publication,
+                                include_cancelled=include_cancelled and include_limits and include_publication):
         if item['ended'] and not include_publication:continue
         public={k:item[k] for k in keys}
         # Optional descriptions are NULL in SQLite. The signed WordPress

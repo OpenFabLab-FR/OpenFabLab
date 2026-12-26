@@ -180,6 +180,12 @@ final class OpenFabLab_Relay {
                 $open=$p['signup_open_at']!=='' ? strtotime($p['signup_open_at']) : 0;
                 $end=strtotime($p['ends_at']);
                 if ($now>=strtotime($p['public_until']) || ($p['hide_before_opening'] && $open && $now<$open)) { continue; }
+                // A cached cancellation is terminal, even across opening and closing times.
+                if (($item['availability_state']??'')==='cancelled') {
+                    unset($item['publication']);
+                    $visible[]=$item;
+                    continue;
+                }
                 $snapshot=function($entry,$start) use ($item,$p,$now,$open) {
                     if ($open && $now<$open) { return 'not_open'; }
                     if ($now>=strtotime($start)-$p['close_minutes']*60) { return 'closed'; }
@@ -265,7 +271,7 @@ final class OpenFabLab_Relay {
         $present=array_intersect(array_keys($item),$fields);
         if (!$present) { return true; } // Explicit backwards-compatible catalogue.
         if (count($present)!==3 || !is_string($item['availability_state'])
-            || !in_array($item['availability_state'],['available','waiting','waiting_full','full','not_open','closed','unpublished','ended'],true)
+            || !in_array($item['availability_state'],['available','waiting','waiting_full','full','not_open','closed','unpublished','ended','cancelled'],true)
             || !is_int($item['waiting']) || $item['waiting']<0 || $item['waiting']>10000000
             || (!is_null($item['waiting_limit']) && (!is_int($item['waiting_limit']) || $item['waiting_limit']<0 || $item['waiting_limit']>10000000))) { return false; }
         return true; // Shape only: WordPress never decides capacity or admission.
@@ -281,6 +287,10 @@ final class OpenFabLab_Relay {
             foreach ($items as $item) {
                 if (!is_array($item) || array_diff(array_keys($item),$allowed) || array_diff($required,array_keys($item))) { return self::error('Catalogue invalide.',400); }
                 if (!self::valid_availability($item)) { return self::error('Disponibilité du catalogue invalide.',400); }
+                if (($item['availability_state']??'')==='cancelled' &&
+                    (!isset($item['publication']) || $item['slots']!==[] || $item['available']!==0 || $item['waitlist_enabled']!==false)) {
+                    return self::error('Annulation invalide.',400);
+                }
                 if (isset($item['publication'])) {
                     $p=$item['publication'];
                     $fields=['starts_at','ends_at','signup_open_at','signup_open_label','public_until','hide_before_opening','close_minutes'];

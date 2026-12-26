@@ -19,6 +19,18 @@
 {% include "_admin_nav.html" %}
 {% include '_evolution_nav.html' %}
 
+{% if pending_reports and admin_access_role == 'admin' %}
+<section class="admin-section">
+    <h2>{{ _('Reports à programmer') }}</h2>
+    {% for item in pending_reports %}
+    <div class="section-heading postponed-animation">
+        <div><strong>{{ item.title }}</strong>
+        <p>{{ _('Non proposée') }} · {{ _('Date à définir') }} · {{ _('Report de') }} <a href="{{ url_for('admin_service_form',service_id=item.id) }}">{{ item.service_date|date_fr }}</a></p></div>
+        <a class="admin-button secondary compact" href="{{ url_for('animation_program.clone',key=item.id) }}">{{ _('Choisir une date') }}</a>
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
 <section class="admin-section">
     <form class="service-filters" method="get" action="{{ url_for('admin_services') }}">
         <label>
@@ -43,10 +55,12 @@
                 {% endfor %}
             </select>
         </label>
-        <button class="admin-button primary compact" type="submit">Filtrer</button>
-        {% if search or selected_type or selected_year %}
-            <a class="admin-button secondary compact" href="{{ url_for('admin_services') }}">Effacer</a>
-        {% endif %}
+        <div class="activity-filter-actions">
+            <button class="admin-button primary compact" type="submit">Filtrer</button>
+            {% if search or selected_type or selected_year %}
+                <a class="admin-button secondary compact" href="{{ url_for('admin_services') }}">Effacer</a>
+            {% endif %}
+        </div>
     </form>
 </section>
 
@@ -58,7 +72,7 @@
         </div>
     </div>
     <div class="table-scroll">
-        <table class="services-table">
+        <table class="services-table activity-history">
             <thead>
                 <tr>
                     <th>Date et horaire</th>
@@ -78,12 +92,16 @@
                                 {% if service.service_type == 'animation' %}Animation{% elif service.service_type == 'reservation' %}Créneau réservable{% else %}Location{% endif %}
                             </span>
                         </td>
-                        <td data-label="Animation ou réservation"><strong>{{ service.title }}</strong></td>
+                        <td data-label="Animation ou réservation"><strong>{{ service.title }}</strong>
+                            {% if service.frozen_confirmed is not none %}<br><span class="status-badge">{{ _('Annulée') }}</span>{% endif %}
+                            {% if service.original_id and admin_access_role == 'admin' %}<br><a class="table-action" href="{{ url_for('admin_service_form',service_id=service.original_id) }}">{{ _('Voir l’original') }}</a>{% endif %}</td>
                         <td data-label="Structure / facture">
                             {% if service.service_type == 'animation' %}—{% else %}{{ service.client_name }}{% if admin_access_role == 'admin' %}<br><small>{{ service.invoice_reference }}</small>{% endif %}{% endif %}
                         </td>
                         <td data-label="Participants">
-                            {% if service.service_type == 'animation' %}{% if service.booking_mode == 'slots' %}{{ service.slot_count }} {{ _('créneau' if service.slot_count == 1 else 'créneaux') }}{% else %}{{ service.expected_participants }} {{ _('place' if service.expected_participants == 1 else 'places') }}{% endif %} / {{ _('{0} inscrit' if service.registered_count == 1 else '{0} inscrits', service.registered_count) }} / {{ _('{0} présent' if service.actual_participants == 1 else '{0} présents', service.actual_participants or 0) }}{% if service.waiting_count > 0 %}<br><small>{{ service.waiting_count }} en attente</small>{% endif %}
+                            {% if service.frozen_confirmed is not none %}
+                                {{ _('À l’annulation : {0}/{1} inscriptions confirmées · {2} en attente',service.frozen_confirmed,service.frozen_capacity,service.frozen_waiting) }}
+                            {% elif service.service_type == 'animation' %}{% if service.booking_mode == 'slots' %}{{ service.slot_count }} {{ _('créneau' if service.slot_count == 1 else 'créneaux') }}{% else %}{{ service.expected_participants }} {{ _('place' if service.expected_participants == 1 else 'places') }}{% endif %} / {{ _('{0} inscrit' if service.registered_count == 1 else '{0} inscrits', service.registered_count) }} / {{ _('{0} présent' if service.actual_participants == 1 else '{0} présents', service.actual_participants or 0) }}{% if service.waiting_count > 0 %}<br><small>{{ service.waiting_count }} en attente</small>{% endif %}
                             {% elif service.service_type == 'reservation' %}{{ service.participants }}
                             {% else %}—{% endif %}
                         </td>
@@ -95,10 +113,10 @@
                             {% if service.billing_record_id %}
                                 <a class="table-action" href="{{ url_for('admin_billing_detail', record_id=service.billing_record_id) }}">Voir la facturation</a>
                             {% else %}
-                                <a class="table-action" href="{{ url_for('admin_service_form', service_id=service.id) }}">Modifier</a>
+                                <a class="table-action" href="{{ url_for('admin_service_form', service_id=service.id) }}">{{ _('Historique') if service.frozen_confirmed is not none else _('Modifier') }}</a>
                             {% endif %}
                             {% endif %}
-                            <a class="table-action" href="{{ url_for('admin_service_calendar', service_id=service.id) }}">Calendrier Apple / Outlook</a>
+                            {% if service.frozen_confirmed is none %}<a class="table-action" href="{{ url_for('admin_service_calendar', service_id=service.id) }}">Calendrier Apple / Outlook</a>{% endif %}
                             </div>
                         </td>
                     </tr>

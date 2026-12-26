@@ -1,6 +1,6 @@
 # Utiliser OpenFabLab sur Windows
 
-**OpenFabLab 2.39 stable** · [ZIP applicatif](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/OpenFabLab-2.39.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/SHA256SUMS). Suivre les [étapes communes](installation.md) sur stockage neuf : SQLite 35, [WordPress 2.36](wordpress.md) et [agent](update-agent.md) facultatifs. Le kit de première activation n’est pas distribué. Pour des données existantes, consulter la [compatibilité](upgrade.md). La recette sur stockage vierge concerne Python/WSGI, pas Docker.
+**OpenFabLab 2.40 stable** · [ZIP applicatif](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/OpenFabLab-2.40.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/SHA256SUMS). Suivre les [étapes communes](installation.md) sur stockage neuf : SQLite 36, [WordPress 2.40](wordpress.md) et [agent](update-agent.md) facultatifs. Le kit de première activation n’est pas distribué. Pour des données existantes, consulter la [compatibilité](upgrade.md). La recette sur stockage vierge concerne Python/WSGI, pas Docker.
 
 Une seule application, dans un **conteneur Linux 64 bits**. Pas de version native Windows ni de validation matérielle Windows de cette version.
 

@@ -219,8 +219,11 @@ def calendar_view(db,args,a,current=None):
                         'state':str(item['duration_seconds']//60)+__ui_text__(' min') if item['duration_seconds'] is not None else ''}
                         for item in attendance['sessions']]
             day+=timedelta(days=1)
-    for service in db.execute('''SELECT s.*,b.id AS billing_id,b.rental_end_date,r.name AS rental_name,b.handed_over_at,b.returned_at,
+    cancelled = {}
+    for service in db.execute('''SELECT s.*,x.confirmed AS frozen_confirmed,x.capacity AS frozen_capacity,
+        x.waiting AS frozen_waiting,b.id AS billing_id,b.rental_end_date,r.name AS rental_name,b.handed_over_at,b.returned_at,
         b.quote_signed_at,b.quote_cancelled_at,b.invoice_number,b.activity_start_time,b.activity_end_time FROM fablab_services s
+        LEFT JOIN animation_cancellations x ON x.service_id=s.id
         LEFT JOIN billing_records b ON b.id=(SELECT MIN(f.id) FROM billing_records f WHERE f.service_id=s.id)
         LEFT JOIN resources r ON r.legacy_machine_key=b.rental_machine_key
         WHERE s.service_date<? AND COALESCE(NULLIF(b.rental_end_date,''),s.service_date)>=?
@@ -258,7 +261,11 @@ def calendar_view(db,args,a,current=None):
         finish=booking_time(service['service_date'],service['end_time'] or service['activity_end_time'],zone)
         day=date.fromisoformat(service['service_date'])
         if not start<=day<end and not (begin and finish and finish<begin and day+timedelta(days=1)==start):continue
-        add_timed(service['title'],kind,service['id'],day,begin,finish,link)
+        title=service['title']
+        if kind=='animation' and service['frozen_confirmed'] is not None:
+            cancelled[str(service['id'])]=(service['frozen_confirmed'],service['frozen_capacity'],service['frozen_waiting'])
+            title=__ui_text__('Annulée')+' · '+title
+        add_timed(title,kind,service['id'],day,begin,finish,link)
         event_days=[visible for visible in (day,day+timedelta(days=1)) if daily.get(visible) and daily[visible][-1]['key']==str(service['id']) and daily[visible][-1]['kind']==kind]
         if kind=='animation' and modules['public_reservations']:
             scheduled=db.execute('SELECT COUNT(*) FROM animation_slots WHERE service_id=? AND active=1',(service['id'],)).fetchone()[0]
@@ -405,7 +412,10 @@ def calendar_view(db,args,a,current=None):
                 if description and description[0]:
                     detail.append(description[0])
                 config = db.execute('SELECT * FROM animation_reservation_config WHERE service_id=?',(event['key'],)).fetchone()
-                if config and modules['public_reservations']:
+                snapshot = cancelled.get(event['key'])
+                if snapshot:
+                    detail.append(__ui_text__('À l’annulation : {0}/{1} inscriptions confirmées · {2} en attente', *snapshot))
+                elif config and modules['public_reservations']:
                     from reservations_sync import booking_counts, booking_reservation_status
                     bookings = db.execute('SELECT b.*,u.category FROM animation_bookings b LEFT JOIN users u ON u.id=b.user_id WHERE service_id=? AND environment=? ORDER BY CASE b.status WHEN \'waitlisted\' THEN 1 ELSE 0 END,b.created_at',(event['key'],config['environment'])).fetchall()
                     counts = booking_counts(bookings)
@@ -429,7 +439,7 @@ def calendar_view(db,args,a,current=None):
                 if row:
                     if row['actual_participants'] is not None:
                         detail.append(str(row['actual_participants']) + __ui_text__(' participant(s) présent(s)'))
-                    if row['expected_participants'] is not None:
+                    if not snapshot and row['expected_participants'] is not None:
                         detail.append(__ui_text__('Capacité : ') + str(row['expected_participants']) + __ui_text__(' place(s)'))
             from i18n import NativeText
             event['details'] = '\n'.join(__ui_text__(str(part)) if isinstance(part,NativeText) else part for part in detail)

@@ -25,7 +25,7 @@ FILES = (
     'accompaniments.py','accompaniments_reporting.py','accompaniments_routes.py','accompaniments_schema.py',
     'static/accompaniments.css','static/accompaniments.js',
     'data_collection.py','v224_schema.py','v228_schema.py','v229_schema.py','v232_schema.py','v236_schema.py','animation_organization.py','animation_preparation.py','reservation_overview.py','activity_metrics.py','territory_statistics.py','mcp_224.py','booking_milestones.py',
-    'mcp_schema.py','mcp_231.py','mcp_238.py','mcp_briefing.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','update_preferences.py','resource_profile.py','volunteer_statistics.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
+    'mcp_schema.py','mcp_231.py','mcp_238.py','mcp_240.py','mcp_briefing.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','animation_lifecycle.py','static/animation-notice.js','update_preferences.py','resource_profile.py','volunteer_statistics.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
     'account_schema.py','online_accounts.py','online_mail.py','online_admin.py','static/online-tasks.js','static/online-admin.css',
     'v2153_schema.py','resource_reports.py','admin_activity.py','admin_planning.py','maintenance_planning.py',
     'v215_schema.py','v215_routes.py','resource_loans.py','user_participation.py','admin_search.py','admin_summary.py',
@@ -141,10 +141,9 @@ def update_manifest(paths,root=ROOT):
                     runtime[relative]=hashes[relative]
     # Archive compatibility level, not the authenticated socket protocol.
     # An uncorrected 1.2 agent must reject the ZIP before reaching migration.
-    # This candidate qualifies the direct update from the exact 2.38 only.
-    return dict(format=1,version=__version__,agent_protocol=2,schema=35,source_schemas=[35],migration='family_model.migrate',
-        new_tables=[],new_settings={},
-        notes=f'OpenFabLab {__version__} RC1 — candidate privée, santé, lisibilité et récupération, SQLite 35 inchangé.',
+    return dict(format=1,version=__version__,agent_protocol=2,schema=36,source_schemas=[35],migration='family_model.migrate',
+        new_tables=['animation_cancellations','animation_reschedules'],new_settings={},
+        notes=f'OpenFabLab {__version__} — RC1 privée, SQLite 35 → 36. Reservations 2.40.',
         base_image='python:3.12-slim-bookworm',files=hashes,runtime_files=runtime)
 
 

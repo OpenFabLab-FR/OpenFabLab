@@ -1,6 +1,6 @@
 # Installer OpenFabLab sur un Synology compatible
 
-**OpenFabLab 2.39 stable** · [ZIP applicatif](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/OpenFabLab-2.39.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/SHA256SUMS). Suivre les [étapes communes](installation.md) sur stockage neuf : SQLite 35, [WordPress 2.36](wordpress.md) et [agent](update-agent.md) facultatifs. Le kit de première activation n’est pas distribué. Pour des données existantes, consulter la [compatibilité](upgrade.md). La recette sur stockage vierge concerne Python/WSGI, pas Docker.
+**OpenFabLab 2.40 stable** · [ZIP applicatif](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/OpenFabLab-2.40.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/SHA256SUMS). Suivre les [étapes communes](installation.md) sur stockage neuf : SQLite 36, [WordPress 2.40](wordpress.md) et [agent](update-agent.md) facultatifs. Le kit de première activation n’est pas distribué. Pour des données existantes, consulter la [compatibilité](upgrade.md). La recette sur stockage vierge concerne Python/WSGI, pas Docker.
 
 Guide public générique, **pas** une procédure privée d’une installation existante. Vérifier sur la documentation du modèle que DSM et Container Manager/Docker sont disponibles et que l’architecture est 64 bits. Tous les NAS Synology ne sont pas équivalents. Voir [compatibilité](platform-compatibility.md).
 
@@ -12,4 +12,4 @@ Après démarrage, contrôler la santé et ouvrir `/stat/` depuis le réseau loc
 
 Conserver base, fichiers privés, branding, PIN, secrets et configurations dans les emplacements persistants choisis. Faire une sauvegarde complète cohérente en fonctionnement ou arrêter proprement pour une copie froide complète ; ne pas copier seulement une SQLite ouverte. Tester une restauration sur un projet isolé sans communications externes.
 
-La mise à jour 2.38 → 2.39 a été confirmée sur Synology avec l’agent 1.3 déjà opérationnel. Cela ne certifie pas toutes les versions de DSM ni tous les modèles. Pour une installation existante, ne pas appliquer les commandes de démarrage à un volume en service. Lire [mise à jour](upgrade.md), [exploitation](installation-common.md) et [sauvegarde/restauration](backup-restore.md).
+La mise à jour 2.39 → 2.40 a été confirmée sur Synology avec l’agent 1.3 déjà opérationnel. Cela ne certifie pas toutes les versions de DSM ni tous les modèles. Pour une installation existante, ne pas appliquer les commandes de démarrage à un volume en service. Lire [mise à jour](upgrade.md), [exploitation](installation-common.md) et [sauvegarde/restauration](backup-restore.md).

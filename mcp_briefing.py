@@ -344,7 +344,7 @@ def brief(db,client,args,allows,now):
     if allowed['activities']:
         rows=[]
         for r in db.execute("""SELECT id,title,start_time,end_time FROM fablab_services
-            WHERE service_type='animation' AND service_date=? ORDER BY start_time""",(str(now.date()),)):
+            WHERE service_type='animation' AND id NOT IN (SELECT service_id FROM animation_cancellations) AND service_date=? ORDER BY start_time""",(str(now.date()),)):
             row=dict(r)
             if allows(ops.PREP):
                 row['preparation']=ops.read(db,client,'animation_preparation',dict(animation_id=r['id']))

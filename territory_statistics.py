@@ -280,7 +280,7 @@ def _recordset(db,indicator,start,end,category,*,all_accounts=False):
         select=f"""SELECT a.id AS animation_id,u.id,u.city,u.postal_code,c.commune_code,c.declared_city,c.declared_postal,u.city AS declared,count(*) AS quantity
             FROM animation_bookings b JOIN fablab_services a ON b.service_id=a.id
             LEFT JOIN users u ON u.id=b.user_id LEFT JOIN territory_user_corrections c ON c.user_id=u.id
-            WHERE a.service_date BETWEEN ? AND ? AND b.environment='production'
+            WHERE a.id NOT IN (SELECT service_id FROM animation_cancellations) AND a.service_date BETWEEN ? AND ? AND b.environment='production'
                 AND {PRESENT_SQL} AND (?='' OR u.category=?)
             GROUP BY a.id,u.id"""
         return db.execute(select,(start,end,category,category))

@@ -79,7 +79,10 @@ def process(db,database_path,now=None,mail_sender=None,discord_sender=None):
         except (OSError,ValueError):continue # Not ready: no claim and no secret in log.
         if not claim(db,key,'animation_reminder',now):continue
         # Cancellation immediately before the claim prevents delivery.
-        if db.execute('SELECT status FROM family_booking_groups WHERE group_uuid=?',(group['group_uuid'],)).fetchone()[0]!='confirmed':
+        from animation_lifecycle import cancellation
+        if cancellation(db, group['service_id']) or db.execute(
+                'SELECT status FROM family_booking_groups WHERE group_uuid=?',
+                (group['group_uuid'],)).fetchone()[0] != 'confirmed':
             finish(db,key,'skipped',now);continue
         try:(mail_sender or (lambda message:send(config,message)))(message)
         except Exception as error:finish(db,key,'uncertain',now,type(error).__name__)

@@ -14,6 +14,7 @@
     const form = scanner.querySelector("[data-qr-form]");
     const publicIdInput = scanner.querySelector("[data-qr-public-id]");
     const manualIdentifierInput = document.querySelector("#public-id");
+    const manualButton = scanner.querySelector("[data-qr-manual]");
 
     if (
         !startButton ||
@@ -37,6 +38,8 @@
     function setStatus(message, state = "") {
         status.textContent = message;
         status.dataset.state = state;
+        // A bad QR code is not a camera failure: keep the live scanner as-is.
+        if (manualButton) manualButton.hidden = state !== "error" || scanning || !manualIdentifierInput;
     }
 
     function stopCamera(keepStatus = false, userRequested = false) {
@@ -221,6 +224,10 @@
     // supplémentaire n'est nécessaire dans le parcours normal.
     if (manualIdentifierInput) {
         manualIdentifierInput.addEventListener("focus", () => stopCamera(true, true));
+        manualButton?.addEventListener("click", () => {
+            manualIdentifierInput.focus({ preventScroll: true });
+            manualIdentifierInput.scrollIntoView({ block: "center" });
+        });
     }
     window.addEventListener("pagehide", () => stopCamera(true));
     document.addEventListener("visibilitychange", () => {

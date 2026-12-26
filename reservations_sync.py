@@ -262,6 +262,8 @@ def import_events(database, environment, events, notifications=None):
                                    (booking.get("service_id"),)).fetchone()
         if service is None or booking.get("environment") != environment:
             continue
+        from animation_lifecycle import require_active
+        require_active(database, service["id"])
         public_id = booking.get("public_id")
         user = None
         if public_id and booking.get("link_status") in {"matched", "manual"}:

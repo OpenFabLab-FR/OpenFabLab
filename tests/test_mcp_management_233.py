@@ -6,6 +6,7 @@ import secrets
 import unittest
 from unittest.mock import patch
 
+from family_model import SCHEMA
 from mcp_routes import CONNECTION_ERRORS, MANAGEMENT_ERRORS, MANAGEMENT_PROOF
 from tests import test_openfablab_mcp as fixtures
 
@@ -41,7 +42,7 @@ class ManagementMCP233(unittest.TestCase):
         trust.start()
         self.addCleanup(trust.stop)
         with self.lab.app.app_context(), self.lab.db() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 35)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], SCHEMA)
             db.execute("UPDATE app_settings SET value=? WHERE key='mcp_url'", (target,))
 
     def forwarding(self, authority, **extra):

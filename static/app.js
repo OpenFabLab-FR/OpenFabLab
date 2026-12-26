@@ -28,6 +28,39 @@ function updateParisClock() {
     clock.dateTime = now.toISOString();
 }
 
+function revealActiveTabs() {
+    for (const bar of document.querySelectorAll("nav.admin-tabs, nav.admin-subtabs")) {
+        const tab = bar.querySelector(".active");
+        if (!tab) continue;
+
+        const updateEdges = () => {
+            bar.classList.toggle("tabs-left", bar.scrollLeft > 1);
+            bar.classList.toggle("tabs-right", bar.scrollWidth - bar.clientWidth - bar.scrollLeft > 1);
+        };
+        const reveal = () => {
+            if (bar.scrollWidth > bar.clientWidth + 1) {
+                const frame = bar.getBoundingClientRect();
+                const current = tab.getBoundingClientRect();
+                if (current.left < frame.left + 12 || current.right > frame.right - 12) {
+                    // Only the tab strip should move, never the main document.
+                    bar.scrollLeft += (current.left + current.right - frame.left - frame.right) / 2;
+                }
+            }
+            updateEdges();
+        };
+        bar.addEventListener("scroll", updateEdges, { passive: true });
+        if (window.ResizeObserver) {
+            const observer = new ResizeObserver(reveal);
+            observer.observe(bar);
+            observer.observe(tab);
+        } else {
+            window.addEventListener("resize", reveal);
+        }
+        reveal();
+        document.fonts?.ready.then(reveal);
+    }
+}
+
 function enableUserSearch() {
     const searchInput = document.querySelector("[data-user-search]");
     const cards = [...document.querySelectorAll("[data-user-card]")];
@@ -203,15 +236,43 @@ function configureHomeLiveRefresh() {
 function configureHomeScrollLock() {
     const root = document.documentElement;
     const body = document.body;
-    if (
-        root.dataset.lockHomeScroll !== "1" ||
-        !body.classList.contains("home-page") ||
-        !window.matchMedia(
-            "(orientation: landscape) and (min-width: 761px) and (min-height: 621px)"
-        ).matches
-    ) return;
+    if (root.dataset.lockHomeScroll !== "1" || !body.classList.contains("home-page")) return;
+    const landscape = window.matchMedia(
+        "(orientation: landscape) and (min-width: 761px) and (min-height: 621px)"
+    );
+    const shell = body.querySelector(".page-shell");
+    const list = shell.querySelector(".present-list");
+
+    const updateHints = () => {
+        const remaining = list.scrollHeight - list.clientHeight - list.scrollTop;
+        shell.classList.toggle("more-above", list.scrollTop > 1);
+        shell.classList.toggle("more-below", remaining > 1);
+    };
+
+    const fitList = () => {
+        if (!list) return;
+        // Measure the original layout, not the previously constrained grid.
+        // The rounded button edge already extends 9px at 1280×800 (3 rows).
+        const previous = list.scrollTop;
+        shell.classList.remove("dense-attendance");
+        if (landscape.matches && shell.scrollHeight - shell.clientHeight > 12) {
+            shell.classList.add("dense-attendance");
+            list.scrollTop = previous;
+        }
+        updateHints();
+    };
+    if (list) {
+        list.addEventListener("scroll", updateHints, { passive: true });
+        if (window.ResizeObserver) new ResizeObserver(fitList).observe(shell);
+        document.fonts?.ready.then(fitList);
+    }
 
     const updateVisibleHeight = () => {
+        if (!landscape.matches) {
+            root.style.removeProperty("--home-viewport-height");
+            fitList();
+            return;
+        }
         const viewportHeight = window.visualViewport
             ? window.visualViewport.height
             : window.innerHeight;
@@ -219,9 +280,11 @@ function configureHomeScrollLock() {
             root.style.setProperty("--home-viewport-height", `${Math.floor(viewportHeight)}px`);
         }
         if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+        fitList();
     };
 
     const preventVerticalPan = (event) => {
+        if (!landscape.matches || list?.contains(event.target)) return;
         if (event.target.closest("a, button, input, select, textarea, label")) return;
         if (event.cancelable) event.preventDefault();
     };
@@ -902,6 +965,7 @@ function configureOpenLabAttendanceScale() {
 updateParisClock();
 window.setInterval(updateParisClock, 1000);
 enableUserSearch();
+revealActiveTabs();
 dismissFlashMessages();
 registerApplicationMode();
 configureScreenWakeLock();

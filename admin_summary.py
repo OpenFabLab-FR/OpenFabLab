@@ -105,7 +105,8 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
         for row in db.execute('''SELECT b.service_id,b.slot_uuid,s.title,s.service_date,s.start_time,s.end_time,
             sl.starts_at AS slot_start,sl.ends_at AS slot_end FROM animation_bookings b
             JOIN fablab_services s ON s.id=b.service_id LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid
-            WHERE b.status='confirmed' AND b.is_present IS NULL AND s.service_date<=?''',(str(today),)):
+            WHERE s.id NOT IN (SELECT service_id FROM animation_cancellations)
+            AND b.status='confirmed' AND b.is_present IS NULL AND s.service_date<=?''',(str(today),)):
             try:span=interval(row,zone)
             except (ValueError,TypeError):span=None
             if span and span[1]<=current:
@@ -115,7 +116,7 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
             if modules['public_reservations']:
                 action(title,count,url_for('admin_animation_bookings',service_id=key),'Présences à renseigner','calendar')
         candidates=db.execute("""SELECT id,title,service_date,start_time FROM fablab_services
-            WHERE service_type='animation' AND service_date BETWEEN ? AND ? ORDER BY service_date,start_time""",
+            WHERE service_type='animation' AND id NOT IN (SELECT service_id FROM animation_cancellations) AND service_date BETWEEN ? AND ? ORDER BY service_date,start_time""",
             (str(today),str(horizon))).fetchall()
         animation_count=0
         for row in candidates:
@@ -128,7 +129,7 @@ def build(db,modules,role,current=None,schedule=None,actions_only=False):
             else:
                 schedule_item(row['title'],row['service_date']+('T'+row['start_time'] if row['start_time'] else ''),'Animation',link)
             animation_count+=int(len(upcoming)>before)
-        cards.append(dict(title='Animations à venir',icon='▤',count=animation_count,detail=native('14 prochains jours'),url=url_for('admin_services')))
+        cards.append(dict(title='Animations à venir · {0} jours',days=(horizon-today).days,icon='▤',count=animation_count,detail='',url=url_for('admin_services')))
     if modules['frequency'] and schedule:
         from openlab_openings import day_schedule
         week={i:row for i,row in enumerate(schedule)}

@@ -30,7 +30,8 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
-def local_catalogue(database, settings, current=None, environment='production',include_closed=False, include_hidden=False):
+def local_catalogue(database, settings, current=None, environment='production',include_closed=False, include_hidden=False,
+                    include_cancelled=False):
     """Read-only local projection; availability is indicative, never a promise."""
     current = current or datetime.now(timezone.utc)
     zone = ZoneInfo(settings(database, 'structure_timezone', 'Europe/Paris'))
@@ -38,7 +39,12 @@ def local_catalogue(database, settings, current=None, environment='production',i
     # Three local dates cover 24 elapsed hours even across DST. The final UTC
     # deadline, not this SQL prefilter, decides visibility.
     earliest=(current.astimezone(zone).date()-timedelta(days=3)).isoformat()
-    for row in database.execute('SELECT s.*,c.* FROM fablab_services s JOIN animation_reservation_config c ON c.service_id=s.id WHERE s.service_type=\'animation\' AND c.enabled=1 AND c.environment=? AND s.service_date>=? ORDER BY s.service_date,s.start_time', (environment,earliest)):
+    for row in database.execute("""SELECT s.*,c.*,x.was_public FROM fablab_services s
+            JOIN animation_reservation_config c ON c.service_id=s.id
+            LEFT JOIN animation_cancellations x ON x.service_id=s.id
+            WHERE s.service_type='animation' AND c.environment=? AND s.service_date>=?
+            AND ((c.enabled=1 AND x.service_id IS NULL) OR (? AND x.was_public=1))
+            ORDER BY s.service_date,s.start_time""", (environment, earliest, include_cancelled)):
         item = dict(row)
         from animation_information import optional_url
         item['information_url']=optional_url(item.get('information_url',''))
@@ -52,6 +58,15 @@ def local_catalogue(database, settings, current=None, environment='production',i
         from animation_publication import clock
         publication=clock(database,item,current)
         if current >= datetime.fromisoformat(publication['public_until']):
+            continue
+        if row['was_public']:
+            # Read-only notice. Do not expose the queue, original slots or a signup date.
+            item.update(publication)
+            item.update(date=begin.strftime('%d/%m/%Y'), hours=begin.strftime('%H:%M')+'–'+finish.strftime('%H:%M'),
+                        availability_state='cancelled', visible=True, slots=[], available=0,
+                        waiting=0, waiting_limit=None, waitlist_enabled=False, not_open=False,
+                        signup_open_at='', signup_open_label='', hide_before_opening=False)
+            result.append(item)
             continue
         if not publication['visible'] and not include_hidden:continue
         if publication['ended'] and not include_closed:continue
@@ -219,7 +234,7 @@ def register(application, api):
         return response
 
     def animations():
-        return local_catalogue(a.get_database(),a.read_setting,include_closed=True)
+        return local_catalogue(a.get_database(),a.read_setting,include_closed=True,include_cancelled=True)
 
     def animation(service_id):
         item = next((item for item in animations() if item['service_id']==service_id),None)
@@ -238,7 +253,8 @@ def register(application, api):
 
     @bp.route('/animations/<int:service_id>/reserver',methods=['GET','POST'])
     def reserve(service_id):
-        animation(service_id)
+        if animation(service_id)['availability_state']=='cancelled':
+            abort(410)
         return redirect(url_for('family.booking',service_id=service_id),code=303)
 
     @bp.get('/animations/demande')

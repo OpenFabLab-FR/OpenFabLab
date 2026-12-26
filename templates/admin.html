@@ -25,7 +25,7 @@
     {{ indicator(url_for('admin_frequency_day'), 'visitor', visitor_count, _('Visiteurs aujourd’hui')) }}{% endif %}
     {% for card in summary.cards %}
         {% set symbol = {'↔':'loan', '◇':'resource', '▤':'calendar'}.get(card.icon, 'activity') %}
-        {{ indicator(card.url, symbol, card.count, _(card.title), card.detail, symbol == 'resource' and card.count > 0) }}
+        {{ indicator(card.url, symbol, card.count, _(card.title, card.days) if card.days is defined else _(card.title), card.detail, symbol == 'resource' and card.count > 0) }}
     {% endfor %}
     {{ indicator('#summary-tasks', 'tasks', summary.action_count, _('Éléments à traiter'), attention=summary.action_count > 0) }}
 </section>
@@ -34,9 +34,8 @@
 <div class="ofl-summary-shortcuts{{ ' paired' if summary.bookings is not none and support_visible else '' }}">
 {% if summary.bookings is not none %}
 <section class="admin-section overview-panel ofl-overview-bookings" aria-labelledby="bookings-overview-title">
-  <div class="ofl-summary-shortcut-header"><div><h2 id="bookings-overview-title"><i class="overview-icon">{{ icon('calendar') }}</i> {{ _('Réservations à venir') }}</h2>
-    <p class="form-help">{{ _('{0} prochains jours', summary.bookings.days) }}</p>
-  </div><a class="admin-button secondary compact" href="{{ url_for('admin_reservation_overview', debut=summary.bookings.start, fin=summary.bookings.end) }}">{{ _('Suivi des réservations') }}</a>
+  <div class="ofl-summary-shortcut-header"><h2 id="bookings-overview-title"><i class="overview-icon">{{ icon('calendar') }}</i> {{ _('Réservations à venir · {0} jours', summary.bookings.days) }}</h2>
+  <a class="admin-button secondary compact" href="{{ url_for('admin_reservation_overview', debut=summary.bookings.start, fin=summary.bookings.end) }}">{{ _('Suivi des réservations') }}</a>
   </div>
   <dl>{% for field,label in [('animations','Animations'),('confirmed','Places confirmées'),('available','Places réservables'),('waiting','En attente')] %}
     <div><dt>{{ _(label) }}</dt><dd>{{ summary.bookings[field] }}</dd></div>{% endfor %}</dl>

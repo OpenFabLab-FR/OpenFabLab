@@ -42,7 +42,7 @@ def history(db,user_id,current=None):
     current=current or datetime.now(timezone.utc);zone=ZoneInfo(setting(db,'structure_timezone','Europe/Paris'))
     rows=[];counts={'present':0,'absent':0,'unknown':0,'cancelled':0}
     from animation_attendance import interval
-    for row in db.execute('''SELECT b.*,s.title,s.service_date,s.start_time,s.end_time,sl.starts_at AS slot_start,sl.ends_at AS slot_end
+    for row in db.execute('''SELECT b.*,s.id IN (SELECT service_id FROM animation_cancellations) AS occurrence_cancelled,s.title,s.service_date,s.start_time,s.end_time,sl.starts_at AS slot_start,sl.ends_at AS slot_end
         FROM animation_bookings b JOIN fablab_services s ON s.id=b.service_id
         LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid WHERE b.user_id=? ORDER BY s.service_date DESC,b.created_at DESC''',(user_id,)):
         r=dict(row)
@@ -56,7 +56,7 @@ def history(db,user_id,current=None):
             try:
                 if date.fromisoformat(r['service_date'])<current.astimezone(zone).date():started=past=True
             except (ValueError,TypeError):pass
-        if r['status'] in ('cancelled','declined','expired','refused'):state='cancelled'
+        if r['occurrence_cancelled'] or r['status'] in ('cancelled','declined','expired','refused'):state='cancelled'
         elif r['status'] in ('confirmed','present','absent') and (r['is_present']==1 or r['status']=='present') and started:state='present'
         elif r['status'] in ('confirmed','present','absent') and (r['is_present']==0 or r['status']=='absent') and past:state='absent'
         else:state='unknown'

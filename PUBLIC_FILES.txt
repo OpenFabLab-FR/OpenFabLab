@@ -23,6 +23,7 @@ admin_search.py
 admin_summary.py
 animation_attendance.py
 animation_information.py
+animation_lifecycle.py
 animation_organization.py
 animation_preparation.py
 animation_program.py
@@ -60,6 +61,7 @@ docs/candidate-2.28.md
 docs/candidate-2.29.md
 docs/candidate-2.8-guide.md
 docs/catalogue-2.38.md
+docs/catalogue-2.40.md
 docs/collecte-2.24.md
 docs/comptes-en-ligne-217.md
 docs/configuration.md
@@ -131,6 +133,7 @@ docs/version-2.36.md
 docs/version-2.37.md
 docs/version-2.38.md
 docs/version-2.39.md
+docs/version-2.40.md
 docs/wordpress-2.14.0.md
 docs/wordpress-2.14.4.md
 docs/wordpress-2.15.0.md
@@ -159,6 +162,7 @@ maintenance_planning.py
 mcp_224.py
 mcp_231.py
 mcp_238.py
+mcp_240.py
 mcp_briefing.py
 mcp_proxy_operator.py
 mcp_routes.py
@@ -212,6 +216,7 @@ setup_routes.py
 static/accompaniments.css
 static/accompaniments.js
 static/admin-search.js
+static/animation-notice.js
 static/animation-slots.js
 static/annual-year.js
 static/app.js
@@ -369,6 +374,7 @@ templates/admin_pin_setup.html
 templates/admin_users.html
 templates/animation_bookings.html
 templates/animation_duplicate.html
+templates/animation_notice.html
 templates/animation_preview.html
 templates/animation_program.html
 templates/annual_report_form.html
@@ -463,6 +469,7 @@ tests/slots_artifact_fixture.py
 tests/source25_fixture.py
 tests/test_agent_short_version.py
 tests/test_analysis_290.py
+tests/test_animation_cancellation.py
 tests/test_animation_deletion.py
 tests/test_animation_program_219.py
 tests/test_animation_slots.py
@@ -498,6 +505,7 @@ tests/test_guest_reservations.py
 tests/test_kiosk_themes_231.py
 tests/test_logo_shadow_ui.js
 tests/test_mcp238.py
+tests/test_mcp240.py
 tests/test_mcp_222.py
 tests/test_mcp_business_231.py
 tests/test_mcp_management_233.py
@@ -655,6 +663,7 @@ translations/de/v236.json
 translations/de/v237.json
 translations/de/v238.json
 translations/de/v239.json
+translations/de/v240.json
 translations/en/common.json
 translations/en/consolidation-2141.json
 translations/en/domain.json
@@ -688,6 +697,7 @@ translations/en/v236.json
 translations/en/v237.json
 translations/en/v238.json
 translations/en/v239.json
+translations/en/v240.json
 translations/en/zz-resources-2141.json
 translations/es/v215.json
 translations/es/v2151.json
@@ -713,6 +723,7 @@ translations/es/v236.json
 translations/es/v237.json
 translations/es/v238.json
 translations/es/v239.json
+translations/es/v240.json
 translations/fi/v215.json
 translations/fi/v2151.json
 translations/fi/v2152.json
@@ -737,6 +748,7 @@ translations/fi/v236.json
 translations/fi/v237.json
 translations/fi/v238.json
 translations/fi/v239.json
+translations/fi/v240.json
 update_preferences.py
 update_wire.py
 updater_agent/__init__.py

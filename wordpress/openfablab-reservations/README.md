@@ -1,6 +1,8 @@
-# OpenFabLab Reservations 2.36
+# OpenFabLab Reservations 2.40
 
-Compatible OpenFabLab 2.37, protocole 4, révision 3. Réservations réciproques entre adultes uniquement après autorisation. [Guide actuel](../../docs/wordpress.md).
+Compatible OpenFabLab 2.40, protocole 4, révision 3. Réservations réciproques entre adultes uniquement après autorisation. [Guide actuel](../../docs/wordpress.md).
+
+Après synchronisation, une animation publique annulée conserve sa fiche « Annulée » sans formulaire. Le serveur bloque les inscriptions dès l’annulation, même si le navigateur affiche encore un ancien formulaire. Les versions antérieures du relais omettent l’animation après synchronisation.
 
 Les cartes distinguent la réservation, la liste d’attente et les détails.
 L’action finale ne signifie pas que la place est acquise : le résultat

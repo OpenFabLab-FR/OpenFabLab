@@ -91,6 +91,34 @@ def french_date(value: str | None) -> str:
         return value
 
 
+def transition(db, record, action, now, *, paid_at=None, apply=True):
+    """Apply one explicit Gestion milestone without issuing a document or committing."""
+    row = dict(record)
+    if action in ('signed', 'unsigned'):
+        if row.get('quote_cancelled_at'):
+            raise ValueError('Réouvrez le devis avant de modifier sa signature.')
+        field, value = 'quote_signed_at', now if action == 'signed' else None
+    elif action in ('cancelled', 'reopen'):
+        if row.get('invoice_number'):
+            raise ValueError('Une facture existe déjà pour ce devis.')
+        field, value = 'quote_cancelled_at', now if action == 'cancelled' else None
+    elif action in ('paid', 'unpaid'):
+        if action == 'paid' and not row.get('invoice_sent_at'):
+            raise ValueError('La facture doit d’abord être marquée comme envoyée.')
+        field, value = 'paid_at', (paid_at or now) if action == 'paid' else None
+    else:
+        raise ValueError('Transition inconnue.')
+    if bool(row.get(field)) == bool(value):
+        raise ValueError('Le dossier est déjà dans cet état.')
+    if apply:
+        # Column chosen only above. Never turn a repeated request into the opposite action.
+        changed = db.execute(f'UPDATE billing_records SET {field}=?, updated_at=? WHERE id=? AND {field} IS ? AND updated_at IS ?',
+                             (value, now, row['id'], row.get(field), row['updated_at']))
+        if changed.rowcount != 1:
+            raise ValueError('Le dossier a changé. Rechargez sa fiche.')
+    return row | {field:value}
+
+
 def status_label(record: dict) -> str:
     if record.get("quote_cancelled_at"):
         return "Devis annulé"

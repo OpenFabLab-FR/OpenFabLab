@@ -39,6 +39,9 @@
         <p class="qr-scan-status" data-qr-status aria-live="polite">
             Ouverture automatique de la caméra avant…
         </p>
+        {% if not id_lock_until %}
+        <button type="button" class="admin-button secondary" data-qr-manual hidden>{{ _('Passer à la saisie manuelle') }}</button>
+        {% endif %}
         <form method="post" action="{{ url_for('identification') }}" data-qr-form hidden>
             <input type="hidden" name="public_id" data-qr-public-id>
             <input type="hidden" name="identification_method" value="qr">

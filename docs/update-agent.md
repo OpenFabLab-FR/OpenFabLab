@@ -2,11 +2,11 @@
 
 ## Agent 1.3 et protocole local 1
 
-**OpenFabLab 2.39 fonctionne sans agent.** Pour une 2.38 avec agent 1.3 opérationnel, conservez-le et suivez le [parcours OTA](upgrade.md). Le manifeste de niveau 2 est distinct du protocole local 1.
+**OpenFabLab 2.40 fonctionne sans agent.** Pour une 2.39 avec agent 1.3 opérationnel, conservez-le et suivez le [parcours OTA](upgrade.md). Le manifeste de niveau 2 est distinct du protocole local 1.
 
-Aucun kit de première activation 2.39 n’est distribué : qualification sur Docker différée. Ne pas utiliser un ancien kit. L’installation vierge fonctionne sans agent.
+Aucun kit de première activation 2.40 n’est distribué : qualification sur Docker différée. Ne pas utiliser un ancien kit. L’installation vierge fonctionne sans agent.
 
-La 2.39 déjà installée n’est pas une mise à jour d’elle-même. Découverte et téléchargement ne remplacent pas la [vérification du point de départ](upgrade.md). Ne jamais donner au service web l’accès direct au socket Docker. Protéger les fichiers d’état, les autorisations du volume et le canal local de l’agent. Aucune activation automatique sur un nouvel hôte.
+La 2.40 déjà installée n’est pas une mise à jour d’elle-même. Découverte et téléchargement ne remplacent pas la [vérification du point de départ](upgrade.md). Ne jamais donner au service web l’accès direct au socket Docker. Protéger les fichiers d’état, les autorisations du volume et le canal local de l’agent. Aucune activation automatique sur un nouvel hôte.
 
 ## Mise à jour depuis l’administration
 

@@ -21,8 +21,8 @@ def past_animations(db,environment,first,now,zone,details=False):
         except (ValueError,TypeError):continue
         if end<=datetime.fromisoformat(info['starts_at']):continue
         if end>now or now<end+timedelta(hours=24):continue
-        # No realization/cancellation flag exists. Positive observed attendance
-        # is conservative evidence; an old blank/zero is not invented as held.
+        # Cancelled occurrences are unpublished. For remaining entries only
+        # positive observed attendance is evidence that the event took place.
         observed=(item['actual_participants'] or 0)>0 or db.execute("SELECT 1 FROM animation_bookings WHERE service_id=? AND environment=? AND status IN('confirmed','present','absent') AND COALESCE(is_present,status='present')=1 LIMIT 1",(item['service_id'],environment)).fetchone()
         if not observed or info['hide_before_opening'] and info['signup_open_at'] and now<datetime.fromisoformat(info['signup_open_at']):continue
         event=dict(id='animation-'+str(item['service_id']),kind='animation',title=item['title'],start=info['starts_at'],end=info['ends_at'],service_id=item['service_id'],information_url=optional_url(item.get('information_url','')),availability_state='ended',signup_open_at=info['signup_open_at'],hide_before_opening=info['hide_before_opening'],public_until=info['public_until'],close_at=info['starts_at'])

@@ -85,8 +85,11 @@ def period_observations(db,start,end,category='',now=None,*,with_capacity=False)
     from statistics_quality import local_zone
     services=db.execute("""SELECT s.* FROM fablab_services s
         LEFT JOIN animation_reservation_config c ON c.service_id=s.id
-        WHERE s.service_type='animation' AND s.service_date BETWEEN ? AND ?
+        WHERE s.service_type='animation' AND s.id NOT IN (SELECT service_id FROM animation_cancellations) AND s.service_date BETWEEN ? AND ?
         AND (c.environment='production' OR c.environment IS NULL)""",(start,end)).fetchall()
+    from animation_lifecycle import unoffered_ids
+    drafts=unoffered_ids(db)
+    services=[row for row in services if row['id'] not in drafts]
     data=observations(db,services,category=category)
     zone=local_zone(db)
     now=now or datetime.now(timezone.utc)
@@ -155,6 +158,8 @@ def manual(db, service_id, booking_uuid, action, role):
     if role not in ('admin','moderator') or action not in ('present','absent','unknown'):
         raise ValueError('Action non autorisée.')
     with atomic(db):
+        from animation_lifecycle import require_active
+        require_active(db, service_id)
         booking=db.execute('SELECT * FROM animation_bookings WHERE external_uuid=? AND service_id=?',
                            (booking_uuid,service_id)).fetchone()
         if not booking or booking['status'] not in ('confirmed','present','absent'):
@@ -172,6 +177,8 @@ def set_walkins(db, service_id, value, role):
     if role not in ('admin','moderator') or not str(value).isdecimal() or not 0<=int(value)<=100000:
         raise ValueError('Indiquez un nombre de participants entre 0 et 100 000.')
     with atomic(db):
+        from animation_lifecycle import require_active
+        require_active(db, service_id)
         if not db.execute("SELECT 1 FROM fablab_services WHERE id=? AND service_type='animation'",(service_id,)).fetchone():
             raise ValueError('Animation inconnue.')
         db.execute('INSERT INTO animation_walkins VALUES(?,?,?) ON CONFLICT(service_id) DO UPDATE SET quantity=excluded.quantity,updated_at=excluded.updated_at',
@@ -232,7 +239,7 @@ def process(db, now=None, user_id=None):
             FROM fablab_services s JOIN animation_bookings b ON b.service_id=s.id
             LEFT JOIN animation_slots sl ON sl.slot_uuid=b.slot_uuid AND sl.service_id=s.id
             LEFT JOIN animation_attendance_origin o ON o.booking_uuid=b.external_uuid
-            WHERE s.service_type='animation' AND s.service_date=? AND b.environment='production'
+            WHERE s.service_type='animation' AND s.id NOT IN (SELECT service_id FROM animation_cancellations) AND s.service_date=? AND b.environment='production'
               AND b.status IN('confirmed','present','absent') AND b.user_id IS NOT NULL
               AND b.link_status IN('registered','matched','manual')'''+
             (' AND b.user_id=?' if user_id is not None else ''),(day,user_id) if user_id is not None else (day,)).fetchall()

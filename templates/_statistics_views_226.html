@@ -66,6 +66,16 @@
 {% set s=popularity.summary %}{% set previous=animation_reference.summary %}
 <p class="ofl-stat-notice">Animations · Toutes catégories. Le filtre d’usagers ne s’applique pas à cette vue.</p>
 <h2>Comparaison des animations</h2>
+<p class="form-help">{{ _('Réalisée') }} : {{ s.held_events }} · {{ _('Annulée') }} : {{ s.occurrences_cancelled }} · {{ _('Non proposée') }} : {{ s.not_offered }}</p>
+{% if popularity.archived %}
+<details class="admin-section ofl-stat-method">
+  <summary>{{ _('Hors taux de remplissage') }} · {{ popularity.archived|length }}</summary>
+  {% for item in popularity.archived %}
+    <p><strong>{{ item.title }}</strong> · {{ item.service_date|date_fr }} · {{ _(item.outcome) }}
+    {% if item.state=='cancelled' %}<br>{{ _('À l’annulation : {0}/{1} inscriptions confirmées · {2} en attente',item.confirmed,item.capacity,item.waiting) }}{% endif %}</p>
+  {% endfor %}
+</details>
+{% endif %}
 <p class="form-help">{{ current_label }} · {{ reference_label }}</p>
 <div class="ofl-stat-metrics" aria-label="Indicateurs des animations">
 {% for key,label in [('animations','Animations'),('confirmed','Réservations confirmées'),('present','Présents au total'),('occupation','Occupation réelle')] %}
@@ -103,7 +113,7 @@
   <a class="admin-button secondary compact" href="{{ url_for('admin_animation_bookings',service_id=row.id) }}">Ouvrir le suivi</a>
   </div>
 </article>
-{% else %}<p>Aucune animation sur la période.</p>{% endfor %}
+{% else %}{% if not popularity.archived %}<p>Aucune animation sur la période.</p>{% endif %}{% endfor %}
 </div>
 {% if shown < popularity.rows|length %}<div class="form-actions"><a class="admin-button secondary compact" href="{{ url_for('admin_statistical_periods',vue='animations',afficher=shown+3,_anchor='ofl-stat-animation-'~(shown+1),**common) }}">{{ _('Voir plus') }}</a></div>{% endif %}
 </section>

@@ -1,10 +1,8 @@
-# WordPress avec OpenFabLab 2.39
+# WordPress avec OpenFabLab 2.40
 
-## Application 2.39 stable · extension 2.36
+Extension Reservations 2.40, protocole 4, révision 3. Sauvegarder le site. En maintenance, téléverser [le ZIP 2.40](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/openfablab-reservations-2.40.zip) vérifié avec [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/SHA256SUMS) dans Extensions → Ajouter une extension et remplacer la version en place sans la désinstaller. Conserver clés et pages. Purger les caches de scripts et de pages du site et de ses intermédiaires. Contrôler les échanges Normal et Test puis les cinq shortcodes. Voir [ordre des opérations et repli](upgrade.md).
 
-Si la 2.36 est déjà installée, ne rien réinstaller. Son ZIP reste identique ; l’ancien intitulé 2.28 du README embarqué ne fait pas foi. Consulter la [notice corrigée](../wordpress/openfablab-reservations/README.md) et le [mode maintenance](#disponibilité-des-services--plugin-236). Protocole 4, révision 3.
-
-Le plugin 2.36 distingue les adultes autorisés des enfants, sans QR tiers. Installer le [ZIP officiel 2.36](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/openfablab-reservations-2.36.zip) vérifié avec [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.39/SHA256SUMS) dans Extensions → Ajouter une extension → Téléverser, puis activer. Avant de remplacer une ancienne extension, sauvegarder d’abord la configuration et les pages, remplacer l’extension existante sans la désinstaller, vider les caches de scripts et contrôler les cinq shortcodes. Préserver les clés séparées Normal et Test. Utiliser uniquement des comptes fictifs en Test ; examiner l’état du relais, les capacités et l’ouverture avant de lever la maintenance. Pour revenir en arrière, restaurer le plugin précédent sans effacer les réglages, avec le runtime compatible.
+La capacité facultative `animation_cancellation_v1` permet au relais 2.40 d’afficher une séance publiée puis annulée sans bouton de réservation. Avec le relais 2.36, l’avis est absent après synchronisation. Une page déjà ouverte peut être périmée ; la décision finale appartient à OpenFabLab.
 
 ## Préparer le raccordement
 
