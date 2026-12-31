@@ -1,0 +1,10 @@
+{# Only give the browser information already available on this surface. #}
+{% macro mark(name, detail='', fallback='calendar') -%}
+<span class="workshop-mark" aria-hidden="true" data-workshop="{{ name }}" data-hint="{{ detail or '' }}" data-fallback="{{ fallback }}"></span>
+{%- endmacro %}
+{% macro equipment(item) -%}
+{{ mark(item.name, [item.type_name or '',item.type_key or '',item.model or '',item.legacy_machine_key or '',item.description or '']|join(' '),'box') }}
+{%- endmacro %}
+{% macro event_mark(event) -%}
+{% if event.kind == 'animation' %}{{ mark(event.title, event.icon_hint|default('')) }}{% endif %}
+{%- endmacro %}

@@ -1,9 +1,11 @@
 {% extends 'base.html' %}
+{% set workshop_marks = true %}{% import '_workshop.html' as workshop %}
+
 {% block title %}Animations à venir · OpenFabLab{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('index') }}">← Accueil</a>{% endblock %}
 {% block content %}
 <section class="content-heading"><h1>Animations à venir</h1><p>Découvrez les prochaines animations et réservez pour vous ou votre famille.</p></section>
 <div class="evolution-cards">
-{% for item in animations %}<article class="admin-section tablet-animation-card{% if item.ended %} is-ended{% endif %}"><h2>{{ item.title }}</h2><p><strong>{{ item.date }} · {{ item.hours }}</strong></p><p class="multiline animation-description-preview">{{ item.description or '' }}</p>{% include '_animation_availability.html' %}<a class="admin-button secondary" href="{{ url_for('tablet_reservations.detail',service_id=item.service_id) }}">Voir l’animation</a>{% if item.availability_state in ('not_open','ended') %}<button class="admin-button" disabled>{{ 'Animation terminée' if item.ended else 'Inscriptions à venir' }}</button>{% endif %}</article>
+{% for item in animations %}<article class="admin-section tablet-animation-card{% if item.ended %} is-ended{% endif %}"><h2>{{ workshop.mark(item.title,item.description) }}{{ item.title }}</h2><p><strong>{{ item.date }} · {{ item.hours }}</strong></p><p class="multiline animation-description-preview">{{ item.description or '' }}</p>{% include '_animation_availability.html' %}<a class="admin-button secondary" href="{{ url_for('tablet_reservations.detail',service_id=item.service_id) }}">Voir l’animation</a>{% if item.availability_state in ('not_open','ended') %}<button class="admin-button" disabled>{{ 'Animation terminée' if item.ended else 'Inscriptions à venir' }}</button>{% endif %}</article>
 {% else %}<section class="admin-section"><p>Aucune animation ouverte aux inscriptions pour le moment.</p><a class="admin-button secondary" href="{{ url_for('index') }}">Retour à l’accueil</a></section>{% endfor %}
 </div>{% endblock %}

@@ -1,10 +1,8 @@
 # OpenFabLab
 
-**[OpenFabLab 2.40 stable](https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v2.40)** · SQLite 36 · WordPress Reservations 2.40 et agent OTA 1.3 facultatifs.
+**2.42 · stable** · SQLite 36 · Reservations 2.40 et agent local 1.3 facultatifs.
 
-[Application 2.40](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/OpenFabLab-2.40.zip) · [Reservations 2.40](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/openfablab-reservations-2.40.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/SHA256SUMS)
-
-[Nouveautés](docs/version-2.40.md) · [Installer](docs/installation.md) · [Mise à jour depuis la 2.39](docs/upgrade.md) · [Catalogue MCP](docs/catalogue-2.40.md)
+[Nouveautés](docs/version-2.42.md) · [Installer](docs/installation.md) · [Passer de la 2.40 ou 2.41 à la 2.42](docs/upgrade.md) · [App mobile](docs/mobile-compatibilite.md) · [MCP](docs/catalogue-2.40.md)
 
 **Le logiciel qui facilite l’accueil, l’organisation et le suivi de votre FabLab.**
 
@@ -59,7 +57,7 @@ La borne est conçue pour le tactile et l’administration s’adapte aux petits
    [Synology](docs/installation-synology.md), [Linux](docs/installation-linux.md),
    [Raspberry Pi 64 bits](docs/installation-raspberry-pi.md) ou
    [Windows avec environnement Linux](docs/installation-windows.md).
-2. Utilisez l’archive officielle `OpenFabLab-2.40.zip`, vérifiez son SHA-256 et suivez le
+2. Utilisez [OpenFabLab-2.42.zip](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.42/OpenFabLab-2.42.zip), vérifiez son SHA-256 et suivez le
    [démarrage sur un stockage neuf](docs/installation.md).
 3. Créez le premier PIN sur le réseau autorisé, suivez l’assistant, puis
    [configurez la borne et ouvrez les modules utiles](docs/prise-en-main-2.16.md).
@@ -68,7 +66,7 @@ Pour une instance existante, commencez par une [sauvegarde vérifiée](docs/back
 et choisissez [la procédure de mise à jour](docs/upgrade.md). La diffusion du kit de première activation est différée ; [l’agent](docs/update-agent.md) est facultatif et le
 service web n’accède pas au socket Docker.
 
-**Installation existante :** le passage 2.39 → 2.40 (SQLite 35 → 36) a été validé. Si vous utilisez WordPress, remplacez d’abord Reservations par la 2.40. Ne jamais présenter la base 36 à un ancien runtime. L’installation neuve a été testée en Python/WSGI, pas sous Docker sur un volume vide.
+**Installation existante :** 2.40 ou 2.41 → 2.42, SQLite 36 sans migration. Conserver Reservations 2.40 et tout agent 1.3 connecté. La qualification Docker sur volume vide reste distincte.
 
 Le [guide WordPress](docs/wordpress.md) présente le relais et ses cinq shortcodes.
 

@@ -19,7 +19,7 @@ AGENT_NAME='openfablab-updater-agent'
 CHANNEL_TARGET='/run/openfablab-updater'
 REPOSITORY_ID=1399693198
 # Only the one-time operator installer uses this table. The socket remains protocol 1.
-SETUP_COMPATIBILITY={'2.15.0':(26,1), '2.16.0':(28,1), '2.36':(35,2), '2.37':(35,2)}
+SETUP_COMPATIBILITY={'2.15.0':(26,1), '2.16.0':(28,1), '2.36':(35,2), '2.37':(35,2), '2.41':(36,2), '2.42':(36,2)}
 
 def setup_target(manifest):
     version=manifest.get('version') if isinstance(manifest,dict) else None

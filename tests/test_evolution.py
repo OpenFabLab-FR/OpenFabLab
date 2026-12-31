@@ -363,6 +363,24 @@ class EvolutionTests(unittest.TestCase):
             self.assertNotIn('password',json.dumps(parsed))
             self.assertEqual(parse_profile(build_profile({},[],{}))['categories'],[])
 
+    def test_agenda_order_hints_and_display_duration_only(self):
+        stamp = '2099-01-01T10:00:00+00:00'
+        with self.db() as db:
+            for title,start,end in [('Après-midi','14:00','16:00'),('Matin','10:00','12:00'),('Sans heure',None,None)]:
+                db.execute("""INSERT INTO fablab_services(service_type,title,description,service_date,start_time,
+                    end_time,duration_minutes,created_at,updated_at) VALUES('animation',?,'Broderie','2099-01-01',?,?,0,?,?)""",
+                    (title,start,end,stamp,stamp))
+        for view in ('month','week'):
+            page=self.client.get('/admin/calendrier?view='+view+'&date=2099-01-01').get_data(as_text=True)
+            agenda=page.split('calendar-mobile-228',1)[1].split('</section>',1)[0]
+            self.assertLess(agenda.index('Sans heure'),agenda.index('Matin'))
+            self.assertLess(agenda.index('Matin'),agenda.index('Après-midi'))
+            self.assertIn('data-workshop="Matin" data-hint="Broderie"',agenda)
+        page=self.client.get('/admin/animations?year=2099').get_data(as_text=True)
+        self.assertIn('10:00–12:00 · 2 h', ' '.join(page.split()))
+        with self.db() as db:
+            self.assertEqual(db.execute("SELECT duration_minutes FROM fablab_services WHERE title='Matin'").fetchone()[0],0)
+
     def test_calendar_overlap_placement_touching_and_read_only(self):
         from fablab_calendar import position_overlaps
         events=[dict(start_minute=600,end_minute=660),dict(start_minute=630,end_minute=690),dict(start_minute=690,end_minute=720)]
@@ -384,7 +402,8 @@ class EvolutionTests(unittest.TestCase):
             db.execute('''INSERT INTO billing_records(quote_number,quote_date,client_contact,client_structure,address_line,postal_code,city,title,description,activity_date,rate_category,rate_unit,rental_end_date,service_id,created_at,updated_at)
                 VALUES('2099.1','2099-09-01','Camille Exemple','Atelier Exemple','Voie fictive','00000','Ville Exemple','Location Exemple longue','Fictive','2099-09-01','normal','hourly','2099-10-31',?,?,?)''',(service,timestamp,timestamp))
         page=self.client.get('/admin/calendrier?date=2099-10-08').get_data(as_text=True)
-        self.assertEqual(len(re.findall(r'class="calendar-month-event calendar-rental-band"[^>]*>[^<]*Location Exemple longue</a>',page)),1)
+        bands=re.findall(r'<a class="calendar-month-event calendar-rental-band"[^>]*>(.*?)</a>',page,re.S)
+        self.assertEqual(sum('Location Exemple longue' in band for band in bands),1,bands)
         self.assertNotRegex(page,r'class="calendar-event"[^>]*>[\s\S]*?<strong>Location Exemple longue</strong>')
 
     def test_new_pages_render_admin_and_calendar_moderator(self):

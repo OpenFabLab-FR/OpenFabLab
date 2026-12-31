@@ -5,6 +5,18 @@
  const t=text=>window.OFLTranslate?.(text)||text,message=root.querySelector('[data-update-message]');
  const agent=root.querySelector('[data-update-agent]'),upload=root.querySelector('[data-update-upload]');
  let job=null,confirmation=null,timer=null,busy=false,following=false,retries=0,discovered=false,awaiting=null,delay=2000;
+ const prepare=root.querySelector('[data-update-operation="prepare"]');
+ const discover=root.querySelector('[data-update-operation="discover"]');
+ const refresh=root.querySelector('[data-update-operation="status"]');
+ const options=root.querySelector('[data-update-options]');
+ const form=root.querySelector('[data-update-confirmation]');
+ const release=root.querySelector('[data-update-release]');
+ function clearRelease(){
+  release.hidden=true; newer=false;
+  root.querySelector('[data-update-release-link]').removeAttribute('href');
+ }
+ const pending=root.querySelector('[data-update-pending]');
+ let canPrepare=false, newer=false;
  const labels={checking_source:'Vérification de l’installation',downloading:'Téléchargement officiel',validating_zip:'Vérification de l’archive ZIP',
   checking_space_and_access:'Espace et accès',building_image:'Construction de l’image',
   isolated_migration_and_health:'Essai isolé de migration et de démarrage',verifying_source_unchanged:'Contrôle final de la source',
@@ -71,17 +83,15 @@
   const panel=root.querySelector('[data-update-success]'),backups=root.querySelector('[data-update-backups]');
   panel.hidden=!confirmed;
   if(!confirmed)return;
-  const version=value.version?'V'+value.version:'';
-  const actual=root.querySelector('[data-update-installed]').textContent.trim();
-  root.querySelector('[data-update-success-version]').textContent=
-      actual===version?fill('Version installée : {0}',actual):fill('Version confirmée par l’agent : {0}',version);
+  root.querySelector('[data-update-success-version]').textContent=fill('Version installée : {0}','V'+value.version);
   backups.replaceChildren();
   for(const [key,label] of [['pre_backup','Sauvegarde complète PRE'],['post_backup','Sauvegarde complète POST']]){
-   if(value[key]){const li=document.createElement('li');li.textContent='✓ '+t(label);backups.append(li);}
+   if(value[key]){const li=document.createElement('li');li.textContent=t(label);backups.append(li);}
   }
  }
  function show(value,operation){
   if(operation==='status'){
+   refresh.hidden=false;
    agent.textContent=t('Agent local connecté');
    if(/^\d+(?:\.\d+){1,2}$/.test(value.agent_version||'') && Number.isInteger(value.agent_protocol))
     agent.textContent+=' · v'+value.agent_version+' · '+fill('Protocole {0}',value.agent_protocol);
@@ -90,12 +100,16 @@
    const recovered=value.operator_recovery==='PRESERVED_TARGET_ADOPTED';
    const recoveryPending=value.recovery_required&&!recovered;
    upload.querySelector('fieldset').disabled=value.local_zip!==1||recoveryPending;
-   root.querySelector('[data-update-operation="prepare"]').disabled=!!recoveryPending;
+   canPrepare=!recoveryPending&&!activeResults.includes(value.result)&&value.result!=='ready';
    root.querySelector('[data-update-recovery]').hidden=!value.recovery_required;
    root.querySelector('[data-update-recovery-note]').textContent=t(recovered?
       'Le service rétabli a été vérifié séparément. L’échec d’origine reste dans l’historique.':
       'L’application répond, mais l’état OTA doit être vérifié avant une nouvelle installation.');
    if(value.local_zip!==1)message.textContent=t('Cet agent ne prend pas encore en charge l’import ZIP.');
+   if(!value.phase){
+    showSuccess({},false);
+    for(const node of root.querySelectorAll('[data-update-confirmation],[data-update-progress],[data-update-compatibility],[data-update-cancel-stale]'))node.hidden=true;
+   }
    const history=root.querySelector('[data-update-history]'),list=root.querySelector('[data-update-history-list]');
    list.replaceChildren();
    for(const item of value.history||[]){
@@ -106,37 +120,59 @@
   if(operation==='status'&&awaiting){
    const stale=awaiting.operation==='install'?(value.id!==awaiting.job||value.result==='ready'):(!value.id||value.id===awaiting.job);
    if(stale&&!value.last_error){
+    canPrepare=false;
     message.textContent=t('Opération lancée. Le suivi se met à jour automatiquement.');
-    if(++awaiting.polls<40)schedule();else awaiting=null;
+    if(++awaiting.polls<40)schedule();else {awaiting=null;following=false;}
     return;
    }
    if(stale&&value.last_error){
-    awaiting=null;following=false;message.textContent=t('L’agent a refusé la demande.')+' '+explain(safeCode(value.last_error));return;
+    canPrepare=false;awaiting=null;following=false;message.textContent=t('L’agent a refusé la demande.')+' '+explain(safeCode(value.last_error));return;
    }
    awaiting=null;
   }
-  const confirmed=value.result==='success'&&value.code==='UPDATE_SUCCESS';
+  const installed=root.querySelector('[data-update-installed]').textContent.trim().replace(/^V/,'');
+  const confirmed=value.result==='success'&&value.code==='UPDATE_SUCCESS'&&!value.recovery_required&&value.version===installed;
   if(value.last_error&&!confirmed){message.textContent=t('L’agent a refusé la demande.')+' '+explain(safeCode(value.last_error));}
-  if(value.latest){
-   root.querySelector('[data-update-release]').hidden=false;
+  if(operation==='discover'){
+   const checked=root.querySelector('[data-update-checked]');
+   if(value.last_checked){
+    const stamp=new Date(value.last_checked*1000);
+    checked.dateTime=stamp.toISOString(); checked.textContent=stamp.toLocaleString(document.documentElement.lang);
+   }
+   if(value.check_problem||!value.latest||value.current!==installed){
+    message.textContent=t(value.cached&&!value.check_problem?'Résultat en cache. Relancez la vérification dans une minute.':'La dernière recherche de mise à jour a échoué.');
+    return;
+   }
+   if(value.cached){
+    message.textContent=t('Résultat en cache. Relancez la vérification dans une minute.');
+    return;
+   }
+   newer=value.newer===true;
+   release.hidden=false;
    root.querySelector('[data-update-version]').textContent=value.latest;
    root.querySelector('[data-update-notes]').textContent=value.notes||'';
    const link=root.querySelector('[data-update-release-link]');
-   if(/^https:\/\/github\.com\/OpenFabLab-FR\/OpenFabLab\/releases\/tag\/v\d+(?:\.\d+){1,2}$/.test(value.page||''))link.href=value.page;
-   message.textContent=t(value.newer?'Une nouvelle version stable est disponible.':'Aucune version stable plus récente.');
+   link.hidden=value.page!=='https://github.com/OpenFabLab-FR/OpenFabLab/releases/tag/v'+value.latest;
+   if(!link.hidden)link.href=value.page;
+   message.textContent=t(newer?'Une nouvelle version stable est disponible.':'Aucune version stable plus récente.');
+   return;
   }
-  if(value.last_checked){const stamp=new Date(value.last_checked*1000);const node=root.querySelector('[data-update-checked]');node.dateTime=stamp.toISOString();node.textContent=stamp.toLocaleString(document.documentElement.lang);}
-  if(value.check_problem){message.textContent=t('La dernière recherche de mise à jour a échoué.');}
   if(value.accepted){delay=operation==='install'?3000:2000;awaiting={operation,job,polls:0};showSuccess(value,false);message.textContent=t('Opération lancée. Le suivi se met à jour automatiquement.');following=true;schedule();return;}
   if(!value.phase)return;
   const compatibility=root.querySelector('[data-update-compatibility]');
-  if(value.version&&Number.isInteger(value.source_schema)&&Number.isInteger(value.target_schema)){
+  compatibility.hidden=true;
+  if(value.result==='ready')message.textContent='';
+  if(value.result==='ready'&&value.version&&Number.isInteger(value.source_schema)&&Number.isInteger(value.target_schema)){
    compatibility.hidden=false;compatibility.textContent=t('Version préparée')+' : '+value.version+' · '+(value.source_schema===value.target_schema?'SQLite '+value.target_schema+' · '+t('Aucune migration de schéma'):'SQLite '+value.source_schema+' → '+value.target_schema);
   }
+  if(value.id!==job||value.result!=='ready')form.reset();
   job=value.id||null;confirmation=value.confirmation||null;
   root.querySelector('[data-update-confirmation]').hidden=!(value.result==='ready'&&confirmation);
   root.querySelector('[data-update-cancel-stale]').hidden=!(value.result==='ready'&&!confirmation);
-  root.querySelector('[data-update-progress]').hidden=!value.events;
+  const progress=root.querySelector('[data-update-progress]');
+  progress.hidden=!value.events;
+  progress.querySelector('details').open=!confirmed;
+  for(const node of progress.querySelectorAll('p'))node.hidden=confirmed;
   const code=safeCode(value.code);
   root.querySelector('[data-update-phase]').textContent=t(value.phase==='success'&&!confirmed?'Confirmation finale en attente':labels[value.phase]||'État de l’opération')+(code?' · '+code:'');
   root.querySelector('[data-update-candidate-notes]').textContent=value.notes||'';
@@ -153,6 +189,19 @@
  function schedule(){clearTimeout(timer);if(document.hidden)return;timer=setTimeout(()=>send('status'),Math.min(30000,delay*2**Math.min(4,retries)));}
  async function send(operation,file,automatic=false){
   if(busy)return;scheduleClear();busy=true;
+  prepare.disabled=true;
+  if(operation==='discover'){
+   prepare.hidden=true; pending.hidden=true;
+   clearRelease(); message.textContent=t('Vérification en cours…');
+  }
+  else clearRelease();
+  discover.disabled=true;
+  refresh.disabled=true;
+  if(['install','cancel','prepare','prepare_zip'].includes(operation)){
+   form.hidden=true;form.reset();options.hidden=true;canPrepare=false;refresh.hidden=false;
+   showSuccess({},false);
+  }
+  if(operation==='status')canPrepare=false;
   const data=new FormData();data.set('operation',operation);data.set('evolution_csrf',root.dataset.csrf);
   if(automatic)data.set('automatic','1');
   if(file)data.set('candidate',file);
@@ -171,15 +220,28 @@
    retries=0;show(body.value,operation);
   }catch{
    if(operation==='status'||operation==='install'){
+    form.hidden=true;showSuccess({},false);
     if(operation==='install')awaiting={operation,job,polls:0};
     agent.textContent=t('Agent local indisponible');if(operation==='install'||following&&++retries<40){following=true;schedule();}
    }
    if(operation==='discover')discovered=false;
+   refresh.hidden=false;
    message.textContent=operation==='status'||operation==='install'?
     t('Le suivi est momentanément indisponible. Cela ne prouve pas l’échec de l’installation. Actualisez le suivi sans relancer l’installation.'):
     t('La demande n’a pas pu être vérifiée. Réessayez après avoir rétabli la connexion.');
   }
-  finally{busy=false;if(operation==='status'&&!following&&!discovered&&root.dataset.automatic==='1'&&!document.hidden){discovered=true;send('discover',null,true);}}
+  finally{
+   busy=false;
+   refresh.disabled=false;
+   options.hidden=!canPrepare||following||!!awaiting;
+   refresh.hidden=!options.hidden;
+   discover.disabled=options.hidden;
+   discover.classList.toggle('primary',!newer);
+   discover.classList.toggle('secondary',newer);
+   prepare.hidden=!newer;
+   pending.hidden=!newer||!canPrepare;
+   prepare.disabled=!canPrepare||!newer||following||!!awaiting;
+   if(operation==='status'&&canPrepare&&!following&&!discovered&&root.dataset.automatic==='1'&&!document.hidden){discovered=true;send('discover',null,true);}}
  }
  function scheduleClear(){clearTimeout(timer);}
  document.addEventListener('visibilitychange',()=>{
@@ -189,12 +251,7 @@
  });
  root.querySelectorAll('[data-update-operation]').forEach(button=>button.addEventListener('click',()=>send(button.dataset.updateOperation)));
  root.querySelector('[data-update-recovery] a').addEventListener('click',()=>{document.getElementById('ota-recovery').open=true;});
- root.querySelectorAll('[data-update-mode]').forEach(button=>button.addEventListener('click',()=>{
-  const mode=button.dataset.updateMode;
-  for(const item of root.querySelectorAll('[data-update-mode]')){const active=item===button;item.setAttribute('aria-pressed',String(active));item.classList.toggle('primary',active);item.classList.toggle('secondary',!active);}
-  for(const panel of root.querySelectorAll('[data-update-panel]'))panel.hidden=panel.dataset.updatePanel!==mode;
-  if(mode==='official'&&!busy&&!discovered&&!root.querySelector('[data-update-operation="discover"]').disabled){discovered=true;send('discover');}
- }));
+ window.addEventListener('pageshow', event=>{if(event.persisted&&!refresh.disabled)send('status');});
  upload.addEventListener('submit',event=>{
   event.preventDefault();const file=upload.elements.candidate.files[0];
   if(!file||file.size>64*1024*1024){message.textContent=t('Choisissez un ZIP de 64 Mio maximum.');return;}

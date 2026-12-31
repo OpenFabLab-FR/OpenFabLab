@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% set workshop_marks = true %}
+
 {% from '_summary_icons.html' import icon %}
 {% set enrollment_field_errors=enrollment_field_errors|default({}) %}
 {% set creating = form_mode=='create' %}

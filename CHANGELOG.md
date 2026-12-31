@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 2.42 — stable
+
+[Notes](docs/version-2.42.md) : agenda chronologique, repères harmonisés, activités et fiches ressources sur téléphone, recherche officielle et suivi des mises à jour. SQLite 36 inchangée.
+
+## 2.41 — RC1 privée
+
+[Notes](docs/version-2.41.md) : repères automatiques compatibles avec l’app, première activation facultative et vérification guidée des mises à jour. SQLite 36 sans migration, Reservations 2.40 et agent 1.3 conservés.
+
 ## 2.40 — stable · 26 décembre 2026
 
 [Notes de version](docs/version-2.40.md). Les deux archives sont celles de la RC1 validée. Aucun remplacement n’est nécessaire si elle est déjà installée.
@@ -7,7 +15,7 @@
 - Annulation tracée d’une séance sans effacement, avis public, report lié non publié et message sans envoi.
 - Borne tactile adaptée au débordement, améliorations administratives et accès manuel si la caméra manque. Horizons du Résumé inchangés (14 et 30 jours).
 - [Sept outils MCP supplémentaires](docs/catalogue-2.40.md) : séances, retours de prêt et facturation. Droits non attribués par défaut.
-- [SQLite 35 → 36](docs/upgrade.md) : deux tables additives. Extension Reservations 2.40, agent 1.3 inchangé.
+- SQLite 35 → 36 : deux tables additives. Extension Reservations 2.40, agent 1.3 inchangé.
 
 ## 2.39 — stable · 16 décembre 2026
 

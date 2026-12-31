@@ -53,18 +53,18 @@ class Files(unittest.TestCase):
                        timeout=45,check=True,capture_output=True)
         self.data=target/'data'
         self.database=self.data/'openfablab.db'
-        self.manifest_path.write_text(json.dumps(dict(version=__version__,schema=35,source_schemas=[35],
+        self.manifest_path.write_text(json.dumps(dict(version=__version__,schema=36,source_schemas=[36],
                                                        new_tables=[],new_settings={})))
 
-    def test_actual_target_probe_35_preserves_fictional_source(self):
+    def test_actual_target_probe_36_preserves_fictional_source(self):
         self.current_fixture()
         before=inventory(self.data)
         result=self.worker('probe',destination=self.root/'probe',runtime=SOURCE,manifest=self.manifest_path)
-        self.assertTrue(result['success']);self.assertEqual(result['schema'],35)
+        self.assertTrue(result['success']);self.assertEqual(result['schema'],36)
         self.assertEqual(result['http']['transport'],'real_loopback_http')
         self.assertEqual(before,inventory(self.data))
-        self.assertEqual(snapshot(self.database)['schema'],35)
-        self.assertEqual(snapshot(self.root/'probe/openfablab.db')['schema'],35)
+        self.assertEqual(snapshot(self.database)['schema'],36)
+        self.assertEqual(snapshot(self.root/'probe/openfablab.db')['schema'],36)
 
     def test_complete_private_backup_is_really_restored_and_opened(self):
         project=self.root/'project';project.mkdir()
@@ -78,19 +78,19 @@ class Files(unittest.TestCase):
 
     def test_same_schema_copy_runs_real_http_and_preserves_source_and_history(self):
         self.current_fixture()
-        destination=self.root/'source35'
+        destination=self.root/'source36'
         self.worker('probe',destination=destination,runtime=SOURCE,manifest=self.manifest_path)
         self.data=destination;self.database=destination/'openfablab.db'
-        source=inventory(self.data);before=snapshot(self.database,35)
+        source=inventory(self.data);before=snapshot(self.database,36)
         staged=self.root/'probe-data'
-        result=self.worker('probe-copy',destination=staged,schema=35)
+        result=self.worker('probe-copy',destination=staged,schema=36)
         self.assertTrue(result['success']);self.assertEqual(source,inventory(self.data))
         original=self.database;self.database=staged/'openfablab.db'
-        self.manifest_path.write_text(json.dumps(dict(version=__version__,schema=35,source_schemas=[35],new_tables=[],new_settings={})))
+        self.manifest_path.write_text(json.dumps(dict(version=__version__,schema=36,source_schemas=[36],new_tables=[],new_settings={})))
         result=self.worker('probe',destination=staged,runtime=SOURCE,manifest=self.manifest_path,prepared_copy=True)
         self.assertEqual(result['http']['transport'],'real_loopback_http')
         self.assertEqual(source,inventory(original.parent))
-        after=snapshot(self.database,35)
+        after=snapshot(self.database,36)
         self.assertEqual(before['tables']['users'],after['tables']['users'])
         self.assertEqual(before['settings'],after['settings'])
 

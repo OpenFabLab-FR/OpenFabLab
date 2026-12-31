@@ -410,6 +410,7 @@ def calendar_view(db,args,a,current=None):
             elif event['kind'] == 'animation':
                 description=db.execute('SELECT description FROM fablab_services WHERE id=?',(event['key'],)).fetchone()
                 if description and description[0]:
+                    event['icon_hint'] = description[0]  # Already shown in the team calendar.
                     detail.append(description[0])
                 config = db.execute('SELECT * FROM animation_reservation_config WHERE service_id=?',(event['key'],)).fetchone()
                 snapshot = cancelled.get(event['key'])
@@ -453,6 +454,8 @@ def calendar_view(db,args,a,current=None):
         minute=current.hour*60+current.minute
         for event in events:
             event['past']=day<today or (day==today and not event['all_day'] and event['end_minute']<=minute)
+        # Stable ties. Keep all-day/multi-day bands before the chronological agenda.
+        events.sort(key=lambda e: e.get('start_minute', -1))
         days.append({'date':day,'today':day==today,'timed':position_overlaps([e for e in events if not e['all_day']]),'all_day':[e for e in events if e['all_day']],'events':events})
         day+=timedelta(days=1)
     seen_spans=set()

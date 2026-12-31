@@ -2,11 +2,34 @@
 
 ## Agent 1.3 et protocole local 1
 
-**OpenFabLab 2.40 fonctionne sans agent.** Pour une 2.39 avec agent 1.3 opérationnel, conservez-le et suivez le [parcours OTA](upgrade.md). Le manifeste de niveau 2 est distinct du protocole local 1.
+**OpenFabLab 2.42 fonctionne sans agent.** Sur une installation équipée,
+conserver l’agent 1.3 (protocole 1, format du manifeste de niveau 2).
+[Passer de la 2.40 ou 2.41 à la 2.42](upgrade.md). Ne jamais monter le socket Docker
+dans le service web.
 
-Aucun kit de première activation 2.40 n’est distribué : qualification sur Docker différée. Ne pas utiliser un ancien kit. L’installation vierge fonctionne sans agent.
+## Première activation facultative
 
-La 2.40 déjà installée n’est pas une mise à jour d’elle-même. Découverte et téléchargement ne remplacent pas la [vérification du point de départ](upgrade.md). Ne jamais donner au service web l’accès direct au socket Docker. Protéger les fichiers d’état, les autorisations du volume et le canal local de l’agent. Aucune activation automatique sur un nouvel hôte.
+Réservée à une **2.42 fonctionnelle sur SQLite 36 sans agent**. Le kit
+`OpenFabLab-Activation-OTA-1.3-pour-2.42.zip` est privé, pour banc isolé ;
+l’activation réelle sous Docker et DSM reste à qualifier. Vérifier séparément
+les deux ZIP, conserver le dossier d’installation complet, le ZIP applicatif
+d’origine et une sauvegarde restaurable. Sur Linux, suivre le [guide du kit](../tools/agent-setup/README.md)
+et lancer l’assistant local dans le kit extrait. Sur DSM sans terminal,
+utiliser ses modes explicites. Le contrôle vérifie avant toute interruption
+l’identité du projet et de l’image, les fichiers, la base, les capacités et
+les volumes. Après activation, vérifier le reçu et la connexion de l’agent
+dans Gestion. Ne pas réutiliser le kit pour réparer un agent existant.
+
+## Canal officiel
+
+Pour une stable publiée, dans **Version officielle GitHub**, choisir **Vérifier les versions**.
+Une réponse en cache, périmée ou en erreur ne propose pas de téléchargement.
+Attendre au moins une minute avant de relancer une vérification manuelle. La recherche ne télécharge pas l’archive. Lire le résumé puis
+choisir **Télécharger et vérifier**. Le dépôt fixe OpenFabLab-FR/OpenFabLab,
+son identité, le tag, l’asset HTTPS, le SHA-256 fourni par GitHub et chaque
+empreinte du manifeste sont contrôlés par l’agent. La compatibilité SQLite
+n’est établie qu’après lecture du paquet. Une version incompatible est refusée.
+L’import manuel reste disponible en secours avec un ZIP de confiance.
 
 ## Mise à jour depuis l’administration
 

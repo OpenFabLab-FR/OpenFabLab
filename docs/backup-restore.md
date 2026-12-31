@@ -1,12 +1,12 @@
 # Sauvegarder et restaurer OpenFabLab
 
-## 2.40 : quelle copie utiliser ?
+## 2.42 : quelle copie utiliser ?
 
 - **SQLite** : instantané des données métier et des réglages dans la base.
   Il ne comprend pas les fichiers persistants associés à l’installation.
 - **Sauvegarde complète privée** : base et fichiers persistants, à
   compléter par le runtime et les réglages du serveur pour une reprise
-  complète. De 2.39 à 2.40, PRE doit être en SQLite 35 et POST en SQLite 36. Ne jamais ouvrir la 36 en 2.39.
+  complète. De 2.40 à 2.42, PRE et POST doivent être en SQLite 36. Ne jamais ouvrir la 36 en 2.39.
 - **Copie privée pour test** : intégrations neutralisées et clé de session
   renouvelée. Les données restent nominatives ; ne la publiez pas et ne la
   restaurez que sur une instance isolée.

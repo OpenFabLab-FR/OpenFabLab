@@ -17,6 +17,8 @@
     {% if structure.color %}<style>:root { --primary: {{ structure.color }}; }</style>{% endif %}
     {% if category_styles %}<style>{{ category_styles|safe }}</style>{% endif %}
     <script src="{{ url_for('static',filename='v214.js') }}" defer></script>
+    {% if workshop_marks %}<link rel="stylesheet" href="{{ url_for('static',filename='workshop.css') }}">
+    <script type="module" src="{{ url_for('static',filename='workshop.js') }}"></script>{% endif %}
     {% block page_scripts %}{% endblock %}
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
     <script src="{{ url_for('static', filename='evolution.js') }}" defer></script>

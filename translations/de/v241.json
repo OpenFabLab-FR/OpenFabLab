@@ -1,0 +1,9 @@
+{
+  "Installer": "Installieren",
+  "Résultat en cache. Relancez la vérification dans une minute.": "Zwischengespeichertes Ergebnis. Bitte in einer Minute erneut prüfen.",
+  "Télécharger et vérifier": "Herunterladen und prüfen",
+  "La compatibilité sera vérifiée après téléchargement. L’installation demandera votre confirmation.": "Die Kompatibilität wird nach dem Download geprüft. Die Installation erfordert Ihre Bestätigung.",
+  "Activer les mises à jour intégrées": "Integrierte Updates aktivieren",
+  "Facultatif : après une sauvegarde vérifiée, utilisez le kit de première activation correspondant à la version installée sur le serveur. Suivez son guide local, puis revenez ici.": "Optional: Nach einer geprüften Sicherung die lokale Anleitung des Aktivierungskits für die installierte Serverversion befolgen. Danach hierher zurückkehren.",
+  "WordPress Reservations se met à jour séparément. Consultez les notes de version avant d’installer.": "WordPress Reservations wird separat aktualisiert. Vor der Installation die Versionshinweise lesen."
+}

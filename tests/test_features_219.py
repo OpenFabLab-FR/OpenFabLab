@@ -63,7 +63,10 @@ class NewFeatures(unittest.TestCase):
             self.assertEqual(update_preferences.options(db),(True,24))
             now=2_000_000_000
             self.assertEqual(update_preferences.discover(db,agent,automatic=True,periodic=True,now=now)['last_checked'],now)
-            self.assertEqual(update_preferences.discover(db,agent,automatic=True,periodic=True,now=now+3600)['last_checked'],now)
+            cached=update_preferences.discover(db,agent,automatic=True,periodic=True,now=now+3600)
+            self.assertEqual(cached['last_checked'],now)
+            self.assertTrue(cached['cached'])
+            self.assertNotIn('cached',update_preferences.metadata(db))
             self.assertEqual(calls,[('discover',{})])
             update_preferences.remember(db,'update_check_enabled','0')
             db.commit()

@@ -1,0 +1,9 @@
+{
+  "Installer": "Asenna",
+  "Résultat en cache. Relancez la vérification dans une minute.": "Tulos välimuistista. Tarkista uudelleen minuutin kuluttua.",
+  "Télécharger et vérifier": "Lataa ja tarkista",
+  "La compatibilité sera vérifiée après téléchargement. L’installation demandera votre confirmation.": "Yhteensopivuus tarkistetaan latauksen jälkeen. Asennus edellyttää vahvistustasi.",
+  "Activer les mises à jour intégrées": "Ota sisäiset päivitykset käyttöön",
+  "Facultatif : après une sauvegarde vérifiée, utilisez le kit de première activation correspondant à la version installée sur le serveur. Suivez son guide local, puis revenez ici.": "Valinnainen: kun varmuuskopio on tarkistettu, seuraa asennettua palvelinversiota vastaavan aktivointipaketin paikallisia ohjeita ja palaa tänne.",
+  "WordPress Reservations se met à jour séparément. Consultez les notes de version avant d’installer.": "WordPress Reservations päivitetään erikseen. Lue julkaisutiedot ennen asennusta."
+}

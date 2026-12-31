@@ -1,8 +1,6 @@
-# Installer OpenFabLab 2.40
+# Installer OpenFabLab 2.42
 
-[Application 2.40](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/OpenFabLab-2.40.zip) · [Reservations 2.40](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/openfablab-reservations-2.40.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/SHA256SUMS)
-
-Les mentions RC1 dans les paquets correspondent à leur qualification initiale. Ces fichiers sont exactement les archives stables. Les guides du tag v2.40 font référence.
+[Application 2.42](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.42/OpenFabLab-2.42.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.42/SHA256SUMS). Les mentions RC1 dans le ZIP correspondent au paquet qualifié, publié sans reconstruction.
 
 Utiliser le ZIP applicatif vérifié fourni séparément, pas une archive GitHub de sources ni le ZIP du plugin. Partir d’un répertoire neuf et de données vides. En présence de données existantes, suivre [la mise à jour](upgrade.md). WordPress et l’agent local sont facultatifs.
 
@@ -13,8 +11,7 @@ Utiliser le ZIP applicatif vérifié fourni séparément, pas une archive GitHub
 3. Créer le PIN administrateur par la commande d’initialisation locale ; suivre
    l’assistant pour choisir les modules, l’identité et les langues.
 4. L’agent séparé est facultatif. L’application fonctionne sans lui et peut
-   être installée directement en 2.40. Ne pas transposer un kit d’activation
-   historique à la 2.40 ; voir [le guide de l’agent](update-agent.md).
+   être installée directement en 2.42 ; voir [le guide de l’agent](update-agent.md).
 5. Installer [Reservations 2.40](wordpress.md) séparément, uniquement si
    vous souhaitez publier un calendrier, des ressources, des réservations
    ou un espace usager WordPress.
@@ -25,8 +22,8 @@ Pour des données existantes, suivre [la mise à jour](upgrade.md), pas une inst
 Pour les commandes, aller directement aux [procédures communes](#démarrage-actuel).
 
 Sous Linux, vérifier l’archive depuis le dossier de téléchargement avec
-`sha256sum OpenFabLab-2.40.zip` ; sous macOS, `shasum -a 256 OpenFabLab-2.40.zip` ;
-sous PowerShell, `Get-FileHash -Algorithm SHA256 OpenFabLab-2.40.zip`.
+`sha256sum OpenFabLab-2.42.zip` ; sous macOS, `shasum -a 256 OpenFabLab-2.42.zip` ;
+sous PowerShell, `Get-FileHash -Algorithm SHA256 OpenFabLab-2.42.zip`.
 Comparer tous les caractères de l’empreinte à `SHA256SUMS`. Ne pas installer
 si elle diffère. Ne pas extraire l’archive par-dessus une installation existante.
 
@@ -41,6 +38,7 @@ Sans configuration explicite, la base canonique est `openfablab.db` dans le proj
 ### Docker Compose
 
 ```sh
+mkdir -p data backups
 docker compose config --quiet
 docker compose build application
 docker compose up -d application
@@ -48,7 +46,7 @@ docker compose up -d application
 
 Le compose fourni publie `5080:8000`, préfixe `/stat`, `restart: unless-stopped` et healthcheck `/stat/sante`. Il monte **`./data:/data`** et **`${OPENFABLAB_BACKUP_HOST_ROOT:-./backups}:/nas-backups`**. Le sous-dossier de sauvegarde initial est `OpenFabLab`, modifiable dans les réglages. Une racine différente peut être définie dans un `.env` privé à partir de `.env.example`, sans y mettre de secret.
 
-Le nom local `openfablab:v2.31` est un alias de construction conservé pour la compatibilité des configurations contrôlées par l’agent. Il ne prouve pas la version : construire à partir du ZIP vérifié dans un projet isolé, sans réutiliser une image ni écraser l’alias d’une autre instance. Vérifier **V2.40** dans l’interface et **SQLite 36** dans Système. Ne pas renommer l’image dans un projet enregistré auprès de l’agent.
+Le nom local `openfablab:v2.31` est un alias de construction conservé pour la compatibilité des configurations contrôlées par l’agent. Il ne prouve pas la version : construire à partir du ZIP vérifié dans un projet isolé, sans réutiliser une image ni écraser l’alias d’une autre instance. Vérifier **V2.42** dans l’interface et **SQLite 36** dans Système. Ne pas renommer l’image dans un projet enregistré auprès de l’agent.
 
 Vérifier que l'utilisateur du processus peut créer et conserver les fichiers dans les montages. Ne pas contourner un refus d'accès par des permissions globales ouvertes. Aucun chemin de NAS, nom de domaine ou reverse proxy particulier n'est imposé par cette distribution.
 
@@ -65,4 +63,4 @@ Avec Python sans Docker, utiliser `.venv/bin/python -m openfablab reset-admin-pi
 Ouvrir le chemin privé émis sur **votre** instance dans les dix minutes, définir un nouveau PIN, puis configurer le Modérateur si nécessaire. Ne publier ni ce lien ni les PIN. Compléter [la configuration](configuration.md), les informations aux usagers et la protection réseau avant ouverture.
 
 Continuer avec [la prise en main](prise-en-main-2.16.md). Le démarrage sur
-stockage vide a été testé en Python/WSGI isolé, sans agent. La mise à jour sur Synology a inclus une construction Docker, pas un démarrage Docker sur volume vide. Cette dernière recette reste à effectuer.
+stockage vide a été testé en Python/WSGI isolé, sans agent. La recette Docker sur volume vierge reste à effectuer. Avant ouverture : vérifier /stat/sante, créer une structure fictive, redémarrer le service, vérifier la persistance puis créer et restaurer une sauvegarde privée sur une copie isolée.

@@ -1,5 +1,13 @@
 # Ressources tierces redistribuées
 
+## Repères d’atelier
+
+Les tracés vectoriels et les correspondances automatiques de
+`static/workshop-icons.js` proviennent du projet App OpenFabLab 1.2
+(`mobile04/web/icons.js`). Dessins originaux du projet, sans police
+d’icônes, service externe ou nouvelle bibliothèque. Les marques citées
+servent uniquement de mots-clés.
+
 La licence MIT d'OpenFabLab ne remplace pas les licences ci-dessous. Les logos institutionnels, logos de structures, ancien logo du réseau FabLab, signatures et polices propriétaires de l'installation historique ne sont pas distribués.
 
 ## Ambiances graphiques et sonores

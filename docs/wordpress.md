@@ -1,4 +1,6 @@
-# WordPress avec OpenFabLab 2.40
+# WordPress avec OpenFabLab 2.42
+
+Déjà en Reservations 2.40 ? Conserver l’extension telle quelle. Les indications suivantes concernent une première installation ou une mise à niveau distincte du relais.
 
 Extension Reservations 2.40, protocole 4, révision 3. Sauvegarder le site. En maintenance, téléverser [le ZIP 2.40](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/openfablab-reservations-2.40.zip) vérifié avec [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/SHA256SUMS) dans Extensions → Ajouter une extension et remplacer la version en place sans la désinstaller. Conserver clés et pages. Purger les caches de scripts et de pages du site et de ses intermédiaires. Contrôler les échanges Normal et Test puis les cinq shortcodes. Voir [ordre des opérations et repli](upgrade.md).
 

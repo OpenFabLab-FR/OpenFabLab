@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def build(output):
     kit = ROOT / 'tools/agent-setup'
-    names = {name: kit / name for name in ('README.md', 'activate.sh', 'activate.py')}
+    names = {name: kit / name for name in ('README.md', 'activate.sh', 'premiere-activation.sh', 'activate.py')}
     names.update({path.relative_to(ROOT).as_posix(): path for path in (ROOT / 'updater_agent').glob('*.py')})
     with ZipFile(output, 'x', compression=ZIP_DEFLATED) as bundle:
         for name, path in sorted(names.items()):
@@ -16,7 +16,7 @@ def build(output):
                 raise ValueError('Unsafe agent source: ' + name)
             info = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = ZIP_DEFLATED
-            info.external_attr = (0o755 if name == 'activate.sh' else 0o644) << 16
+            info.external_attr = (0o755 if name.endswith('.sh') else 0o644) << 16
             bundle.writestr(info, path.read_bytes())
     with ZipFile(output) as bundle:
         if bundle.testzip():

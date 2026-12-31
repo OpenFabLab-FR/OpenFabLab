@@ -8,6 +8,16 @@ from updater_agent.security import Refused,private_json,pack
 import hashlib
 
 class Installation(unittest.TestCase):
+    def test_fresh_242_requires_exact_schema_and_package_level(self):
+        from updater_agent.installation import setup_target
+        target=dict(version='2.42',schema=36,agent_protocol=2)
+        self.assertEqual(setup_target(target), ('2.42',36))
+        self.assertEqual(setup_target(target|dict(version='2.41')), ('2.41',36))
+        for change in (dict(version='2.40'),dict(version='2.42.0'),dict(schema=35),
+                       dict(schema='36'),dict(agent_protocol=1),dict(agent_protocol=True)):
+            with self.assertRaises(Refused):
+                setup_target(target|change)
+
     def test_exact_fresh_target_236(self):
         from updater_agent.installation import setup_target
         current=dict(version='2.36',schema=35,agent_protocol=2)

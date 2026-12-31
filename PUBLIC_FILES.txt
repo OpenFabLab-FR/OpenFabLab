@@ -100,6 +100,7 @@ docs/legacy-migration.md
 docs/maintenance.md
 docs/mcp-distant-2.31.md
 docs/mcp.md
+docs/mobile-compatibilite.md
 docs/operations-2.24.md
 docs/outbound-2.8.1.md
 docs/platform-compatibility.md
@@ -134,6 +135,8 @@ docs/version-2.37.md
 docs/version-2.38.md
 docs/version-2.39.md
 docs/version-2.40.md
+docs/version-2.41.md
+docs/version-2.42.md
 docs/wordpress-2.14.0.md
 docs/wordpress-2.14.4.md
 docs/wordpress-2.15.0.md
@@ -307,6 +310,9 @@ static/v214.js
 static/v215.css
 static/vendor/jsQR-1.4.0.js
 static/vendor/jsQR-LICENSE.txt
+static/workshop-icons.js
+static/workshop.css
+static/workshop.js
 statistics_quality.py
 sync_incidents.py
 tablet_reservations.py
@@ -365,6 +371,7 @@ templates/_v214_settings.html
 templates/_winter_scene.html
 templates/_wordpress_relay_diagnostic.html
 templates/_wordpress_settings_panel.html
+templates/_workshop.html
 templates/accompaniments.html
 templates/activity_metrics.html
 templates/admin.html
@@ -628,6 +635,7 @@ tools/agent-setup/README.md
 tools/agent-setup/activate.py
 tools/agent-setup/activate.sh
 tools/agent-setup/build_kit.py
+tools/agent-setup/premiere-activation.sh
 tools/agent-transition/README.md
 tools/agent-transition/build.py
 tools/agent-transition/prepare.py
@@ -637,6 +645,7 @@ tools/agent-upgrade-13/controller.py
 tools/agent-upgrade-13/run.sh
 tools/build_autumn_theme.py
 tools/check_candidate_215.py
+tools/check_mobile_contract.py
 tools/check_public_tree.py
 tools/run_checks.py
 translations/de/v215.json
@@ -664,6 +673,7 @@ translations/de/v237.json
 translations/de/v238.json
 translations/de/v239.json
 translations/de/v240.json
+translations/de/v241.json
 translations/en/common.json
 translations/en/consolidation-2141.json
 translations/en/domain.json
@@ -698,6 +708,7 @@ translations/en/v237.json
 translations/en/v238.json
 translations/en/v239.json
 translations/en/v240.json
+translations/en/v241.json
 translations/en/zz-resources-2141.json
 translations/es/v215.json
 translations/es/v2151.json
@@ -724,6 +735,7 @@ translations/es/v237.json
 translations/es/v238.json
 translations/es/v239.json
 translations/es/v240.json
+translations/es/v241.json
 translations/fi/v215.json
 translations/fi/v2151.json
 translations/fi/v2152.json
@@ -749,6 +761,7 @@ translations/fi/v237.json
 translations/fi/v238.json
 translations/fi/v239.json
 translations/fi/v240.json
+translations/fi/v241.json
 update_preferences.py
 update_wire.py
 updater_agent/__init__.py

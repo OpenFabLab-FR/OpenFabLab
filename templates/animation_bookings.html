@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% set workshop_marks = true %}{% import '_workshop.html' as workshop %}
+
 {% from '_statistics_226.html' import number, rate, stage, facts_rows %}
 {% block title %}Inscriptions · {{ service.title }} · OpenFabLab{% endblock %}
  {% block body_class %}admin-page services-page{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='statistics-226.css') }}">{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('admin_services') }}">← Activités</a>{% endblock %}
 {% block content %}
-<section class="content-heading"><div><h1>Inscriptions</h1><p>{{ service.title }} · {{ service.service_date|date_fr }} · {{ service.start_time }}–{{ service.end_time }}</p></div></section>
+<section class="content-heading"><div><h1>Inscriptions</h1><p>{{ workshop.mark(service.title,service.description) }}{{ service.title }} · {{ service.service_date|date_fr }} · {{ service.start_time }}–{{ service.end_time }}</p></div></section>
 {% include "_admin_nav.html" %}
 {% set p=attendance_summary %}
 <section class="admin-section"><div class="section-heading reservation-summary-heading"><div><h2>Suivi de l’animation</h2>{% if cancelled %}<span class="status-badge">{{ _('Annulée') }}</span>{% else %}{{ stage(p) }}{% endif %}</div>

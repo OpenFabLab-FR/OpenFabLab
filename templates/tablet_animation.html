@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
+{% set workshop_marks = true %}{% import '_workshop.html' as workshop %}
+
 {% block title %}{{ animation.title }} · OpenFabLab{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('tablet_reservations.catalogue') }}">← Animations</a>{% endblock %}
-{% block content %}<section class="content-heading animation-heading"><h1>{{ animation.title }}</h1><p>{{ animation.date }} · {{ animation.hours }}</p>{% if animation.information_url %}<p><a href="{{ animation.information_url }}" rel="noopener noreferrer">En savoir plus sur cette animation</a></p>{% endif %}</section>
+{% block content %}<section class="content-heading animation-heading"><h1>{{ workshop.mark(animation.title,animation.description) }}{{ animation.title }}</h1><p>{{ animation.date }} · {{ animation.hours }}</p>{% if animation.information_url %}<p><a href="{{ animation.information_url }}" rel="noopener noreferrer">En savoir plus sur cette animation</a></p>{% endif %}</section>
 <section class="admin-section animation-presentation{% if animation.ended %} is-ended{% endif %}">
 {% set item=animation %}
 {% if animation.availability_state == 'cancelled' %}{% include '_animation_availability.html' %}{% endif %}

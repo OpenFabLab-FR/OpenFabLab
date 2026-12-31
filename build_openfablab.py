@@ -23,6 +23,7 @@ FILES = (
     *(f'static/themes/previews/{name}.webp' for name in (
       'classic','dark','halloween','christmas-light','christmas-full','easter','valentine','summer','steampunk')),
     'accompaniments.py','accompaniments_reporting.py','accompaniments_routes.py','accompaniments_schema.py',
+    'static/workshop-icons.js','static/workshop.js','static/workshop.css',
     'static/accompaniments.css','static/accompaniments.js',
     'data_collection.py','v224_schema.py','v228_schema.py','v229_schema.py','v232_schema.py','v236_schema.py','animation_organization.py','animation_preparation.py','reservation_overview.py','activity_metrics.py','territory_statistics.py','mcp_224.py','booking_milestones.py',
     'mcp_schema.py','mcp_231.py','mcp_238.py','mcp_240.py','mcp_briefing.py','openfablab_mcp.py','mcp_routes.py','mcp_proxy_operator.py','animation_program.py','animation_lifecycle.py','static/animation-notice.js','update_preferences.py','resource_profile.py','volunteer_statistics.py','static/mcp-settings.js','static/mcp-admin.css','static/resource-profile.js',
@@ -74,7 +75,7 @@ FILES = (
     ".env.example",
     "CONTRIBUTING.md", "SECURITY.md", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md", "ROADMAP.md",
     "tools/agent-setup/README.md", "tools/agent-setup/activate.sh", "tools/agent-setup/activate.py",
-    "tools/agent-setup/build_kit.py",
+    "tools/agent-setup/build_kit.py", "tools/agent-setup/premiere-activation.sh", "tools/check_mobile_contract.py",
     "docs/installation.md", "docs/architecture.md", "docs/configuration.md",
     "docs/wordpress.md", "docs/animation-slots.md", "docs/email-templates.md", "docs/collecte-2.24.md", "docs/operations-2.24.md",
     "docs/backup-restore.md", "docs/upgrade.md", "docs/legacy-migration.md", "docs/development.md", "docs/branding.md",
@@ -141,9 +142,9 @@ def update_manifest(paths,root=ROOT):
                     runtime[relative]=hashes[relative]
     # Archive compatibility level, not the authenticated socket protocol.
     # An uncorrected 1.2 agent must reject the ZIP before reaching migration.
-    return dict(format=1,version=__version__,agent_protocol=2,schema=36,source_schemas=[35],migration='family_model.migrate',
-        new_tables=['animation_cancellations','animation_reschedules'],new_settings={},
-        notes=f'OpenFabLab {__version__} — RC1 privée, SQLite 35 → 36. Reservations 2.40.',
+    return dict(format=1,version=__version__,agent_protocol=2,schema=36,source_schemas=[36],migration='family_model.migrate',
+        new_tables=[],new_settings={},
+        notes=f'OpenFabLab {__version__} — RC1 privée, SQLite 36 → 36. Reservations 2.40.',
         base_image='python:3.12-slim-bookworm',files=hashes,runtime_files=runtime)
 
 

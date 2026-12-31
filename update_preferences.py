@@ -70,13 +70,13 @@ def discover(db,agent,*,automatic=False,periodic=False,now=None,scope=None):
     with scope() as current:
         enabled,hours=options(current)
         cached=metadata(current)
-        if automatic and not enabled:return cached
+        if automatic and not enabled:return cached | {'cached': True}
         delay=hours*3600 if periodic and not cached.get('check_problem') else 600 if automatic else 60
-        if 0 <= now-attempted(current) < delay:return cached
-    if not _checking.acquire(blocking=False):return cached
+        if 0 <= now-attempted(current) < delay:return cached | {'cached': True}
+    if not _checking.acquire(blocking=False):return cached | {'cached': True}
     try:
         with scope() as current:
-            if 0 <= now-attempted(current) < delay:return metadata(current)
+            if 0 <= now-attempted(current) < delay:return metadata(current) | {'cached': True}
             current.execute("""INSERT INTO release_discovery VALUES (1,?,'{}') ON CONFLICT(id)
                               DO UPDATE SET attempted_at=excluded.attempted_at""",(now,))
             current.commit()

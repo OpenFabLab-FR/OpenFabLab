@@ -1,4 +1,6 @@
-{% extends 'base.html' %}{% from '_evolution_fields.html' import csrf,field,check,order_controls %}
+{% extends 'base.html' %}
+{% set workshop_marks = true %}{% import '_workshop.html' as workshop %}
+{% from '_evolution_fields.html' import csrf,field,check,order_controls %}
 {% block title %}Ressources · OpenFabLab{% endblock %}{% block body_class %}admin-page{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="{{ url_for('static',filename='operations-228.css') }}"><script defer src="{{ url_for('static',filename='resource-directory-228.js') }}"></script>{% endblock %}
 {% block content %}
@@ -24,7 +26,7 @@
 </section>
 <div class="evolution-cards resource-cards ofl-resource-directory" data-resource-directory>
 {% for resource in resources %}{% set availability=resource_availability(resource.resource_uuid) %}<section class="admin-section resource-card" id="resource-{{ resource.resource_uuid }}" style="--resource-color:{{ resource.display_color }}" data-resource-name="{{ resource.name }}" data-resource-category="{{ resource.type_name }}" data-resource-state="{{ 'archived' if resource.archived_at else ('available' if availability.available else availability.status) }}">
-<h2><a href="{{ url_for('resource_portal.page',key=resource.resource_uuid) }}">{{ resource.name }}</a>{% if resource.archived_at %} <span class="status-badge">{{ _('Archivée') }}</span>{% endif %}</h2>
+<h2><a href="{{ url_for('resource_portal.page',key=resource.resource_uuid) }}">{{ workshop.equipment(resource) }}{{ resource.name }}</a>{% if resource.archived_at %} <span class="status-badge">{{ _('Archivée') }}</span>{% endif %}</h2>
 <div><p class="resource-summary">{{ resource.type_name }} · <span class="status-badge" data-resource-status="{{ availability.status }}">{{ _(availability.label) }}</span></p>
 <p class="form-help">{{ _('Ressource archivée') if resource.archived_at else (_('Réservation activée') if resource.active else _('Réservation désactivée')) }}{% if resource.active and not resource.archived_at %} · {{ _('Validation manuelle') if resource.approval_required else _('Confirmation automatique') }} · {{ (resource.price_cents|money) ~ ' €' if resource.price_cents else _('Gratuite') }}<br>{{ _('Habilitation') }} : {{ resource.authorization_name or _('aucune') }}{% endif %}</p></div>
 <div class="document-actions"><a class="admin-button secondary compact" href="{{ url_for('resource_portal.page',key=resource.resource_uuid) }}">Ouvrir la fiche</a></div>

@@ -1,6 +1,6 @@
 # Installer OpenFabLab sur un Synology compatible
 
-**OpenFabLab 2.40 stable** · [ZIP applicatif](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/OpenFabLab-2.40.zip) · [SHA256SUMS](https://github.com/OpenFabLab-FR/OpenFabLab/releases/download/v2.40/SHA256SUMS). Suivre les [étapes communes](installation.md) sur stockage neuf : SQLite 36, [WordPress 2.40](wordpress.md) et [agent](update-agent.md) facultatifs. Le kit de première activation n’est pas distribué. Pour des données existantes, consulter la [compatibilité](upgrade.md). La recette sur stockage vierge concerne Python/WSGI, pas Docker.
+**2.42 stable** · [ZIP et procédure commune](installation.md) · [mise à jour depuis la 2.40 ou la 2.41](upgrade.md). SQLite 36, [WordPress 2.40](wordpress.md) et [agent 1.3](update-agent.md) facultatifs. Docker vierge et kit d’activation : à qualifier sur banc.
 
 Guide public générique, **pas** une procédure privée d’une installation existante. Vérifier sur la documentation du modèle que DSM et Container Manager/Docker sont disponibles et que l’architecture est 64 bits. Tous les NAS Synology ne sont pas équivalents. Voir [compatibilité](platform-compatibility.md).
 

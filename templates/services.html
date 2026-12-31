@@ -1,5 +1,20 @@
 {% extends "base.html" %}
+{% set workshop_marks = true %}{% import '_workshop.html' as workshop %}
 
+
+{% macro display_duration(service) -%}
+    {%- set minutes = service.duration_minutes|int -%}
+    {%- if minutes <= 0 -%}
+        {%- set start = service.start_time.split(':') -%}
+        {%- set end = service.end_time.split(':') -%}
+        {%- if service.service_type != 'rental' and start|length >= 2 and end|length >= 2 and
+               0 <= start[0]|int(-1) < 24 and 0 <= end[0]|int(-1) <= 24 and
+               0 <= start[1]|int(-1) < 60 and 0 <= end[1]|int(-1) < 60 -%}
+            {%- set minutes = (end[0]|int - start[0]|int)*60 + end[1]|int - start[1]|int -%}
+        {%- endif -%}
+    {%- endif -%}
+    {%- if minutes > 0 %} · {{ minutes|duration_minutes }}{% endif -%}
+{%- endmacro %}
 {% block title %}Activités · OpenFabLab{% endblock %}
 {% block body_class %}admin-page services-page{% endblock %}
 {% block header_action %}<a class="header-link" href="{{ url_for('index') }}">← Accueil tablette</a>{% endblock %}
@@ -24,7 +39,7 @@
     <h2>{{ _('Reports à programmer') }}</h2>
     {% for item in pending_reports %}
     <div class="section-heading postponed-animation">
-        <div><strong>{{ item.title }}</strong>
+        <div><strong>{{ workshop.mark(item.title,item.description) }}{{ item.title }}</strong>
         <p>{{ _('Non proposée') }} · {{ _('Date à définir') }} · {{ _('Report de') }} <a href="{{ url_for('admin_service_form',service_id=item.id) }}">{{ item.service_date|date_fr }}</a></p></div>
         <a class="admin-button secondary compact" href="{{ url_for('animation_program.clone',key=item.id) }}">{{ _('Choisir une date') }}</a>
     </div>
@@ -86,26 +101,26 @@
             <tbody>
                 {% for service in services %}
                     <tr>
-                        <td data-label="Date et horaire">{{ service.service_date|date_fr }}{% if service.start_time and service.end_time %}<br><small>{{ service.start_time }}–{{ service.end_time }} · {{ service.duration_minutes|duration_minutes }}</small>{% endif %}</td>
+                        <td data-label="Date et horaire">{{ service.service_date|date_fr }}{% if service.start_time and service.end_time %}<br><small>{{ service.start_time }}–{{ service.end_time }}{{ display_duration(service) }}</small>{% endif %}</td>
                         <td data-label="Type">
                             <span class="service-type service-type-{{ service.service_type }}">
                                 {% if service.service_type == 'animation' %}Animation{% elif service.service_type == 'reservation' %}Créneau réservable{% else %}Location{% endif %}
                             </span>
                         </td>
-                        <td data-label="Animation ou réservation"><strong>{{ service.title }}</strong>
+                        <td data-label="Animation ou réservation"><strong>{% if service.service_type == 'animation' %}{{ workshop.mark(service.title,service.description) }}{% endif %}{{ service.title }}</strong>
                             {% if service.frozen_confirmed is not none %}<br><span class="status-badge">{{ _('Annulée') }}</span>{% endif %}
                             {% if service.original_id and admin_access_role == 'admin' %}<br><a class="table-action" href="{{ url_for('admin_service_form',service_id=service.original_id) }}">{{ _('Voir l’original') }}</a>{% endif %}</td>
-                        <td data-label="Structure / facture">
+                        <td data-label="Structure / facture"{% if service.service_type == 'animation' or (not service.client_name and not (admin_access_role == 'admin' and service.invoice_reference)) %} class="empty-detail"{% endif %}>
                             {% if service.service_type == 'animation' %}—{% else %}{{ service.client_name }}{% if admin_access_role == 'admin' %}<br><small>{{ service.invoice_reference }}</small>{% endif %}{% endif %}
                         </td>
-                        <td data-label="Participants">
+                        <td data-label="Participants"{% if service.service_type == 'rental' %} class="empty-detail"{% endif %}>
                             {% if service.frozen_confirmed is not none %}
                                 {{ _('À l’annulation : {0}/{1} inscriptions confirmées · {2} en attente',service.frozen_confirmed,service.frozen_capacity,service.frozen_waiting) }}
                             {% elif service.service_type == 'animation' %}{% if service.booking_mode == 'slots' %}{{ service.slot_count }} {{ _('créneau' if service.slot_count == 1 else 'créneaux') }}{% else %}{{ service.expected_participants }} {{ _('place' if service.expected_participants == 1 else 'places') }}{% endif %} / {{ _('{0} inscrit' if service.registered_count == 1 else '{0} inscrits', service.registered_count) }} / {{ _('{0} présent' if service.actual_participants == 1 else '{0} présents', service.actual_participants or 0) }}{% if service.waiting_count > 0 %}<br><small>{{ service.waiting_count }} en attente</small>{% endif %}
                             {% elif service.service_type == 'reservation' %}{{ service.participants }}
                             {% else %}—{% endif %}
                         </td>
-                        {% if admin_access_role == 'admin' %}<td data-label="Recette">{% if service.amount_cents is not none %}{{ '%.2f'|format(service.amount_cents / 100)|replace('.', ',') }} €{% else %}—{% endif %}</td>{% endif %}
+                        {% if admin_access_role == 'admin' %}<td data-label="Recette"{% if service.amount_cents is none %} class="empty-detail"{% endif %}>{% if service.amount_cents is not none %}{{ '%.2f'|format(service.amount_cents / 100)|replace('.', ',') }} €{% else %}—{% endif %}</td>{% endif %}
                         <td data-label="Actions" class="service-actions-cell">
                             <div class="service-row-actions">
                             {% if service.service_type == 'animation' %}<a class="table-action" href="{{ url_for('admin_animation_bookings', service_id=service.id) }}">Inscriptions</a>{% endif %}
